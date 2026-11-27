@@ -3,8 +3,17 @@
 import os
 from datetime import datetime
 
-from qgis.core import QgsProject, QgsVectorLayer
+from qgis.core import (
+    Qgis,
+    QgsPalLayerSettings,
+    QgsProject,
+    QgsTextBufferSettings,
+    QgsTextFormat,
+    QgsVectorLayer,
+    QgsVectorLayerSimpleLabeling,
+)
 from qgis.PyQt.QtCore import QDir, QFileInfo, QStandardPaths
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
 from vgeoint.ai.runner import model_path
@@ -15,6 +24,28 @@ from vgeoint.common.utils import get_icon, settings
 Ui_ShipTrackingDialog = load_ui_class("app", "ShipTrackingDialog")
 
 _LOG_ICONS = {"ERROR": "❌", "WARNING": "⚠️", "SUCCESS": "✅", "PROCESS": "🔄", "RESULT": "📊", "SYSTEM": "🔧"}
+
+
+def label_dates(layer: QgsVectorLayer):
+    """Label each ship point with its capture date: "Ngay_04-04-2026" (date_mark) -> "04/04/2026"."""
+    if "date_mark" not in layer.fields().names():
+        return
+    settings = QgsPalLayerSettings()
+    settings.fieldName = "replace(replace(\"date_mark\", 'Ngay_', ''), '-', '/')"
+    settings.isExpression = True
+    settings.placement = Qgis.LabelPlacement.AroundPoint
+    settings.dist = 1.0
+    text = QgsTextFormat()
+    text.setSize(8)
+    text.setColor(QColor("#000000"))
+    buffer = QgsTextBufferSettings()
+    buffer.setEnabled(True)
+    buffer.setSize(1.0)
+    buffer.setColor(QColor("#ffffff"))
+    text.setBuffer(buffer)
+    settings.setFormat(text)
+    layer.setLabeling(QgsVectorLayerSimpleLabeling(settings))
+    layer.setLabelsEnabled(True)
 
 
 class ShipTrackingDialog(TrackingProcessMixin, QDialog, Ui_ShipTrackingDialog):
@@ -290,6 +321,7 @@ class ShipTrackingDialog(TrackingProcessMixin, QDialog, Ui_ShipTrackingDialog):
             self.output_files.append(points_geojson)
             layer = QgsVectorLayer(points_geojson, "Tâm vị trí tàu thuyền", "ogr")
             if layer.isValid():
+                label_dates(layer)
                 QgsProject.instance().addMapLayer(layer)
                 self.add_log(f"✓ Đã thêm lớp 'Tâm vị trí tàu thuyền' ({layer.featureCount()} điểm)", "SUCCESS")
                 any_success = True
