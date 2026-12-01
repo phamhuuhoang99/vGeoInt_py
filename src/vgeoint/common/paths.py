@@ -14,7 +14,25 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "ai" / "scripts"
 MODELS_DIR = Path(os.environ.get("VGEOINT_MODELS_DIR", ROOT / "models"))
 # Background maps of vGeoCatalog (Data.ras is ~100 MB, not in git); override with VGEOINT_CATALOG_DATA.
 CATALOG_DATA_DIR = Path(os.environ.get("VGEOINT_CATALOG_DATA", ROOT / "data" / "catalog"))
-LOGS_DIR = ROOT / "logs"
+
+
+def _writable_dir(preferred: Path, fallback: Path) -> Path:
+    """`preferred` if this user can create files in it, else `fallback` (an installation in Program Files
+    is read-only for normal users)."""
+    for directory in (preferred, fallback):
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+            probe = directory / ".write_test"
+            probe.write_bytes(b"")
+            probe.unlink()
+            return directory
+        except OSError:
+            continue
+    return fallback
+
+
+# logs/ next to the code, or %LOCALAPPDATA%\vGeoInt\logs when the installation folder is read-only.
+LOGS_DIR = _writable_dir(ROOT / "logs", Path(os.environ.get("LOCALAPPDATA", Path.home())) / "vGeoInt" / "logs")
 
 
 def ui_file(app: str, name: str) -> Path:

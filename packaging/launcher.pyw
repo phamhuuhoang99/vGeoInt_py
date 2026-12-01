@@ -48,5 +48,28 @@ def main():
     runpy.run_module(module, run_name="__main__", alter_sys=True)
 
 
+def show_startup_error():
+    """pythonw has no console: without this a failure before the app's own error handling shows nothing."""
+    import ctypes
+    import traceback
+
+    text = traceback.format_exc()
+    try:
+        log = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "vGeoInt" / "startup_error.txt"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(text, encoding="utf-8")
+        where = f"\n\nChi tiết được ghi trong {log}"
+    except OSError:
+        where = ""
+    ctypes.windll.user32.MessageBoxW(None, f"vGeoInt không khởi động được:\n\n{text[-1500:]}{where}",
+                                     "vGeoInt - lỗi khởi động", 0x10)
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except BaseException:
+        show_startup_error()
+        sys.exit(1)
