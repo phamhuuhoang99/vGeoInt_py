@@ -3,8 +3,9 @@
 The C++ apps hardcoded host/port/database/user/password in BDefines.h. Here they come from, in order:
 environment variables VGEOINT_DB_HOST / _PORT / _NAME / _USER / _PASSWORD, then the app's settings
 under "Database/...", then the same VGEOINT_DB_* keys in the .env file next to the code (written by
-`pixi run db-up` for the Docker server), then the old defaults (except the password, which has no default;
-the user is asked for it once and it is stored in the app settings).
+`pixi run db-up` for the Docker server), then the old defaults, password included (the one the C++ apps
+and their PostgreSQL installation used), so an installed copy connects without asking. The user is asked
+for a password only when the server rejects it; the typed one is stored in the app settings.
 """
 
 import os
@@ -12,10 +13,13 @@ from dataclasses import dataclass, replace
 
 from qgis.core import QgsDataSourceUri
 from qgis.PyQt.QtSql import QSqlDatabase
-from qgis.PyQt.QtWidgets import QInputDialog, QLineEdit, QWidget
+from qgis.PyQt.QtWidgets import QInputDialog, QLineEdit, QMessageBox, QWidget
 
 from vgeoint.common.paths import ROOT
 from vgeoint.common.utils import app_settings
+
+# Password hardcoded in the C++ apps (vGeoCatalog BDefines.h, vGeoEngine MainWindow.cpp).
+DEFAULT_PASSWORD = "vgeoint2018@CBD"
 
 
 @dataclass(frozen=True)
@@ -54,7 +58,7 @@ def db_config(app_name: str, default_db: str) -> DbConfig:
         port=int(value("Port", 5432)),
         name=str(value("Name", default_db)),
         user=str(value("User", "postgres")),
-        password=str(value("Password", "")),
+        password=str(value("Password", DEFAULT_PASSWORD)),
     )
 
 
@@ -80,22 +84,39 @@ def open_database(config: DbConfig, connection_name: str) -> QSqlDatabase:
 def open_database_interactive(
     parent: QWidget | None, app_name: str, config: DbConfig, connection_name: str
 ) -> tuple[QSqlDatabase, DbConfig]:
-    """Open the database; on failure ask for the password (replaces the hardcoded one) and retry once."""
+    """Open the database. Only when the server rejects the password, ask for it (again after each wrong
+    one, until it works or the user cancels); any other failure (server not running...) is reported."""
     db = open_database(config, connection_name)
     if db.isOpen() or parent is None:
         return db, config
-    password, ok = QInputDialog.getText(
-        parent,
-        app_name,
-        f"Nhập mật khẩu cơ sở dữ liệu ({config.user}@{config.host}:{config.port}/{config.name}):",
-        QLineEdit.EchoMode.Password,
-    )
-    if ok and password:
+    while is_auth_error(db.lastError().text()):
+        password, ok = QInputDialog.getText(
+            parent,
+            app_name,
+            f"Mật khẩu cơ sở dữ liệu không đúng.\n"
+            f"Nhập mật khẩu ({config.user}@{config.host}:{config.port}/{config.name}):",
+            QLineEdit.EchoMode.Password,
+        )
+        if not ok or not password:
+            break
         config = replace(config, password=password)
         db = open_database(config, connection_name)
         if db.isOpen():
             save_password(app_name, password)
+            return db, config
+    if not is_auth_error(db.lastError().text()):
+        QMessageBox.warning(
+            parent,
+            app_name,
+            f"Không kết nối được máy chủ cơ sở dữ liệu {config.host}:{config.port} ({config.name}).\n"
+            "Kiểm tra PostgreSQL đã được cài và đang chạy.\n\n" + db.lastError().text(),
+        )
     return db, config
+
+
+def is_auth_error(message: str) -> bool:
+    """libpq: "password authentication failed for user ...", "fe_sendauth: no password supplied"."""
+    return "password" in message.lower()
 
 
 def postgis_uri(config: DbConfig) -> QgsDataSourceUri:

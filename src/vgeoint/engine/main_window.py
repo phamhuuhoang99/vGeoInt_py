@@ -5,6 +5,7 @@ import logging
 from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
 
+from vgeoint.common.database import is_auth_error
 from vgeoint.common.defines import ENGINE_NAME
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import app_settings
@@ -49,7 +50,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         db = context.database(self)
         if not db.isOpen():
             log.error("Cannot open database: %s", db.lastError().text())
-            QMessageBox.warning(self, "Lỗi khởi động", "Không thể kết nối đến Cơ sở dữ liệu.")
+            if is_auth_error(db.lastError().text()):  # other failures were already reported with their reason
+                QMessageBox.warning(self, "Lỗi khởi động", "Không thể kết nối đến Cơ sở dữ liệu.")
             # C++ called close() from the constructor, which had no effect; close once the loop runs.
             QTimer.singleShot(0, self.close)
 

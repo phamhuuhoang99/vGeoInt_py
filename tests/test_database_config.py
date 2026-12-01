@@ -17,6 +17,10 @@ def test_db_config_precedence(monkeypatch):
     app = "vGeoInt_db_config_test"
     database.app_settings(app).clear()
 
+    with monkeypatch.context() as m:  # nothing configured (installed copy): the C++ apps' password
+        m.setattr(database, "read_env_file", lambda: {})
+        assert database.db_config(app, "vGeoEngine").password == database.DEFAULT_PASSWORD
+
     config = database.db_config(app, "vGeoEngine")
     assert (config.host, config.port, config.name, config.user) == ("localhost", 5433, "vGeoEngine", "postgres")
     assert config.password == "from-env-file"
@@ -27,3 +31,9 @@ def test_db_config_precedence(monkeypatch):
     monkeypatch.setenv("VGEOINT_DB_PASSWORD", "from-environment")  # environment variables win over both
     assert database.db_config(app, "vGeoEngine").password == "from-environment"
     database.app_settings(app).clear()
+
+
+def test_is_auth_error():
+    assert database.is_auth_error('FATAL:  password authentication failed for user "postgres"')
+    assert database.is_auth_error("fe_sendauth: no password supplied")
+    assert not database.is_auth_error('connection to server at "localhost" (::1), port 5432 failed: Connection refused')
