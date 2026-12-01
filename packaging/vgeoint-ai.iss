@@ -78,12 +78,16 @@ begin
     MsgBox('Chưa cài vGeoInt. Hãy cài vGeoInt-Setup trước rồi mới cài gói AI.', mbError, MB_OK);
     exit;
   end;
-  if MainIsPerMachine() and not IsAdminInstallMode() then
+  { IsAdmin: this process is elevated ("Run as administrator" or the copy started below). IsAdminInstallMode
+    would be False there too (PrivilegesRequired=lowest without /ALLUSERS) and showed this message again. }
+  if MainIsPerMachine() and not IsAdmin() then
   begin
-    { Ask for administrator rights (UAC) and continue in an elevated copy of this setup. }
-    if not ShellExec('runas', ExpandConstant('{srcexe}'), '/ALLUSERS ' + GetCmdTail(), '', SW_SHOW, ewNoWait, Code) then
+    { Ask for administrator rights (UAC) and continue in an elevated copy of this setup. Only /ALLUSERS is
+      passed: GetCmdTail here holds the loader's internal /SL5=... parameters, not the user's. }
+    if not ShellExec('runas', ExpandConstant('{srcexe}'), '/ALLUSERS', '', SW_SHOW, ewNoWait, Code) then
       MsgBox('vGeoInt được cài cho mọi người dùng (' + MainAppDir('') + ').' + #13#10 +
-             'Cần quyền quản trị (Administrator) để cài gói AI vào thư mục này.', mbError, MB_OK);
+             'Cần quyền quản trị (Administrator) để cài gói AI vào thư mục này:' + #13#10 +
+             'bấm Yes khi Windows hỏi, hoặc chuột phải vào bộ cài và chọn Run as administrator.', mbError, MB_OK);
     exit;
   end;
   Result := True;
