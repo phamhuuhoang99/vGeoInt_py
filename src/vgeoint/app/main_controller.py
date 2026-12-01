@@ -281,6 +281,7 @@ class MainController:
 
         mw = self.main_window
         annotations = QgsProject.instance().annotationManager().annotations()
-        dialog = self._exec_dialog("map_save", "MapSaveDialog", mw, mw.map_canvas, [], annotations, modal_exec=False)
-        if dialog is not None:
-            dialog.setModal(False)
+        # Non-modal from the start: shown modal then switched with setModal(False), the hidden dialog stayed
+        # Qt's modal window after closing and blocked every click on the main window (map view "frozen").
+        self._exec_dialog("map_save", "MapSaveDialog", mw, mw.map_canvas, [], annotations,
+                          modal_exec=False, modal=False)

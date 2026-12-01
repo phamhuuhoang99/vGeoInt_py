@@ -284,7 +284,7 @@ class MapSaveDialog(QDialog, Ui_QgsMapSaveDialog):
             finally:
                 if render_path != file_name and os.path.exists(render_path):
                     os.remove(render_path)
-            georef = "" if fmt == "pdf" else " (có toạ độ)"
+            georef = "" if fmt in ("pdf", "geopdf") else " (có toạ độ)"  # "PDF có toạ độ" says it already
             bar.pushSuccess(title, f'Xuất {label.split(" (")[0]}{georef} thành công tại '
                                    f'<a href="{folder_url}">{QDir.toNativeSeparators(file_name)}</a>')
 
