@@ -71,6 +71,9 @@ Btn = QMessageBox.StandardButton
 Fixed = QSizePolicy.Policy.Fixed
 LEFT = Qt.DockWidgetArea.LeftDockWidgetArea
 LEFT_RIGHT = Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockWidgetArea
+# Version of the saved window layout (QMainWindow.saveState). Layouts saved by older versions (other docks and
+# toolbars) are ignored: restoring one could crash Qt when the window was shown. Bump when docks/toolbars change.
+WINDOW_STATE_VERSION = 2
 
 T_METADATA_VIEWER = "T_MetadataViewer"
 T_ANNOTATION_MANAGER = "T_AnnotationManager"
@@ -1285,9 +1288,10 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     # -------------------------------------------------------------- settings
     def load_settings(self):
         s = settings()
+        # Layout first, then the window geometry: the other way round, a saved layout made Qt crash in show().
         for key, restore in (
+            ("WindowState", lambda state: self.restoreState(state, WINDOW_STATE_VERSION)),
             ("Geometry", self.restoreGeometry),
-            ("WindowState", self.restoreState),
             ("LayerPanelWidget/geometry", self.layer_panel_widget.restoreGeometry),
             ("OverviewWidget/geometry", self.overview_widget.restoreGeometry),
         ):
@@ -1311,6 +1315,6 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     def save_settings(self):
         s = settings()
         s.setValue("Geometry", self.saveGeometry())
-        s.setValue("WindowState", self.saveState())
+        s.setValue("WindowState", self.saveState(WINDOW_STATE_VERSION))
         s.setValue("LayerPanelWidget/geometry", self.layer_panel_widget.saveGeometry())
         s.setValue("OverviewWidget/geometry", self.overview_widget.saveGeometry())
