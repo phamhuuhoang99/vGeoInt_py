@@ -15,6 +15,8 @@ DisableProgramGroupPage=yes
 CreateUninstallRegKey=yes
 UninstallFilesDir={app}\uninstall-ai
 PrivilegesRequired=lowest
+; vGeoInt installed for all users (Program Files): InitializeSetup restarts this setup elevated with /ALLUSERS.
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir={#OutputDir}
@@ -56,9 +58,33 @@ begin
     Result := RemoveBackslashUnlessRoot(Dir);
 end;
 
-function InitializeSetup(): Boolean;
+{ vGeoInt installed for all users: registered under HKLM only, in Program Files (needs administrator rights). }
+function MainIsPerMachine(): Boolean;
+var
+  Key, Dir: String;
 begin
-  Result := MainAppDir('') <> '';
-  if not Result then
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MainAppId}_is1';
+  Result := (not RegQueryStringValue(HKCU, Key, 'InstallLocation', Dir)) and
+            RegQueryStringValue(HKLM, Key, 'InstallLocation', Dir);
+end;
+
+function InitializeSetup(): Boolean;
+var
+  Code: Integer;
+begin
+  Result := False;
+  if MainAppDir('') = '' then
+  begin
     MsgBox('Chưa cài vGeoInt. Hãy cài vGeoInt-Setup trước rồi mới cài gói AI.', mbError, MB_OK);
+    exit;
+  end;
+  if MainIsPerMachine() and not IsAdminInstallMode() then
+  begin
+    { Ask for administrator rights (UAC) and continue in an elevated copy of this setup. }
+    if not ShellExec('runas', ExpandConstant('{srcexe}'), '/ALLUSERS ' + GetCmdTail(), '', SW_SHOW, ewNoWait, Code) then
+      MsgBox('vGeoInt được cài cho mọi người dùng (' + MainAppDir('') + ').' + #13#10 +
+             'Cần quyền quản trị (Administrator) để cài gói AI vào thư mục này.', mbError, MB_OK);
+    exit;
+  end;
+  Result := True;
 end;
