@@ -8,7 +8,7 @@ the ship/tank dialog, parametrized by class attributes.
 import time
 from datetime import datetime
 
-from qgis.core import QgsProject, QgsRasterLayer, QgsVectorLayer
+from qgis.core import Qgis, QgsFillSymbol, QgsProject, QgsRasterLayer, QgsSingleSymbolRenderer, QgsVectorLayer
 from qgis.PyQt.QtCore import QDir, QFileInfo, QProcess, QStandardPaths, QTimer, pyqtSignal
 from qgis.PyQt.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
 
@@ -546,6 +546,11 @@ class YoloDetectionDialog(AiScriptDialog):
                 self.add_log("❌ Shapefile không hợp lệ", "ERROR")
                 return False
             self.add_log(f"✅ Shapefile hợp lệ - {layer.featureCount()} features", "SUCCESS")
+            if layer.geometryType() == Qgis.GeometryType.Polygon:
+                # red outline, no fill: the object stays visible inside its box (QGIS default: random fill)
+                symbol = QgsFillSymbol.createSimple(
+                    {"color": "0,0,0,0", "outline_color": "255,0,0,255", "outline_width": "0.6"})
+                layer.setRenderer(QgsSingleSymbolRenderer(symbol))
         elif extension in ("jpg", "jpeg", "png", "tif", "tiff"):
             self.add_log("🖼️ Đang thêm ảnh kết quả vào bản đồ...", "SYSTEM")
             layer = QgsRasterLayer(self.output_path, layer_name, "gdal")

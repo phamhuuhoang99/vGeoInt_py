@@ -15,13 +15,14 @@ FAKE_DETECTION = textwrap.dedent(
     from osgeo import gdal, ogr, osr
     from vgeoint.ai.scripts._events import result
     p = argparse.ArgumentParser()
-    for a in ("--input", "--model", "--output", "--confidence"):
+    for a in ("--input", "--model", "--output", "--confidence", "--planet-model"):
         p.add_argument(a)
     args = p.parse_args()
     print("[OK] All Python dependencies loaded successfully")
     print(f"Loading model: {args.model}")
     print(f"Processing image: {args.input}")
     print(f"ARGS confidence={args.confidence}")
+    print(f"ARGS planet_model={args.planet_model}")
     if "{mode}" == "sleep":
         time.sleep(60)
     if "{mode}" == "fail":
@@ -158,6 +159,8 @@ def test_detection_success_loads_shapefile(qgis_app, qtbot, window, boxes, tmp_p
     assert "Inference hoàn tất trong 0.12 giây" in log
     assert "Đã tạo Shapefile thành công" in log
     assert "Python: ARGS confidence=0.35" in log
+    if kind == "ship":  # PlanetScope scenes: the script switches to this model
+        assert "Python: ARGS planet_model=" in log and "ship_obb_v2.pt" in log
     assert "🖼️ Đang xử lý ảnh đầu vào..." in log
     assert "✅ Đã tải tất cả thư viện Python" in log or "🔄 [OK] All Python dependencies" in log
     assert "Shapefile hợp lệ - 2 features" in log
