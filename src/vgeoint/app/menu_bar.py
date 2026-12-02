@@ -150,7 +150,6 @@ class MenuBar:
             self.change_detection_act,
             self.motion_detection_act,
             self.object_tracking_act,
-            self.ship_detection_act,
             self.ship_tracking_act,
             self.vehicle_tracking_act,
             self.building_segmentation_act,
@@ -170,6 +169,9 @@ class MenuBar:
         self.object_aircraft_act = _action("Engine/Airplane.svg", "Máy bay...", self.object_menu)
         self.object_menu.addAction(self.object_tank_act)
         self.object_menu.addAction(self.object_aircraft_act)
+        # Phát hiện tàu thuyền, moved here from "Công cụ" (created there; the same action and slot)
+        self.ship_detection_act.setText("Tàu thuyền...")
+        self.object_menu.addAction(self.ship_detection_act)
         self.menu_bar.addMenu(self.object_menu)
 
     def create_trajectory_menu(self):

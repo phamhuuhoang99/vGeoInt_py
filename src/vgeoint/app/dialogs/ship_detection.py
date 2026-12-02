@@ -5,6 +5,8 @@ Not in the C++ app: PlanetScope 4/8-band scenes (3 m) are detected with the Plan
 processed tile by tile.
 """
 
+import os
+
 from vgeoint.ai.runner import model_path
 from vgeoint.app.dialogs._yolo_detection_base import YoloDetectionDialog
 from vgeoint.common.ui import load_ui_class
@@ -27,9 +29,17 @@ class ShipDetectionDialog(YoloDetectionDialog, Ui_ShipDetectionDialog):
     LOG_TITLE = "Ship Detection"
     LOG_PREFIX = "ship_detection"
 
+    def __init__(self, parent=None, map_canvas=None, layer_tree_view=None):
+        super().__init__(parent, map_canvas, layer_tree_view)
+        # The model follows the input (PlanetScope 4/8 bands or other images): nothing to choose.
+        self.modelLabel.hide()
+        self.modelComboBox.hide()
+
     def processing_parameters(self, layer):
-        return [*super().processing_parameters(layer),
-                "  - Ảnh PlanetScope 4/8 kênh: tự dùng mô hình PlanetScope (khung xoay theo hướng tàu)"]
+        params = super().processing_parameters(layer)
+        params[2] = ("  - Mô hình: tự chọn theo ảnh (PlanetScope 4/8 kênh: ship_obb_v2.pt, "
+                     f"ảnh khác: {os.path.basename(self.model_path)})")
+        return params
 
     def script_arguments(self, input_path):
         return [*super().script_arguments(input_path), "--planet-model", str(model_path(PLANET_MODEL))]
