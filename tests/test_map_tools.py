@@ -109,6 +109,39 @@ def test_text_annotation_dialog_apply(window):
     assert anno.frameSizeMm().width() > 0
 
 
+def test_text_annotation_click_colour_swatch(window, monkeypatch, qtbot):
+    """Clicking the colour swatch opens the colour picker (no "Chọn" buttons); with nothing selected the
+    whole text takes the colour, and the swatch shows the text colour even with the cursor at the start."""
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtGui import QColor, QTextCursor
+    from qgis.PyQt.QtWidgets import QColorDialog
+
+    from vgeoint.app.dialogs.text_annotation import TextAnnotationDialog
+
+    anno = QgsTextAnnotation()
+    QgsProject.instance().annotationManager().addAnnotation(anno)
+    dlg = TextAnnotationDialog(window.map_canvas.annotationItems()[0])
+    qtbot.addWidget(dlg)
+    dlg.show()
+    assert dlg.textColorBtn.isHidden() and dlg.backgroundColorBtn.isHidden()
+    dlg.mTextEdit.setPlainText("Chào buổi sáng")
+    picked = iter([QColor("#00c000"), QColor("#ffff00")])
+    monkeypatch.setattr(QColorDialog, "getColor", staticmethod(lambda *a, **k: next(picked)))
+
+    qtbot.mouseClick(dlg.textColorLbl, Qt.MouseButton.LeftButton)
+    whole = QTextCursor(dlg.mTextEdit.document())
+    whole.setPosition(len("Chào buổi sáng") - 1)
+    whole.movePosition(QTextCursor.MoveOperation.Right, QTextCursor.MoveMode.KeepAnchor)
+    assert whole.charFormat().foreground().color().name() == "#00c000"  # the existing text, not only new typing
+    dlg.mTextEdit.moveCursor(QTextCursor.MoveOperation.Start)
+    assert dlg.text_color.name() == "#00c000"  # cursor at the start of the line: swatch = text colour
+
+    qtbot.mouseClick(dlg.backgroundColorLbl, Qt.MouseButton.LeftButton)
+    assert dlg.bg_color.name() == "#ffff00"
+    dlg.apply_text_to_item()
+    assert anno.fillSymbol().color().name() == "#ffff00"
+
+
 def test_tag_setting_dialog_saves(window):
     from vgeoint.app.dialogs.tag_annotation_setting import TagAnnotationSettingDialog
     from vgeoint.app.maptools.annotation import MapToolTagAnnotation, tag_settings

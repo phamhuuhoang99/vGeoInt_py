@@ -2,8 +2,8 @@
 
 from qgis.core import QgsFillSymbol, QgsProject, QgsTextAnnotation
 from qgis.gui import QgsGui, QgsMapCanvasAnnotationItem
-from qgis.PyQt.QtCore import QSize, QSizeF, Qt
-from qgis.PyQt.QtGui import QColor, QFont, QGuiApplication, QIcon, QPainter, QPen, QPixmap
+from qgis.PyQt.QtCore import QEvent, QSize, QSizeF, Qt
+from qgis.PyQt.QtGui import QColor, QFont, QGuiApplication, QIcon, QPainter, QPen, QPixmap, QTextCursor
 from qgis.PyQt.QtWidgets import QColorDialog, QDialog
 
 from vgeoint.common.ui import load_ui_class
@@ -48,7 +48,9 @@ def create_alignment_icon(alignment: Qt.AlignmentFlag) -> QIcon:
 
 
 def _color_style(color: QColor) -> str:
-    return f"background-color: rgb({color.red()}, {color.green()}, {color.blue()})"
+    # bordered swatch: a white background colour stays visible, and it reads as something to click
+    return (f"background-color: rgb({color.red()}, {color.green()}, {color.blue()});"
+            "border: 1px solid #8a8a8a; border-radius: 3px; min-height: 20px")
 
 
 class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
@@ -105,8 +107,13 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
         self.mAlignRightPushButton.clicked.connect(lambda: self._align(AF.AlignRight))
         self.mTextEdit.cursorPositionChanged.connect(self._cursor_moved)
 
-        self.textColorBtn.clicked.connect(self._pick_text_color)
-        self.backgroundColorBtn.clicked.connect(self._pick_bg_color)
+        # Not in the C++ dialog: click the colour swatch itself (the "Chọn" buttons are hidden).
+        self.textColorBtn.hide()
+        self.backgroundColorBtn.hide()
+        for label, tip in ((self.textColorLbl, "Bấm để chọn màu chữ"), (self.backgroundColorLbl, "Bấm để chọn màu nền")):
+            label.setCursor(Qt.CursorShape.PointingHandCursor)
+            label.setToolTip(tip)
+            label.installEventFilter(self)
         self.enableFloatAnnotation.toggled.connect(self.annotationDockAreaCbx.setEnabled)
         self.removeBtn.clicked.connect(self.remove_item)
         self.applyBtn.clicked.connect(self.apply_text_to_item)
@@ -125,11 +132,32 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
         self.set_current_font_properties_to_gui()
         self.set_current_alignment_to_gui()
 
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            if obj is self.textColorLbl:
+                self._pick_text_color()
+                return True
+            if obj is self.backgroundColorLbl:
+                self._pick_bg_color()
+                return True
+        return super().eventFilter(obj, event)
+
     def _pick_text_color(self):
         color = QColorDialog.getColor(self.text_color, self, "Chọn màu chữ")
-        if color.isValid():
-            self.set_text_color_label(color)
-            self.change_current_format()
+        if not color.isValid():
+            return
+        self.set_text_color_label(color)
+        cursor = self.mTextEdit.textCursor()
+        if cursor.hasSelection() or not self.mTextEdit.toPlainText():
+            self.change_current_format()  # the selection, or the text typed from now on
+            return
+        # nothing selected: colour the whole text (a note usually has one colour), keep the cursor
+        whole = QTextCursor(self.mTextEdit.document())
+        whole.select(QTextCursor.SelectionType.Document)
+        fmt = whole.charFormat()
+        fmt.setForeground(color)
+        whole.mergeCharFormat(fmt)
+        self.mTextEdit.setTextColor(color)
 
     def _pick_bg_color(self):
         color = QColorDialog.getColor(self.bg_color, self, "Chọn màu nền")
@@ -198,7 +226,14 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
         self.mFontSizeSpinBox.setValue(max(1, font.pointSize()))
         self.mBoldPushButton.setChecked(font.bold())
         self.mItalicsPushButton.setChecked(font.italic())
-        self.set_text_color_label(self.mTextEdit.textColor())
+        # At the start of a line the cursor has the block's default format (black): show the colour of the
+        # first character instead, so the swatch matches the text.
+        cursor = QTextCursor(self.mTextEdit.textCursor())
+        color = self.mTextEdit.textColor()
+        if not cursor.hasSelection() and cursor.atBlockStart() and not cursor.atBlockEnd():
+            cursor.movePosition(QTextCursor.MoveOperation.Right)
+            color = cursor.charFormat().foreground().color()
+        self.set_text_color_label(color)
         self.block_all_signals(False)
 
     def set_current_alignment_to_gui(self):
