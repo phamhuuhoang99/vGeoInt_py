@@ -1,6 +1,13 @@
-"""Port of BuildingSegmentationDialog.cpp."""
+"""Port of BuildingSegmentationDialog.cpp.
 
-from qgis.core import QgsRasterLayer
+Not in the C++ app: the UNet model (building_unet.pth) found almost no buildings on satellite imagery; a
+YOLOv8 segmentation model trained on satellite buildings is used instead. Besides the mask GeoTIFF, the
+outline of each building is written to a shapefile (area, confidence) and added to the map.
+"""
+
+import os
+
+from qgis.core import QgsFillSymbol, QgsRasterLayer, QgsSingleSymbolRenderer, QgsVectorLayer
 from qgis.PyQt.QtCore import QFileInfo
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QMessageBox
 
@@ -10,19 +17,33 @@ from vgeoint.common.utils import settings
 
 Ui_BuildingSegmentationDialog = load_ui_class("app", "BuildingSegmentationDialog")
 
+CONFIDENCE = 0.25  # YOLO threshold used in the tests on Phú Lâm (no widget in the C++ dialog)
+
 
 class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
     NAME = "BuildingSegmentation"
     VN_NAME = "Phân đoạn tòa nhà từ ảnh vệ tinh"
     ICON = "BuildingSegmentation.svg"
     SCRIPT = "building_segmentation.py"
-    MODEL = "models/building_unet.pth"
-    MODEL_TEXT = "UNet for Building Segmentation"
-    MODEL_KIND = "UNet"
+    MODEL = "models/building_yolov8m_seg.pt"
+    MODEL_TEXT = "YOLOv8m - tòa nhà trên ảnh vệ tinh"
+    MODEL_KIND = "YOLOv8"
     READY_TEXT = "Hệ thống phân đoạn tòa nhà đã sẵn sàng"
     START_TEXT = "=== BẮT ĐẦU QUÁ TRÌNH PHÂN ĐOẠN TÒA NHÀ ==="
     ERROR_STATUS_TEXT = "Lỗi xử lý"
     LOG_INTERRUPTED = False
+
+    @property
+    def vector_path(self) -> str:
+        """Shapefile of the building outlines, next to the mask: <image>_buildings_polygons.shp."""
+        if not self.output_path:
+            return ""
+        stem = os.path.splitext(self.output_path)[0]
+        return stem.removesuffix("_mask") + "_polygons.shp"
+
+    def script_arguments(self, input_path: str) -> list[str]:
+        return [*super().script_arguments(input_path), "--vector-output", self.vector_path,
+                "--confidence", f"{CONFIDENCE:g}"]
 
     @staticmethod
     def is_geotiff(file_path: str) -> bool:
@@ -82,7 +103,7 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
         elif "All Python dependencies loaded" in line:
             self.add_log("✅ Đã tải tất cả thư viện Python", "SUCCESS")
         elif "Model loaded successfully" in line:
-            self.add_log("✅ Mô hình UNet đã được tải thành công", "SUCCESS")
+            self.add_log(f"✅ Mô hình {self.MODEL_KIND} đã được tải thành công", "SUCCESS")
         else:
             clean = line.replace("[OK]", "✓").replace("[ERROR]", "❌").replace("[WARN]", "⚠️")
             self.add_log(f"Python: {clean}", "PROCESS")
@@ -92,8 +113,12 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
             return
         if event.get("seconds") is not None:
             self.add_log(f"⚡ Inference hoàn tất trong {event['seconds']:.2f} giây", "RESULT")
+        if event.get("count") is not None:
+            self.add_log(f"🏠 Phát hiện được {event['count']} tòa nhà", "RESULT")
         if event.get("output"):
             self.add_log("🎯 Đã tạo mặt nạ phân đoạn thành công", "RESULT")
+        if event.get("vector"):
+            self.add_log("📐 Đã tạo Shapefile ranh giới tòa nhà", "RESULT")
 
     def on_stderr_line(self, line: str):
         line = line.strip()
@@ -125,7 +150,7 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
         if info.exists():
             self.add_log(f"📁 File đầu ra: {info.fileName()} ({info.size() / (1024.0 * 1024.0):.2f} MB)", "RESULT")
             # The C++ autoAddOutputFiles() returned true: the result is always added (checkbox ignored).
-            self.output_files = [self.output_path]
+            self.output_files = [self.output_path] + ([self.vector_path] if os.path.exists(self.vector_path) else [])
             self.add_log("🗺️ Đang thêm kết quả vào bản đồ...", "SYSTEM")
             if self.add_output_to_map():
                 self.add_log("✅ Đã thêm kết quả vào bản đồ thành công", "SUCCESS")
@@ -158,7 +183,16 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
             self.add_log("❌ Mặt nạ phân đoạn không hợp lệ", "ERROR")
             return False
         self.add_log(f"✅ Mặt nạ phân đoạn hợp lệ - {layer.width()}x{layer.height()} pixels", "SUCCESS")
+        layer.setOpacity(0.5)  # building pixels over the image (no data = transparent)
         self.add_layer_to_project(layer, layer_name)
+
+        if os.path.exists(self.vector_path):
+            vlayer = QgsVectorLayer(self.vector_path, QFileInfo(self.vector_path).completeBaseName(), "ogr")
+            if vlayer.isValid():
+                vlayer.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
+                    {"color": "0,0,0,0", "outline_color": "255,0,0,255", "outline_width": "0.5"})))
+                self.add_layer_to_project(vlayer, vlayer.name())
+                self.add_log(f"✅ Đã thêm {vlayer.featureCount()} tòa nhà (Shapefile)", "SUCCESS")
         return True
 
     def save_log(self):

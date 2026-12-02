@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 *.egg-info/
 models/
+models_extra/
 logs/
 output/
 .env

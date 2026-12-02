@@ -113,6 +113,7 @@ def build_ai(keep: bool):
     models = ROOT / "models"
     if not models.exists():
         sys.exit("models/ not found (junction or folder with the model weights)")
+    extra = ROOT / "models_extra"  # models added by vGeoInt_py (models/ is the old app's folder)
     pack = BUILD / "pack-ai"
     pixi_pack("ai", pack)
     run([
@@ -121,6 +122,7 @@ def build_ai(keep: bool):
         f"/DPackDir={pack}",
         f"/DUnpackExe={tool('pixi-unpack')}",
         f"/DModelsDir={models.resolve()}",
+        *([f"/DExtraModelsDir={extra.resolve()}"] if extra.is_dir() and any(extra.iterdir()) else []),
         f"/DOutputDir={DIST}",
         iss_with_bom("vgeoint-ai.iss"),
     ])

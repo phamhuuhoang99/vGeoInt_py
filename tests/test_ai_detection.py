@@ -53,16 +53,28 @@ FAKE_DETECTION = textwrap.dedent(
 FAKE_SEGMENTATION = textwrap.dedent(
     """
     import argparse
-    from osgeo import gdal
+    from osgeo import gdal, ogr, osr
     from vgeoint.ai.scripts._events import result
     p = argparse.ArgumentParser()
-    for a in ("--input", "--model", "--output"):
+    for a in ("--input", "--model", "--output", "--vector-output", "--confidence"):
         p.add_argument(a)
     args = p.parse_args()
     print("Model loaded successfully on cpu")
+    print(f"ARGS confidence={args.confidence}")
     gdal.Translate(args.output, args.input)
+    ds = gdal.Open(args.input)
+    x0, dx, _, y0, _, dy = ds.GetGeoTransform()
+    out = ogr.GetDriverByName("ESRI Shapefile").CreateDataSource(args.vector_output)
+    lyr = out.CreateLayer("b", osr.SpatialReference(wkt=ds.GetProjection()), ogr.wkbPolygon)
+    for i in range(3):
+        x, y = x0 + (5 + 10 * i) * dx, y0 + 5 * dy
+        f = ogr.Feature(lyr.GetLayerDefn())
+        f.SetGeometry(ogr.CreateGeometryFromWkt(
+            f"POLYGON(({x} {y},{x + 4 * dx} {y},{x + 4 * dx} {y + 4 * dy},{x} {y + 4 * dy},{x} {y}))"))
+        lyr.CreateFeature(f)
+    out = None
     print("Building segmentation completed successfully!")
-    result(output=args.output, seconds=0.34)
+    result(output=args.output, vector=args.vector_output, count=3, seconds=0.34)
     """
 )
 
@@ -310,12 +322,12 @@ def _building(window):
 
 
 def test_building_segmentation_success(qgis_app, qtbot, window, boxes, tmp_path, monkeypatch):
-    _install_fake(tmp_path, monkeypatch, "building_segmentation.py", FAKE_SEGMENTATION, ("building_unet.pth",))
+    _install_fake(tmp_path, monkeypatch, "building_segmentation.py", FAKE_SEGMENTATION, ("building_yolov8m_seg.pt",))
     _add_raster(make_raster(tmp_path / "city.tif"), "city")
     dialog = _building(window)
     qtbot.addWidget(dialog)
     assert dialog.windowTitle() == "Phân đoạn tòa nhà từ ảnh vệ tinh"
-    assert dialog.modelComboBox.currentText() == "UNet for Building Segmentation"
+    assert dialog.modelComboBox.currentText() == "YOLOv8m - tòa nhà trên ảnh vệ tinh"
     expected = "_buildings.tif" if "geo" in str(tmp_path).lower() else "_buildings_mask.tif"
     assert dialog.outputLineEdit.text().endswith("/city" + expected)
     dialog.autoAddOutputCheckBox.setChecked(False)  # ignored, as in the C++ dialog
@@ -324,20 +336,26 @@ def test_building_segmentation_success(qgis_app, qtbot, window, boxes, tmp_path,
 
     assert code == 0
     log = _log(dialog)
-    assert "✅ Mô hình UNet đã được tải thành công" in log
+    assert "✅ Mô hình YOLOv8 đã được tải thành công" in log
+    assert "Python: ARGS confidence=0.25" in log
     assert "✅ Phân đoạn tòa nhà hoàn tất!" in log
     assert "⚡ Inference hoàn tất trong 0.34 giây" in log
+    assert "🏠 Phát hiện được 3 tòa nhà" in log
     assert "🎯 Đã tạo mặt nạ phân đoạn thành công" in log
     assert " MB)" in log and "%.2f" not in log
     assert "Mặt nạ phân đoạn hợp lệ - 64x48 pixels" in log
+    assert "✅ Đã thêm 3 tòa nhà (Shapefile)" in log
     assert dialog.statusLabel.text() == "Xử lý hoàn tất!"
     layer_name = "city" + expected[:-4]
     assert len(_layers_named(layer_name)) == 1
+    polygons = _layers_named("city_buildings_polygons")  # mask and outlines: two distinct layers
+    assert len(polygons) == 1 and polygons[0].featureCount() == 3
+    assert dialog.output_files == [dialog.output_path, dialog.vector_path]
     assert boxes[-1][0] == "information" and "Phân đoạn tòa nhà hoàn thành!" in boxes[-1][1]
 
 
 def test_building_missing_script(qgis_app, qtbot, window, boxes, tmp_path, monkeypatch):
-    _install_fake(tmp_path, monkeypatch, "other.py", "", ("building_unet.pth",))
+    _install_fake(tmp_path, monkeypatch, "other.py", "", ("building_yolov8m_seg.pt",))
     _add_raster(make_raster(tmp_path / "city.tif"), "city")
     dialog = _building(window)
     qtbot.addWidget(dialog)
@@ -389,7 +407,7 @@ def test_real_building_segmentation(qgis_app, qtbot, window, no_modal, tmp_path,
     _add_raster(make_raster(tmp_path / "crop.tif", width=256, height=256), "crop")
     dialog = _building(window)
     qtbot.addWidget(dialog)
-    events = _real_run(qtbot, dialog, "building_unet.pth")
+    events = _real_run(qtbot, dialog, "building_yolov8m_seg.pt")
     assert events[-1]["output"] == dialog.output_path
     layers = _layers_named(Path(dialog.output_path).stem)
     assert len(layers) == 1 and layers[0].width() == 256, _log(dialog)

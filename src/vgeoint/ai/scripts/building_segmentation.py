@@ -298,6 +298,134 @@ def predict_and_visualize(image_path, model, class_names, class_rgb, device="cpu
 
     return True
 
+# ------------------------------------------------------------------ YOLOv8 instance segmentation (.pt)
+# Not in the C++ app. The UNet above finds almost no buildings on satellite imagery; a YOLOv8-seg model
+# trained on satellite buildings outlines each building. Images are processed in 640 px tiles, upscaled
+# when the pixels are coarse (a ~1.2 m image is run at x2, where the model sees buildings best).
+YOLO_TILE, YOLO_STRIDE = 640, 480
+
+
+def read_rgb(image_path):
+    """uint8 HxWx3 + (transform, crs) from any raster (rasterio) or plain image (PIL)."""
+    if RASTERIO_AVAILABLE:
+        try:
+            with rasterio.open(image_path) as src:
+                bands = [1, 2, 3] if src.count >= 3 else [1, 1, 1]
+                data = src.read(bands).astype(np.float32)
+                georef = (src.transform, src.crs) if src.crs is not None else (None, None)
+                dtype = src.dtypes[0]
+            if dtype != "uint8":  # 16-bit / float imagery: 2-98 % stretch per band
+                for i in range(3):
+                    valid = data[i] > 0
+                    lo, hi = np.percentile(data[i][valid], [2, 98]) if valid.any() else (0.0, 1.0)
+                    data[i] = np.clip((data[i] - lo) / (hi - lo + 1e-6) * 255, 0, 255)
+            return np.transpose(data, (1, 2, 0)).astype(np.uint8), georef
+        except Exception as e:
+            log_progress(f"[WARN] rasterio could not read the image ({e}), using PIL")
+    return np.array(Image.open(image_path).convert("RGB")), (None, None)
+
+
+def pixel_size_m(transform, crs, height):
+    if transform is None or crs is None:
+        return None
+    size = abs(transform.a)
+    if crs.is_geographic:  # degrees -> metres at the image centre
+        lat = transform.f + transform.e * height / 2
+        size *= 111320.0 * np.cos(np.radians(lat))
+    return size
+
+
+def is_duplicate(b, kept_boxes):
+    """Same building seen in two overlapping tiles: box IoU > 0.5 or one box 80 % inside the other."""
+    for k in kept_boxes:
+        ix = max(0.0, min(b[2], k[2]) - max(b[0], k[0]))
+        iy = max(0.0, min(b[3], k[3]) - max(b[1], k[1]))
+        inter = ix * iy
+        area_b, area_k = (b[2] - b[0]) * (b[3] - b[1]), (k[2] - k[0]) * (k[3] - k[1])
+        if inter / max(area_b + area_k - inter, 1e-6) > 0.5 or inter / max(min(area_b, area_k), 1e-6) > 0.8:
+            return True
+    return False
+
+
+def yolo_segment(image_path, model_path, output_path, vector_output, conf, device):
+    from ultralytics import YOLO
+
+    log_progress(f"Processing image: {image_path}")
+    rgb, (transform, crs) = read_rgb(image_path)
+    height, width = rgb.shape[:2]
+    res = pixel_size_m(transform, crs, height)
+    scale = 1 if res is None else int(np.clip(round(res / 0.6), 1, 3))
+    log_progress(f"Image {width}x{height}" + (f", pixel {res:.2f} m" if res else "") + f", processed at x{scale}")
+    log_progress(f"Loading model: {model_path}")
+    model = YOLO(model_path)
+    log_progress("[OK] Model loaded successfully")
+
+    img = cv2.resize(rgb, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC) if scale > 1 else rgb
+    h, w = img.shape[:2]
+    ys = list(range(0, max(h - YOLO_TILE, 0), YOLO_STRIDE)) + [max(h - YOLO_TILE, 0)]
+    xs = list(range(0, max(w - YOLO_TILE, 0), YOLO_STRIDE)) + [max(w - YOLO_TILE, 0)]
+    origins = [(y, x) for y in ys for x in xs]
+    log_progress(f"{len(origins)} tiles of {YOLO_TILE} px")
+    start = time.time()
+    found = []  # (confidence, polygon in original pixels, bbox)
+    for n, (y, x) in enumerate(origins, 1):
+        tile = np.ascontiguousarray(img[y:y + YOLO_TILE, x:x + YOLO_TILE, ::-1])  # BGR like cv2.imread
+        if tile.any():
+            r = model.predict(tile, imgsz=YOLO_TILE, conf=conf, device=device, verbose=False, retina_masks=True)[0]
+            if r.masks is not None:
+                for poly, c in zip(r.masks.xy, r.boxes.conf.cpu().numpy()):
+                    if len(poly) >= 3:
+                        p = (poly + [x, y]) / scale
+                        found.append((float(c), p, (p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max())))
+        if n % 25 == 0:
+            log_progress(f"  tiles {n}/{len(origins)}")
+    keep = []  # duplicates from overlapping tiles: keep the most confident outline
+    for c, p, b in sorted(found, key=lambda t: -t[0]):
+        if not is_duplicate(b, [k[2] for k in keep]):
+            keep.append((c, p, b))
+    _STATS["seconds"] = round(time.time() - start, 2)
+    log_progress(f"[OK] Inference completed in {_STATS['seconds']:.2f} seconds")
+    log_progress(f"Total buildings detected: {len(keep)}")
+
+    # mask GeoTIFF: 255 = building, 0 = no data (transparent over the image)
+    mask = np.zeros((height, width), np.uint8)
+    for _, p, _ in keep:
+        cv2.fillPoly(mask, [np.round(p).astype(np.int32)], 255)
+    if RASTERIO_AVAILABLE and transform is not None:
+        profile = {"driver": "GTiff", "height": height, "width": width, "count": 1, "dtype": "uint8",
+                   "crs": crs, "transform": transform, "nodata": 0, "compress": "deflate"}
+        with rasterio.open(output_path, "w", **profile) as dst:
+            dst.write(mask, 1)
+    else:
+        Image.fromarray(mask).save(output_path, format="TIFF")
+    log_progress(f"Segmentation mask saved to: {output_path}")
+
+    vector = ""
+    if vector_output and transform is not None:
+        import geopandas as gpd
+        from shapely.geometry import Polygon
+
+        geoms, rows = [], []
+        for i, (c, p, _) in enumerate(keep, 1):
+            g = Polygon([transform * (float(px), float(py)) for px, py in p]).buffer(0)
+            if not g.is_empty:
+                geoms.append(g)
+                rows.append({"bld_id": i, "confidence": round(c, 3)})
+        gdf = gpd.GeoDataFrame(rows, geometry=geoms, crs=crs) if geoms else \
+            gpd.GeoDataFrame({"bld_id": [], "confidence": []}, geometry=[], crs=crs)
+        if len(gdf):
+            metric = gdf.to_crs(gdf.estimate_utm_crs()) if crs.is_geographic else gdf
+            gdf["area_m2"] = metric.geometry.area.round(1).values
+        gdf.to_file(vector_output, driver="ESRI Shapefile")
+        vector = vector_output
+        log_progress(f"Shapefile created: {vector_output} ({len(gdf)} buildings)")
+    elif vector_output:
+        log_progress("[WARN] Image without coordinates: no shapefile, only the mask")
+    log_progress("Building segmentation completed successfully!")
+    result(output=output_path, vector=vector, count=len(keep), seconds=_STATS["seconds"])
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description='Building Segmentation using UNet - Windows Console Compatible')
     parser.add_argument('--input', required=True, help='Input image path')
@@ -307,8 +435,27 @@ def main():
     parser.add_argument('--size', type=int, default=512, help='Input size for model (default: 512)')
     parser.add_argument('--device', type=str, default='auto', help='Device to use: auto, cpu, cuda or cuda:N')
     parser.add_argument('--no-visualize', action='store_true', help='Skip overlay visualization')
+    parser.add_argument('--vector-output', default='', help='Shapefile of the building outlines (YOLO .pt models)')
 
     args = parser.parse_args()
+
+    if args.model.lower().endswith('.pt'):  # YOLOv8 segmentation model: outlines of each building
+        log_progress("=== vGeoInt Building Segmentation (YOLOv8) Started ===")
+        for path, what in ((args.input, "Input file"), (args.model, "Model file")):
+            if not os.path.exists(path):
+                log_error(f"{what} not found: {path}")
+                sys.exit(1)
+        output_dir = os.path.dirname(args.output)
+        if output_dir:
+            os.makedirs(output_dir, exist_ok=True)
+        device = resolve_device(args.device, log_progress)
+        try:
+            yolo_segment(args.input, args.model, args.output, args.vector_output, args.confidence, device)
+        except Exception as e:
+            log_error(f"Error during segmentation: {e}")
+            sys.exit(1)
+        log_progress("=== Process Finished ===")
+        return
 
     log_progress("=== vGeoInt_v2 Building Segmentation Started ===")
     log_progress("Script version: 1.0 (Windows Console Compatible)")

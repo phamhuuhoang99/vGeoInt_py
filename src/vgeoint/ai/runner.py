@@ -92,7 +92,13 @@ def model_path(relative: str) -> Path:
     rel = relative.replace("\\", "/")
     if rel.startswith("models/"):
         rel = rel[len("models/"):]
-    return MODELS_DIR / rel
+    path = MODELS_DIR / rel
+    # Development checkout: models added by vGeoInt_py (models/ links to the old app's folder, left as it
+    # is) live in models_extra/. An installation has them all in models/ (the AI installer merges both).
+    extra = ROOT / "models_extra" / rel
+    if not path.exists() and extra.exists():
+        return extra
+    return path
 
 
 def parse_event(line: str) -> dict | None:
