@@ -7,13 +7,18 @@ processed tile by tile.
 
 import os
 
+from qgis.core import QgsProject, QgsRasterLayer
+from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox, QPushButton
+
 from vgeoint.ai.runner import model_path
 from vgeoint.app.dialogs._yolo_detection_base import YoloDetectionDialog
 from vgeoint.common.ui import load_ui_class
+from vgeoint.common.utils import get_icon, settings
 
 Ui_ShipDetectionDialog = load_ui_class("app", "ShipDetectionDialog")
 
 PLANET_MODEL = "models/ship_obb_v2.pt"
+IMAGE_FILTER = "Ảnh (*.tif *.tiff *.jpg *.jpeg *.png *.jp2 *.img *.vrt);;Tất cả tệp (*.*)"
 
 
 class ShipDetectionDialog(YoloDetectionDialog, Ui_ShipDetectionDialog):
@@ -34,6 +39,32 @@ class ShipDetectionDialog(YoloDetectionDialog, Ui_ShipDetectionDialog):
         # The model follows the input (PlanetScope 4/8 bands or other images): nothing to choose.
         self.modelLabel.hide()
         self.modelComboBox.hide()
+        # Not in the C++ app: the input can also be an image file picked on disk (not only a map layer).
+        self.browseInputButton = QPushButton(get_icon("mActionFileOpen.svg"), "Chọn tệp...", self)
+        self.browseInputButton.setToolTip("Chọn ảnh từ thư mục trong máy (ảnh được thêm vào bản đồ)")
+        self.browseInputButton.clicked.connect(self.browse_input)
+        self.inputLayout.addWidget(self.browseInputButton, 0, 3)
+
+    def browse_input(self):
+        s = settings()
+        start = s.value("ShipDetection/InputDir", "")
+        path, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh đầu vào", start, IMAGE_FILTER)
+        if not path:
+            return
+        s.setValue("ShipDetection/InputDir", os.path.dirname(path))
+        layer = next((lyr for lyr in self.raster_layers
+                      if os.path.normcase(os.path.abspath(lyr.source())) == os.path.normcase(os.path.abspath(path))),
+                     None)
+        if layer is None:  # add it to the map, so that the result is drawn over the image
+            layer = QgsRasterLayer(path, os.path.splitext(os.path.basename(path))[0], "gdal")
+            if not layer.isValid():
+                self.add_log(f"Không mở được ảnh: {path}", "ERROR")
+                QMessageBox.warning(self, "Lỗi", f"Không mở được ảnh:\n{path}")
+                return
+            QgsProject.instance().addMapLayer(layer)
+            self.add_log(f"Đã thêm ảnh vào bản đồ: {layer.name()}")
+            self.update_layers_list()
+        self.inputLayerComboBox.setCurrentIndex(self.raster_layers.index(layer))
 
     def processing_parameters(self, layer):
         params = super().processing_parameters(layer)

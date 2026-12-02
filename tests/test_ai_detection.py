@@ -411,3 +411,24 @@ def test_real_building_segmentation(qgis_app, qtbot, window, no_modal, tmp_path,
     assert events[-1]["output"] == dialog.output_path
     layers = _layers_named(Path(dialog.output_path).stem)
     assert len(layers) == 1 and layers[0].width() == 256, _log(dialog)
+
+
+def test_ship_input_from_file(qgis_app, qtbot, window, boxes, tmp_path, monkeypatch):
+    """Phát hiện tàu thuyền: "Chọn tệp..." picks an image on disk, adds it to the map and selects it."""
+    from qgis.PyQt.QtWidgets import QFileDialog
+
+    _install_fake(tmp_path, monkeypatch, "ship_detection.py", "", ("best.pt",))
+    _add_raster(make_raster(tmp_path / "a.tif"), "a")
+    picked = make_raster(tmp_path / "anh_tau.tif", width=32, height=32)
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(picked), ""))
+    dialog = _detection("ship", window)
+    qtbot.addWidget(dialog)
+    assert dialog.browseInputButton.text() == "Chọn tệp..." and dialog.inputLayerComboBox.count() == 1
+
+    dialog.browseInputButton.click()
+    assert dialog.inputLayerComboBox.count() == 2 and dialog.current_layer().name() == "anh_tau"
+    assert len(_layers_named("anh_tau")) == 1
+    assert dialog.outputPathLineEdit.text().endswith("/anh_tau_ships.shp")
+
+    dialog.browseInputButton.click()  # the same file again: no second copy on the map
+    assert len(_layers_named("anh_tau")) == 1 and dialog.current_layer().name() == "anh_tau"
