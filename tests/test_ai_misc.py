@@ -946,7 +946,7 @@ def test_gee_explain_error_uses_the_cause_not_the_generic_hint():
 
 
 def test_free_imagery_quick_look(free, qtbot, tmp_path):
-    """"Xem ảnh xem nhanh": shown when the scenes have a preview, opens it in a window (here a local PNG)."""
+    """A "Xem" button on each scene row with a preview opens it in a window (here a local PNG)."""
     from qgis.PyQt.QtCore import QUrl
     from qgis.PyQt.QtGui import QColor, QImage
 
@@ -959,21 +959,20 @@ def test_free_imagery_quick_look(free, qtbot, tmp_path):
     free._show_images([{"id": "LC09_L2SP_126045_20260817_02_T1", "date": "2026-08-17 03:17", "cloud": 12.8,
                         "preview": QUrl.fromLocalFile(str(png)).toString()},
                        {"id": "no_preview", "date": "2026-08-01 03:17", "cloud": 50.0, "preview": ""}], 2)
-    assert not free.preview_btn.isHidden() and not free.preview_btn.isEnabled()  # nothing selected yet
-    free.images_table.selectRow(1)
-    assert not free.preview_btn.isEnabled()
-    free.images_table.selectRow(0)
-    assert free.preview_btn.isEnabled()
+    table = free.images_table
+    assert not table.isColumnHidden(3) and table.horizontalHeaderItem(3).text() == "Xem nhanh"
+    assert table.cellWidget(1, 3) is None  # no preview for that scene: no button
+    button = table.cellWidget(0, 3)
+    assert button.text() == "Xem"
 
-    free.preview_btn.click()
+    button.click()  # without selecting the row first
     dialogs = free.findChildren(ImagePreviewDialog)
     assert len(dialogs) == 1
     qtbot.waitUntil(lambda: not dialogs[0].pixmap.isNull(), timeout=10000)
     assert dialogs[0].pixmap.width() == 40
     assert "LC09_L2SP_126045_20260817_02_T1" in dialogs[0].windowTitle() and "12.8 %" in dialogs[0].windowTitle()
     dialogs[0].close()
+    assert free.show_preview(1) is None  # double-click on a row without preview: nothing
 
     free._show_images([{"id": "gee", "date": "2026-08-01", "cloud": 3.0}], 1)  # source without previews
-    assert free.preview_btn.isHidden()
-    free._clear_images()
-    assert free.preview_btn.isHidden()
+    assert table.isColumnHidden(3) and table.cellWidget(0, 3) is None

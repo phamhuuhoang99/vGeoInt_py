@@ -226,8 +226,7 @@ class GoogleEarthEngineDialog(QDialog):
                        self.end_date.dateChanged, self.cloud_spin.valueChanged, self.extent_widget.extentChanged):
             signal.connect(self._clear_images)
         self.images_table.itemSelectionChanged.connect(self._update_selection_label)
-        self.images_table.itemDoubleClicked.connect(lambda *_: self.show_preview())
-        self.preview_btn.clicked.connect(self.show_preview)
+        self.images_table.itemDoubleClicked.connect(lambda item: self.show_preview(item.row()))
         self.extent_widget.toggleDialogVisibility.connect(self.setVisible)
 
         self.add_log(f"Giao diện {self.TITLE} đã sẵn sàng", "SYSTEM")
@@ -348,8 +347,9 @@ class GoogleEarthEngineDialog(QDialog):
 
         self.search_btn = QPushButton("Tìm ảnh trong vùng", self)
         self.search_btn.setToolTip("Liệt kê các ảnh khớp thời gian, độ mây và vùng quan tâm để chọn")
-        self.images_table = QTableWidget(0, 3, self)
-        self.images_table.setHorizontalHeaderLabels(["Ngày chụp (UTC)", "Mây", "ID ảnh"])
+        # last column (not in the C++ app): a quick-look button on each scene that has a preview
+        self.images_table = QTableWidget(0, 4, self)
+        self.images_table.setHorizontalHeaderLabels(["Ngày chụp (UTC)", "Mây", "ID ảnh", "Xem nhanh"])
         self.images_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.images_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.images_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -358,17 +358,14 @@ class GoogleEarthEngineDialog(QDialog):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        self.images_table.setColumnHidden(3, True)
         self.images_table.setMaximumHeight(200)
         self.images_table.hide()
         self.selection_label = QLabel(self)
         self.selection_label.setWordWrap(True)
         form.addRow(self.search_btn, self.selection_label)
         form.addRow(self.images_table)
-        # not in the C++ app: quick-look of the selected scene (when the source gives one)
-        self.preview_btn = QPushButton(get_icon("mActionZoomFullExtent.svg"), "Xem ảnh xem nhanh", self)
-        self.preview_btn.setToolTip("Xem ảnh toàn cảnh của ảnh đã chọn trước khi tải (nhấp đúp vào dòng cũng được)")
-        self.preview_btn.hide()
-        form.addRow(self.preview_btn)
 
         self.advanced_group = QgsCollapsibleGroupBox("Nâng cao: tải theo ID ảnh", self)
         self.advanced_group.setCollapsed(True)
@@ -479,15 +476,15 @@ class GoogleEarthEngineDialog(QDialog):
         rows = self.images_table.selectionModel().selectedRows()
         return self.images_table.item(rows[0].row(), 2).text() if rows else ""
 
-    def selected_preview_url(self) -> str:
-        rows = self.images_table.selectionModel().selectedRows()
-        return (self.images_table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole) or "") if rows else ""
+    def preview_url(self, row: int) -> str:
+        item = self.images_table.item(row, 0) if 0 <= row < self.images_table.rowCount() else None
+        return (item.data(Qt.ItemDataRole.UserRole) or "") if item is not None else ""
 
-    def show_preview(self):
-        url = self.selected_preview_url()
+    def show_preview(self, row: int):
+        """Quick-look window of the scene in `row` (its "Xem" button or a double-click on the row)."""
+        url = self.preview_url(row)
         if not url:
             return None
-        row = self.images_table.selectionModel().selectedRows()[0].row()
         date, cloud, image_id = (self.images_table.item(row, c).text() for c in range(3))
         title = f"{image_id.rsplit('/', 1)[-1]} · {date}" + (f" · mây {cloud}" if cloud else "")
         from vgeoint.app.dialogs.image_preview import ImagePreviewDialog
@@ -540,11 +537,9 @@ class GoogleEarthEngineDialog(QDialog):
     def _clear_images(self, *_):
         self.images_table.setRowCount(0)
         self.images_table.hide()
-        self.preview_btn.hide()
         self._update_selection_label()
 
     def _update_selection_label(self):
-        self.preview_btn.setEnabled(bool(self.selected_preview_url()))
         image_id = self.selected_image_id()
         if image_id:
             self.selection_label.setText(f"Sẽ tải ảnh đã chọn: <b>{image_id.rsplit('/', 1)[-1]}</b>")
@@ -773,8 +768,13 @@ class GoogleEarthEngineDialog(QDialog):
                 if col == 0:
                     item.setData(Qt.ItemDataRole.UserRole, image.get("preview") or "")
                 self.images_table.setItem(row, col, item)
+            if image.get("preview"):
+                btn = QPushButton(get_icon("mActionZoomFullExtent.svg"), "Xem", self.images_table)
+                btn.setToolTip("Xem ảnh toàn cảnh trước khi tải")
+                btn.clicked.connect(lambda _=False, r=row: self.show_preview(r))
+                self.images_table.setCellWidget(row, 3, btn)
         self.images_table.setVisible(bool(images))
-        self.preview_btn.setVisible(any(image.get("preview") for image in images))
+        self.images_table.setColumnHidden(3, not any(image.get("preview") for image in images))
         shown = f" (hiện {len(images)} ảnh ít mây nhất)" if total > len(images) else ""
         self.status_label.setText(f"Tìm thấy {total} ảnh{shown}" if total else "Không có ảnh nào khớp")
         self._update_selection_label()
