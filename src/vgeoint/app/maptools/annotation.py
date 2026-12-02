@@ -17,7 +17,7 @@ from qgis.core import (
 from qgis.gui import QgsMapCanvas, QgsMapCanvasAnnotationItem, QgsMapTool
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QPointF, QRectF, QSizeF, Qt
-from qgis.PyQt.QtGui import QCursor, QTextDocument, QTextOption
+from qgis.PyQt.QtGui import QColor, QCursor, QFont, QPainter, QPen, QPixmap, QTextDocument, QTextOption
 from qgis.PyQt.QtWidgets import QApplication, QMenu, QMessageBox
 
 from vgeoint.common.utils import get_icon, settings
@@ -48,11 +48,41 @@ def _annotations():
     return QgsProject.instance().annotationManager().annotations()
 
 
+def insert_cursor(mark: str) -> QCursor:
+    """Crosshair with a small mark ("T" text note, "#" counting tag): shows that a note tool is active
+    and where the note will be placed (hotspot = crosshair centre). Not in the C++ app (arrow cursor)."""
+    size, c = 32, 11
+    pix = QPixmap(size, size)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    for color, width in ((QColor(255, 255, 255), 3), (QColor(0, 0, 0), 1)):  # white halo, black line
+        p.setPen(QPen(color, width))
+        p.drawLine(c, 1, c, c - 3)
+        p.drawLine(c, c + 3, c, 2 * c - 1)
+        p.drawLine(1, c, c - 3, c)
+        p.drawLine(c + 3, c, 2 * c - 1, c)
+    font = QFont("Arial")
+    font.setBold(True)
+    font.setPixelSize(13)
+    p.setFont(font)
+    box = pix.rect().adjusted(c + 2, c + 2, 0, 0)
+    p.setPen(QColor(255, 255, 255))
+    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        p.drawText(box.translated(dx, dy), Qt.AlignmentFlag.AlignCenter, mark)
+    p.setPen(QColor(0, 70, 200))
+    p.drawText(box, Qt.AlignmentFlag.AlignCenter, mark)
+    p.end()
+    return QCursor(pix, c, c)
+
+
 class MapToolAnnotation(QgsMapTool):
+    CURSOR_MARK = ""  # "" = arrow (the C++ cursor); subclasses inserting notes draw a crosshair + mark
+
     def __init__(self, canvas: QgsMapCanvas):
         super().__init__(canvas)
         # PyQGIS has no QgsMapTool.cursor() getter: keep our own copy (the C++ used mCursor).
-        self.tool_cursor = QCursor(Qt.CursorShape.ArrowCursor)
+        self.tool_cursor = insert_cursor(self.CURSOR_MARK) if self.CURSOR_MARK else QCursor(Qt.CursorShape.ArrowCursor)
         self.setCursor(self.tool_cursor)
         self.default_size = QSizeF(80, 30)
         self.default_offset = QPointF(-40, -60)
@@ -206,9 +236,11 @@ class MapToolAnnotation(QgsMapTool):
                 new_cursor = QCursor(Qt.CursorShape.PointingHandCursor)
             elif is_pinned and move_action in (A.MoveMapPosition, A.MoveFramePosition):
                 new_cursor = QCursor(item.cursorShapeForAction(A.MoveFramePosition))
+            elif move_action == A.NoAction:
+                new_cursor = self.tool_cursor  # away from the selected note: back to the tool's cursor
             else:
                 new_cursor = QCursor(item.cursorShapeForAction(move_action))
-            if canvas.cursor().shape() != new_cursor.shape():
+            if canvas.cursor().shape() != new_cursor.shape() or new_cursor is self.tool_cursor:
                 canvas.setCursor(new_cursor)
         self.last_mouse_position = pos
 
@@ -499,6 +531,8 @@ class MapToolAnnotation(QgsMapTool):
 
 
 class MapToolTextAnnotation(MapToolAnnotation):
+    CURSOR_MARK = "T"
+
     def create_item(self):
         return QgsTextAnnotation()
 
@@ -535,6 +569,7 @@ def tag_settings() -> dict[str, int]:
 
 
 class MapToolTagAnnotation(MapToolAnnotation):
+    CURSOR_MARK = "#"
     counter = 1
 
     @classmethod
