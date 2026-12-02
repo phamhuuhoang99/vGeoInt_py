@@ -73,6 +73,10 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
                         self.add_menu_by_module_code(menu, T_IMAGE_SPLIT)
                     self.add_menu_by_module_code(menu, T_IMAGE_CONCATENATING)
                 elif layer.type() == Qgis.LayerType.Vector:
+                    # not in the C++ app: like ArcMap's "Open Attribute Table"
+                    table_action = QAction(get_icon("mActionOpenTable.svg"), "Mở bảng thuộc tính", menu)
+                    table_action.triggered.connect(lambda: self.open_attribute_table(layer))
+                    menu.addAction(table_action)
                     label_action = QAction(get_icon("Labeling.svg"), "Hiển thị nhãn...", menu)
                     label_action.triggered.connect(lambda: self.main_controller.vector_labeling(layer))
                     menu.addAction(label_action)
@@ -99,6 +103,11 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
 
         self.add_menu_by_module_code(menu, T_METADATA_VIEWER)
         return menu
+
+    def open_attribute_table(self, layer):
+        from vgeoint.app.dialogs.attribute_table import open_attribute_table
+
+        return open_attribute_table(layer, self.map_canvas, self.view.window())
 
     def _zoom_to_layer(self, layer):
         if layer is None or self.map_canvas is None:
