@@ -95,7 +95,7 @@ except ImportError as e:
 
 try:
     import geopandas as gpd
-    from shapely.geometry import box
+    from shapely.geometry import Polygon, box
     import pandas as pd
     log_progress("[OK] GeoPandas and Shapely loaded successfully")
 except ImportError as e:
@@ -218,6 +218,15 @@ def detect_ships(model, image_path, confidence_threshold=0.5):
         log_progress(f"Running inference with confidence threshold: {confidence_threshold}")
         start_time = time.time()
 
+        # Large images (satellite scenes): run on tiles at full resolution. Fed whole, the image was
+        # shrunk to the model's 640 px and small ships disappeared.
+        if max(width, height) > TILE_MIN_SIZE:
+            detections = detect_tiled(model, img, confidence_threshold)
+            _STATS["seconds"] = round(time.time() - start_time, 2)
+            log_progress(f"[OK] Inference completed in {_STATS['seconds']:.2f} seconds")
+            log_progress(f"Total ships detected: {len(detections)}")
+            return sorted(detections, key=lambda d: d["confidence"], reverse=True)
+
         # Run inference with ultralytics YOLO
         try:
             results = model(image_path, conf=confidence_threshold, verbose=False)
@@ -251,15 +260,7 @@ def detect_ships(model, image_path, confidence_threshold=0.5):
                         height_px = abs(y2 - y1)
                         area_px = width_px * height_px
 
-                        detection = {
-                            'x1': float(x1),
-                            'y1': float(y1),
-                            'x2': float(x2),
-                            'y2': float(y2),
-                            'confidence': confidence,
-                            'class_id': class_id,
-                            'area_pixels': area_px
-                        }
+                        detection = box_detection(x1, y1, x2, y2, confidence, class_id)
 
                         detections.append(detection)
                         log_progress(f"  Detection {i+1}: confidence={confidence:.3f}, area={area_px:.0f}px2")
@@ -287,6 +288,140 @@ def detect_ships(model, image_path, confidence_threshold=0.5):
         log_error(f"Detection error type: {type(e).__name__}")
         return []
 
+TILE_MIN_SIZE = 1280  # images larger than this (pixels) are processed tile by tile
+TILE, TILE_STRIDE = 640, 480  # tile size and step (160 px overlap)
+
+
+def box_detection(x1, y1, x2, y2, confidence, class_id):
+    """Axis-aligned detection; 'poly' (4 pixel corners) is what the outputs draw / write."""
+    x1, y1, x2, y2 = float(x1), float(y1), float(x2), float(y2)
+    return {"x1": x1, "y1": y1, "x2": x2, "y2": y2, "confidence": float(confidence), "class_id": int(class_id),
+            "area_pixels": abs(x2 - x1) * abs(y2 - y1),
+            "poly": [(x1, y1), (x2, y1), (x2, y2), (x1, y2)], "length_px": None, "angle": None}
+
+
+def rect_detection(rect, confidence, class_id=0):
+    """Oriented detection from an OpenCV rotated rect ((cx, cy), (w, h), angle_deg)."""
+    pts = cv2.boxPoints(rect)
+    (w, h) = rect[1]
+    d = box_detection(pts[:, 0].min(), pts[:, 1].min(), pts[:, 0].max(), pts[:, 1].max(), confidence, class_id)
+    d.update(poly=[(float(x), float(y)) for x, y in pts], area_pixels=float(w * h),
+             length_px=float(max(w, h)), width_px=float(min(w, h)), angle=float(rect[2]))
+    return d
+
+
+def tile_origins(height, width, size=TILE, stride=TILE_STRIDE):
+    ys = list(range(0, max(height - size, 0), stride)) + [max(height - size, 0)]
+    xs = list(range(0, max(width - size, 0), stride)) + [max(width - size, 0)]
+    return [(x, y) for y in ys for x in xs]
+
+
+def merge_duplicates(dets, iou_thr=0.3):
+    """Greedy NMS over detections from overlapping tiles (axis-aligned IoU, or covered by 70 %)."""
+    keep = []
+    for d in sorted(dets, key=lambda d: -d["confidence"]):
+        for k in keep:
+            ix = max(0.0, min(d["x2"], k["x2"]) - max(d["x1"], k["x1"]))
+            iy = max(0.0, min(d["y2"], k["y2"]) - max(d["y1"], k["y1"]))
+            inter = ix * iy
+            a = (d["x2"] - d["x1"]) * (d["y2"] - d["y1"])
+            b = (k["x2"] - k["x1"]) * (k["y2"] - k["y1"])
+            if inter / max(a + b - inter, 1e-6) > iou_thr or inter / max(min(a, b), 1e-6) > 0.7:
+                break
+        else:
+            keep.append(d)
+    return keep
+
+
+def detect_tiled(model, img, confidence_threshold):
+    """YOLO (axis-aligned) on full-resolution tiles of a BGR image."""
+    height, width = img.shape[:2]
+    origins = tile_origins(height, width)
+    log_progress(f"Large image: {len(origins)} tiles of {TILE} px (overlap {TILE - TILE_STRIDE} px)")
+    dets = []
+    for x, y in origins:
+        tile = np.ascontiguousarray(img[y:y + TILE, x:x + TILE])
+        if not tile.any():  # no-data
+            continue
+        r = model.predict(tile, imgsz=TILE, conf=confidence_threshold, verbose=False)[0]
+        if r.boxes is None:
+            continue
+        for (x1, y1, x2, y2), c, k in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.conf.cpu().numpy(),
+                                          r.boxes.cls.cpu().numpy()):
+            dets.append(box_detection(x1 + x, y1 + y, x2 + x, y2 + y, c, k))
+    return merge_duplicates(dets)
+
+
+# ------------------------------------------------------------------ PlanetScope multispectral scenes
+def planet_kind(image_path):
+    """'8b' (SuperDove AnalyticMS_8b), '4b' (AnalyticMS 4 bands: B,G,R,NIR) or None."""
+    try:
+        with rasterio.open(image_path) as src:
+            if src.crs is None or src.dtypes[0] not in ("uint16", "int16", "float32"):
+                return None
+            return {8: "8b", 4: "4b"}.get(src.count)
+    except Exception:
+        return None
+
+
+def planet_image(image_path, kind):
+    """Detector input (uint8 HxWx3: NIR, R, G stretched on open water, like Phát hiện quỹ đạo) + valid mask."""
+    shiptrack = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shiptrack")
+    if shiptrack not in sys.path:
+        sys.path.insert(0, shiptrack)
+    if kind == "8b":
+        from build_dataset import scene_image
+        img, _sea, valid = scene_image(image_path, coast_buffer_m=0.0)
+        return img, valid
+    # 4 bands (B, G, R, NIR): same stretch, without the coastal-band cloud mask
+    from detect_ships import water_mask
+    with rasterio.open(image_path) as src:
+        data = src.read().astype(np.float32)
+        res = src.res[0]
+    green, red, nir = data[1], data[2], data[3]
+    valid = nir > 0
+    sea = water_mask(green, nir, valid, res, 0.0)
+    ref = sea if sea.sum() > 1e5 else valid
+    img = np.zeros(data.shape[1:] + (3,), np.uint8)
+    for i, band in enumerate((nir, red, green)):
+        lo, hi = np.percentile(band[ref][::101], [0.5, 99.95])
+        hi = lo + (hi - lo) * 4  # headroom so bright hulls keep texture
+        img[..., i] = np.clip((band - lo) / (hi - lo + 1e-6) * 255, 0, 255)
+    img[~valid] = 0
+    return img, valid
+
+
+def detect_planet(model, image_path, kind, confidence_threshold):
+    """Oriented ship boxes on a PlanetScope scene with the PlanetScope YOLO-OBB model (ship_obb_v2)."""
+    log_progress(f"PlanetScope {kind} scene: NIR-R-G image stretched on open water")
+    start = time.time()
+    img, valid = planet_image(image_path, kind)
+    height, width = img.shape[:2]
+    log_progress(f"Image dimensions: {width}x{height}")
+    origins = [(x, y) for x, y in tile_origins(height, width) if valid[y:y + TILE, x:x + TILE].any()]
+    log_progress(f"{len(origins)} tiles of {TILE} px with data")
+    shiptrack = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shiptrack")
+    if shiptrack not in sys.path:
+        sys.path.insert(0, shiptrack)
+    from predict_scene import rotated_nms
+    raw = []
+    for n, (x, y) in enumerate(origins, 1):
+        tile = np.ascontiguousarray(img[y:y + TILE, x:x + TILE, ::-1])  # the model was trained on BGR tiles
+        r = model.predict(tile, imgsz=TILE, conf=confidence_threshold, verbose=False)[0]
+        if r.obb is not None:
+            for (cx, cy, w, h, th), c in zip(r.obb.xywhr.cpu().numpy(), r.obb.conf.cpu().numpy()):
+                gx, gy = cx + x, cy + y
+                if valid[min(int(gy), height - 1), min(int(gx), width - 1)]:
+                    raw.append((float(c), ((float(gx), float(gy)), (float(w), float(h)), float(np.degrees(th)))))
+        if n % 20 == 0:
+            log_progress(f"  tiles {n}/{len(origins)}")
+    detections = [rect_detection(rect, c) for c, rect in rotated_nms(raw)]
+    _STATS["seconds"] = round(time.time() - start, 2)
+    log_progress(f"[OK] Inference completed in {_STATS['seconds']:.2f} seconds")
+    log_progress(f"Total ships detected: {len(detections)}")
+    return sorted(detections, key=lambda d: d["confidence"], reverse=True)
+
+
 def create_shapefile(detections, image_path, output_path):
     """Create shapefile from detections for GeoTIFF input with safe logging"""
     try:
@@ -309,19 +444,22 @@ def create_shapefile(detections, image_path, output_path):
         log_progress(f"Converting {len(detections)} detections to geographic coordinates...")
 
         for i, detection in enumerate(detections):
-            # Convert pixel coordinates to geographic coordinates
-            x1, y1 = rasterio.transform.xy(transform, detection['y1'], detection['x1'])
-            x2, y2 = rasterio.transform.xy(transform, detection['y2'], detection['x2'])
-
-            # Create bounding box geometry
-            min_x, max_x = min(x1, x2), max(x1, x2)
-            min_y, max_y = min(y1, y2), max(y1, y2)
-            geometry = box(min_x, min_y, max_x, max_y)
+            # Pixel corners (exact pixel coordinates: offset 'ul') -> map coordinates
+            cols = [p[0] for p in detection['poly']]
+            rows = [p[1] for p in detection['poly']]
+            xs, ys = rasterio.transform.xy(transform, rows, cols, offset='ul')
+            geometry = Polygon(list(zip(xs, ys)))
 
             # Calculate real-world area
             area_sqm = geometry.area
+            min_x, min_y, max_x, max_y = geometry.bounds
             width_m = max_x - min_x
             height_m = max_y - min_y
+            if detection.get('length_px') is not None:  # oriented box: ship length / beam / axis
+                length_m = detection['length_px'] * abs(pixel_size[0])
+                beam_m = detection['width_px'] * abs(pixel_size[0])
+            else:
+                length_m, beam_m = max(width_m, height_m), min(width_m, height_m)
 
             geometries.append(geometry)
 
@@ -332,10 +470,13 @@ def create_shapefile(detections, image_path, output_path):
                 'area_sqm': round(area_sqm, 2),
                 'width_m': round(width_m, 2),
                 'height_m': round(height_m, 2),
+                'length_m': round(length_m, 1),
+                'beam_m': round(beam_m, 1),
+                'angle_deg': round(detection['angle'], 1) if detection.get('angle') is not None else None,
                 'area_pixels': int(detection['area_pixels'])
             })
 
-            log_progress(f"  Ship {i+1}: {width_m:.1f}m x {height_m:.1f}m, area={area_sqm:.1f}m2")
+            log_progress(f"  Ship {i+1}: {length_m:.1f}m x {beam_m:.1f}m, conf={detection['confidence']:.2f}")
 
         if geometries:
             log_progress("Creating GeoDataFrame...")
@@ -371,7 +512,8 @@ def create_shapefile(detections, image_path, output_path):
             log_progress("No ships detected - creating empty shapefile")
             # Create empty shapefile
             empty_gdf = gpd.GeoDataFrame(
-                columns=['ship_id', 'confidence', 'class_id', 'area_sqm', 'width_m', 'height_m', 'area_pixels'],
+                columns=['ship_id', 'confidence', 'class_id', 'area_sqm', 'width_m', 'height_m', 'length_m',
+                         'beam_m', 'angle_deg', 'area_pixels'],
                 geometry=[], crs=crs
             )
             empty_gdf.to_file(output_path, driver='ESRI Shapefile')
@@ -419,9 +561,10 @@ def create_annotated_image(detections, image_path, output_path):
             box_width = abs(x2 - x1)
             box_height = abs(y2 - y1)
 
-            # Draw rectangle with thickness based on image size
+            # Draw the box (rotated for oriented detections) with thickness based on image size
             thickness = max(1, min(original_width, original_height) // 500)
-            cv2.rectangle(image, (x1, y1), (x2, y2), (0, 255, 0), thickness)
+            pts = np.array(detection['poly'], dtype=np.int32).reshape(-1, 1, 2)
+            cv2.polylines(image, [pts], True, (0, 255, 0), thickness)
 
             # Draw label with adaptive font size
             label = f"Ship {i+1}: {confidence:.2f}"
@@ -469,6 +612,8 @@ def main():
     parser.add_argument('--model', required=True, help='YOLO model path (.pt file)')
     parser.add_argument('--output', required=True, help='Output file path')
     parser.add_argument('--confidence', type=float, default=0.5, help='Confidence threshold (0.1-1.0)')
+    parser.add_argument('--planet-model', default='',
+                        help='YOLO-OBB model for PlanetScope 4/8-band scenes (ship_obb_v2.pt)')
 
     args = parser.parse_args()
 
@@ -502,30 +647,47 @@ def main():
         sys.exit(1)
     log_progress(f"[OK] Confidence threshold is valid: {args.confidence}")
 
+    # PlanetScope multispectral scene (3 m): the high-resolution model sees no ships there; use the
+    # PlanetScope oriented-box model, as Phát hiện quỹ đạo bằng ảnh vệ tinh does.
+    planet = planet_kind(args.input)
+    if planet and not (args.planet_model and os.path.exists(args.planet_model)):
+        log_progress(f"[WARN] PlanetScope {planet} scene but the PlanetScope model was not found "
+                     f"({args.planet_model or '-'}): using {os.path.basename(args.model)}")
+        planet = None
+    model_file = args.planet_model if planet else args.model
+    if planet:
+        log_progress(f"[OK] PlanetScope scene ({planet}) -> model {os.path.basename(model_file)}")
+
     # Load and validate model
-    model = load_model(args.model)
+    model = load_model(model_file)
     if model is None:
         log_error("Failed to load YOLO model")
         sys.exit(1)
 
     # Perform detection
     log_progress("Starting ship detection process...")
-    detections = detect_ships(model, args.input, args.confidence)
+    if planet:
+        detections = detect_planet(model, args.input, planet, args.confidence)
+    else:
+        detections = detect_ships(model, args.input, args.confidence)
 
     if not detections:
         log_progress("No ships detected in the image")
         # Create empty output file
         if args.output.endswith('.shp'):
             log_progress("Creating empty shapefile...")
-            try:
-                empty_gdf = gpd.GeoDataFrame(
-                    columns=['ship_id', 'confidence', 'class_id', 'area_sqm', 'width_m', 'height_m', 'area_pixels'],
-                    geometry=[], crs='EPSG:4326'
-                )
-                empty_gdf.to_file(args.output, driver='ESRI Shapefile')
-                log_progress(f"Empty shapefile created: {args.output}")
-            except Exception as e:
-                log_error(f"Error creating empty shapefile: {e}")
+            if is_geotiff(args.input):
+                create_shapefile([], args.input, args.output)  # empty, in the image's CRS
+            else:
+                try:
+                    empty_gdf = gpd.GeoDataFrame(
+                        columns=['ship_id', 'confidence', 'class_id', 'area_sqm', 'width_m', 'height_m', 'area_pixels'],
+                        geometry=[], crs='EPSG:4326'
+                    )
+                    empty_gdf.to_file(args.output, driver='ESRI Shapefile')
+                    log_progress(f"Empty shapefile created: {args.output}")
+                except Exception as e:
+                    log_error(f"Error creating empty shapefile: {e}")
         else:
             log_progress("Creating copy of original image...")
             try:
