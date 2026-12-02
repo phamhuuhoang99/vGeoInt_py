@@ -28,6 +28,14 @@ def build_output_file_path(video_path: str, output_dir: str) -> str:
     return QDir(output_dir).filePath(f"track_{QFileInfo(video_path).completeBaseName()}_onnx.mp4")
 
 
+def default_output_dir() -> str:
+    """Documents\\vGeoInt\\ObjectTracking: the C++ default, the application folder, is read-only in
+    Program Files (and is the Python environment folder of an installed copy)."""
+    from vgeoint.app.models.project_model import default_project_dir
+
+    return QDir(default_project_dir()).filePath("ObjectTracking")
+
+
 class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
     complete = pyqtSignal()
 
@@ -56,7 +64,7 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
         self._runner.event_received.connect(self._on_event)
         self._runner.finished.connect(self._on_runner_finished)
 
-        self.outputDirLedr.setText(settings().value("ObjectTracking/OutputDir", QApplication.applicationDirPath()))
+        self.outputDirLedr.setText(settings().value("ObjectTracking/OutputDir", default_output_dir()))
         self.progressBar.hide()
         self.progressBar.setValue(0)
         self.append_log("Sẵn sàng chọn video và thư mục lưu kết quả.")
@@ -107,6 +115,10 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
             self.append_log(f"Không tìm thấy model ONNX: {model}")
             return
 
+        if not QDir().mkpath(output_dir):
+            QMessageBox.warning(self, self.vn_name(), f"Không tạo được thư mục lưu output:\n{output_dir}")
+            self.append_log(f"Không tạo được thư mục output: {output_dir}")
+            return
         self._output_video_path = build_output_file_path(video_path, output_dir)
         s.setValue("ObjectTracking/VideoDir", QFileInfo(video_path).absolutePath())
         s.setValue("ObjectTracking/OutputDir", output_dir)
@@ -131,7 +143,7 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
 
     def browse_video(self):
         s = settings()
-        dir_ = s.value("ObjectTracking/VideoDir", QApplication.applicationDirPath())
+        dir_ = s.value("ObjectTracking/VideoDir", QDir.homePath())
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Chọn video đầu vào", dir_, "Video (*.mp4 *.avi *.mov *.mkv *.wmv);;All Files (*.*)"
         )
@@ -145,7 +157,7 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
 
     def browse_output_directory(self):
         s = settings()
-        dir_ = s.value("ObjectTracking/OutputDir", QApplication.applicationDirPath())
+        dir_ = s.value("ObjectTracking/OutputDir", default_output_dir())
         selected = QFileDialog.getExistingDirectory(
             self,
             "Chọn thư mục lưu output",

@@ -171,25 +171,36 @@ def main() -> int:
     else:
         print("[WARN] mmdeploy_onnxruntime_ops library not found. Running without custom ops (this will fail if model contains custom nodes).")
 
-    # Select Providers
+    # Providers: the GPU (onnxruntime CUDA build of the ai environment) when it really works, else the CPU.
+    # ONNX Runtime falls back to the CPU by itself when the CUDA provider cannot start (no NVIDIA GPU, old
+    # driver); the device actually used is read back from the session.
     providers = ['CPUExecutionProvider']
     if args.device.lower().startswith("cuda"):
-        available = ort.get_available_providers()
-        if 'CUDAExecutionProvider' in available:
-            providers.insert(0, 'CUDAExecutionProvider')
-            print("Running on device: CUDA (GPU)")
+        if 'CUDAExecutionProvider' in ort.get_available_providers():
+            device_id = int(args.device.split(':')[1]) if ':' in args.device else 0
+            providers.insert(0, ('CUDAExecutionProvider', {'device_id': device_id}))
         else:
-            print("[WARN] CUDA device requested but CUDAExecutionProvider not available. Running on CPU.")
-            print("Running on device: CPU")
-    else:
-        print("Running on device: CPU")
+            print("[WARN] onnxruntime without CUDA support in this environment: running on the CPU.")
 
     print(f"Loading ONNX Session from {model_path}...")
-    try:
-        session = ort.InferenceSession(str(model_path), session_options, providers=providers)
-    except Exception as e:
-        print(f"[ERROR] Failed to initialize ONNX Runtime session: {e}")
+    session = None
+    for attempt in ([providers] if len(providers) == 1 else [providers, ['CPUExecutionProvider']]):
+        try:
+            session = ort.InferenceSession(str(model_path), session_options, providers=attempt)
+            break
+        except Exception as e:
+            if attempt is providers and len(providers) > 1:
+                print(f"[WARN] GPU (CUDA) could not be used ({e}); running on the CPU.")
+            else:
+                print(f"[ERROR] Failed to initialize ONNX Runtime session: {e}")
+    if session is None:
         return 4
+    if session.get_providers()[0] == 'CUDAExecutionProvider':
+        print("[OK] Running on device: CUDA (GPU)")
+    else:
+        if len(providers) > 1:
+            print("[WARN] GPU (CUDA) not usable on this machine: running on the CPU (slower).")
+        print("Running on device: CPU")
 
     tracker = SORTTracker(max_age=args.max_age, min_hits=args.min_hits, iou_threshold=args.iou_thr)
 

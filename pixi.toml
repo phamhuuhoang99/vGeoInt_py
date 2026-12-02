@@ -46,8 +46,9 @@ test = "pytest -q"
 # PyTorch built for CUDA 12.8: runs on NVIDIA GPUs from Maxwell (GTX 900) to Blackwell (RTX 50) with a
 # driver >= 528; the CUDA libraries come with the package. Without a usable GPU the scripts fall back to
 # the CPU (vgeoint.ai.scripts._device). CUDA 13 builds were not taken: they drop GPUs older than RTX 20
-# and need driver >= 580.
-dependencies = { python = "3.12.*", pytorch = { version = "2.13.*", build = "cuda128*" }, torchvision = { version = "*", build = "cuda128*" }, cuda-version = "12.8.*", scikit-learn = "1.7.*", joblib = "*", rasterio = "*", geopandas = "*", shapely = "*", pyproj = "*", opencv = "*", scipy = "*", pandas = "*", matplotlib-base = "*", pillow = "*", requests = "*", onnxruntime = "*", earthengine-api = "*" }
+# and need driver >= 580. onnxruntime: CUDA build (Theo dõi đối tượng ran on the CPU only, > 10 min a video);
+# it falls back to the CPU itself when no NVIDIA GPU is usable.
+dependencies = { python = "3.12.*", pytorch = { version = "2.13.*", build = "cuda128*" }, torchvision = { version = "*", build = "cuda128*" }, cuda-version = "12.8.*", scikit-learn = "1.7.*", joblib = "*", rasterio = "*", geopandas = "*", shapely = "*", pyproj = "*", opencv = "*", scipy = "*", pandas = "*", matplotlib-base = "*", pillow = "*", requests = "*", onnxruntime = { version = "*", build = "*cuda*" }, earthengine-api = "*" }
 pypi-dependencies = { ultralytics = "*", sahi = "*", segmentation-models-pytorch = "*", motmetrics = "*" }
 platforms = ["win-64-cuda"]
 
