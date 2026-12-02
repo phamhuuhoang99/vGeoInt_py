@@ -82,6 +82,7 @@ def test_menu(window):
     mb = window.menu_bar_
     assert [a.text() for a in mb.object_menu.actions()] == ["Xe tăng...", "Máy bay...", "Tàu thuyền..."]
     assert mb.ship_detection_act not in mb.tool_menu.actions()  # moved from "Công cụ"
+    assert mb.tank_detection_act not in mb.tool_menu.actions()  # "Xe tăng..." above replaces it
     for act, cls in ((mb.object_tank_act, TankObjectDialog), (mb.object_aircraft_act, AircraftObjectDialog)):
         act.trigger()
         dialogs = window.findChildren(cls)
