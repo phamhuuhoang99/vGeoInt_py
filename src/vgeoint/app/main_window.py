@@ -248,9 +248,12 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         for signal, slot in (
             (self.project.crsChanged, self.main_controller.update_crs),
             (self.project.annotationManager().annotationAdded, self.annotation_created),
+            (self.project.annotationManager().annotationAboutToBeRemoved, self.annotation_about_to_be_removed),
             (self.project.layersAdded, self._watch_layers),
             (self.project.layersRemoved, self._layers_removed),
             (self.project.isDirtyChanged, self.main_controller.project_model._dirty_changed),
+            (self.project.writeProject, self.main_controller.project_model._write_notes),
+            (self.project.readProject, self.main_controller.project_model._read_notes),
         ):
             try:
                 signal.disconnect(slot)
@@ -1168,6 +1171,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
 
         # Kết nối này đảm bảo khi thêm anno Project nó sẽ xuất hiện trên MapCanvas
         self.project.annotationManager().annotationAdded.connect(self.annotation_created)
+        self.project.annotationManager().annotationAboutToBeRemoved.connect(self.annotation_about_to_be_removed)
 
         # Kết nối sự thay đổi current layer trên LayerTreeView (Layer Panel)
         self.layer_tree_view.currentLayerChanged.connect(self._current_layer_changed)
@@ -1243,6 +1247,14 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     def annotation_created(self, anno):
         # Lệnh này tự động chèn annotation vào map canvas
         QgsMapCanvasAnnotationItem(anno, self.map_canvas)
+
+    def annotation_about_to_be_removed(self, anno):
+        """Take its canvas item away too (QGIS desktop does it): otherwise "Dự án mới", deleting notes or
+        reopening a project left empty items on the canvas, more at each time."""
+        scene = self.map_canvas.scene()
+        for item in list(scene.items()):
+            if isinstance(item, QgsMapCanvasAnnotationItem) and item.annotation() is anno:
+                scene.removeItem(item)  # back in Python's hands: deleted with the reference
 
     # ----------------------------------------------------------- vector edit
     def vector_layer_editing(self) -> QgsVectorLayer | None:

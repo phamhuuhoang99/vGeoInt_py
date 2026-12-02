@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsProject
+from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsProject, QgsReadWriteContext, QgsTextAnnotation
 from qgis.PyQt.QtCore import QStandardPaths
 from qgis.PyQt.QtWidgets import QFileDialog, QMessageBox
 
@@ -10,6 +10,67 @@ from vgeoint.common.defines import SOFT_NAME
 from vgeoint.common.utils import message_timeout, mouse_precision_decimal_places, settings
 
 Btn = QMessageBox.StandardButton
+
+# Text notes / counting tags (QgsTextAnnotation) are also stored under this element of the project file.
+# QGIS 4 converts the legacy <Annotations> element (still written, for QGIS desktop) into items of the
+# project's main annotation layer when it reads a project; vGeoInt neither draws that layer nor edits
+# those items, so reopened notes vanished. vGeoInt recreates the notes from its own copy instead.
+NOTES_ELEMENT = "vGeoIntNotes"
+
+
+def write_notes(doc, project: QgsProject) -> int:
+    """writeProject: a copy of every text note under <vGeoIntNotes>."""
+    root = doc.documentElement()
+    old = root.firstChildElement(NOTES_ELEMENT)
+    if not old.isNull():
+        root.removeChild(old)
+    notes = doc.createElement(NOTES_ELEMENT)
+    context = QgsReadWriteContext()
+    context.setPathResolver(project.pathResolver())
+    count = 0
+    for annotation in project.annotationManager().annotations():
+        if isinstance(annotation, QgsTextAnnotation):
+            annotation.writeXml(notes, doc, context)
+            count += 1
+    root.appendChild(notes)
+    return count
+
+
+def _saved_main_layer_item_ids(doc) -> set[str]:
+    """Ids of the items really saved in the main annotation layer (anything else came from the upgrade)."""
+    ids = set()
+    layer = doc.documentElement().firstChildElement("main-annotation-layer")
+    if layer.isNull():
+        return ids
+    items = layer.elementsByTagName("item")
+    for i in range(items.count()):
+        item_id = items.at(i).toElement().attribute("id")
+        if item_id:
+            ids.add(item_id)
+    return ids
+
+
+def read_notes(doc, project: QgsProject) -> int:
+    """readProject: recreate the notes saved by vGeoInt as QgsTextAnnotation (editable with the tools) and
+    drop their converted copies from the main annotation layer."""
+    notes = doc.documentElement().firstChildElement(NOTES_ELEMENT)
+    if notes.isNull():
+        return 0
+    keep = _saved_main_layer_item_ids(doc)
+    main = project.mainAnnotationLayer()
+    for item_id in [i for i in main.items() if i not in keep]:
+        main.removeItem(item_id)
+    context = QgsReadWriteContext()
+    context.setPathResolver(project.pathResolver())
+    count = 0
+    child = notes.firstChildElement("TextAnnotationItem")
+    while not child.isNull():
+        annotation = QgsTextAnnotation()
+        annotation.readXml(child, context)
+        project.annotationManager().addAnnotation(annotation)
+        count += 1
+        child = child.nextSiblingElement("TextAnnotationItem")
+    return count
 
 
 def default_project_dir() -> str:
@@ -31,6 +92,15 @@ class ProjectModel:
         self.is_modified = False
         # "*" in the title as soon as the project changes (layers, styles, view...), not only on save/open
         self.project.isDirtyChanged.connect(self._dirty_changed)
+        # text notes saved with the project and restored as notes (see NOTES_ELEMENT)
+        self.project.writeProject.connect(self._write_notes)
+        self.project.readProject.connect(self._read_notes)
+
+    def _write_notes(self, doc):
+        write_notes(doc, self.project)
+
+    def _read_notes(self, doc):
+        read_notes(doc, self.project)
 
     def _dirty_changed(self, _dirty: bool):
         try:
@@ -77,6 +147,10 @@ class ProjectModel:
             return
 
         self.project.clear()
+        # clear() could leave a note behind (seen with counting tags): remove whatever is left
+        manager = self.project.annotationManager()
+        for annotation in list(manager.annotations()):
+            manager.removeAnnotation(annotation)
         self.project_file_path = ""
         self.is_modified = False
 
@@ -107,6 +181,7 @@ class ProjectModel:
         if not self.project.read(file_name):
             QMessageBox.critical(self.main_window, "Lỗi", f"Không thể mở dự án:\n{file_name}")
             return False
+        self.show_project_layers()
 
         self.project_file_path = file_name
         self.is_modified = False
@@ -121,6 +196,17 @@ class ProjectModel:
             "Mở dự án", f"Đã mở dự án: {Path(file_name).name}", Qgis.MessageLevel.Info, message_timeout()
         )
         return True
+
+    def show_project_layers(self):
+        """Put the layers of the project just read on the map. The layer tree / canvas bridge did not pick
+        them up after QgsProject.read(): the layers were in "Layers" but the map stayed empty. Its first
+        update zooms to the full extent, so the view saved in the project is put back afterwards."""
+        canvas = self.main_window.map_canvas
+        saved_view = canvas.extent()
+        self.main_window.layer_tree_map_canvas_bridge.setCanvasLayers()
+        if not saved_view.isEmpty():
+            canvas.setExtent(saved_view)
+        canvas.refresh()
 
     def save_project(self) -> bool:
         if not self.project_file_path:
