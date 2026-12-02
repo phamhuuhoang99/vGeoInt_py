@@ -36,6 +36,25 @@ STAC = "https://planetarycomputer.microsoft.com/api/stac/v1"
 TOKEN = "https://planetarycomputer.microsoft.com/api/sas/v1/token/{account}/{container}"
 LIST_LIMIT = 50
 MAX_ITEMS = 12  # items merged by a mosaic
+# Quick-look of a whole scene (public PNG, no token). Items without a "rendered_preview" asset get one
+# from the data API with the colours of Planetary Computer Explorer.
+PREVIEW = "https://planetarycomputer.microsoft.com/api/data/v1/item/preview.png"
+PREVIEW_PARAMS = {
+    "landsat-c2-l2": [("assets", "red"), ("assets", "green"), ("assets", "blue"), ("nodata", "0"),
+                      ("color_formula", "gamma RGB 2.7, saturation 1.5, sigmoidal RGB 15 0.55")],
+    "sentinel-1-rtc": [("assets", "vv"), ("rescale", "0,0.5")],
+}
+
+
+def preview_url(item, collection):
+    asset = item.get("assets", {}).get("rendered_preview")
+    if asset and asset.get("href"):
+        return asset["href"]
+    params = PREVIEW_PARAMS.get(collection)
+    if not params:
+        return ""
+    query = [("collection", collection), ("item", item["id"]), *params, ("format", "png"), ("max_size", "1024")]
+    return f"{PREVIEW}?{urllib.parse.urlencode(query)}"
 
 gdal.UseExceptions()
 for key, value in {
@@ -205,8 +224,8 @@ def main():
     try:
         if args.list:
             items, total = search(args, bbox, LIST_LIMIT)
-            images = [{"id": i["id"], "date": item_date(i), "cloud": i["properties"].get("eo:cloud_cover")}
-                      for i in items]
+            images = [{"id": i["id"], "date": item_date(i), "cloud": i["properties"].get("eo:cloud_cover"),
+                       "preview": preview_url(i, args.collection)} for i in items]
             for image in images:
                 if image["cloud"] is not None:
                     image["cloud"] = round(image["cloud"], 1)

@@ -21,7 +21,7 @@ from pathlib import Path
 
 from qgis.core import QgsCoordinateReferenceSystem, QgsProject, QgsRasterLayer, QgsRectangle
 from qgis.gui import QgsCollapsibleGroupBox, QgsExtentWidget
-from qgis.PyQt.QtCore import QDate, QDateTime, QDir, QFileInfo, QStandardPaths
+from qgis.PyQt.QtCore import QDate, QDateTime, QDir, QFileInfo, QStandardPaths, Qt
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -56,6 +56,7 @@ AUTH_ARGUMENTS = ["-c", "from ee.cli.eecli import main; main()", "authenticate",
 DEFAULT_PROJECT = "root-clover-471000-e0"  # the C++ default
 DEFAULT_REGION = QgsRectangle(105.7, 20.9, 106.0, 21.1)  # the C++ default
 MAX_DOWNLOAD_MB = 48  # Earth Engine getDownloadUrl limit (50331648 bytes)
+DEFAULT_WIDTH, DEFAULT_HEIGHT = 1100, 780  # first-show size of the download dialogs (capped to the screen)
 REGISTER_URL = "https://code.earthengine.google.com/register"
 PROJECTS_URL = "https://console.cloud.google.com/projectselector2/home/dashboard"
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -225,6 +226,8 @@ class GoogleEarthEngineDialog(QDialog):
                        self.end_date.dateChanged, self.cloud_spin.valueChanged, self.extent_widget.extentChanged):
             signal.connect(self._clear_images)
         self.images_table.itemSelectionChanged.connect(self._update_selection_label)
+        self.images_table.itemDoubleClicked.connect(lambda *_: self.show_preview())
+        self.preview_btn.clicked.connect(self.show_preview)
         self.extent_widget.toggleDialogVisibility.connect(self.setVisible)
 
         self.add_log(f"Giao diện {self.TITLE} đã sẵn sàng", "SYSTEM")
@@ -355,12 +358,17 @@ class GoogleEarthEngineDialog(QDialog):
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.images_table.setMaximumHeight(120)
+        self.images_table.setMaximumHeight(200)
         self.images_table.hide()
         self.selection_label = QLabel(self)
         self.selection_label.setWordWrap(True)
         form.addRow(self.search_btn, self.selection_label)
         form.addRow(self.images_table)
+        # not in the C++ app: quick-look of the selected scene (when the source gives one)
+        self.preview_btn = QPushButton(get_icon("mActionZoomFullExtent.svg"), "Xem ảnh xem nhanh", self)
+        self.preview_btn.setToolTip("Xem ảnh toàn cảnh của ảnh đã chọn trước khi tải (nhấp đúp vào dòng cũng được)")
+        self.preview_btn.hide()
+        form.addRow(self.preview_btn)
 
         self.advanced_group = QgsCollapsibleGroupBox("Nâng cao: tải theo ID ảnh", self)
         self.advanced_group.setCollapsed(True)
@@ -471,6 +479,24 @@ class GoogleEarthEngineDialog(QDialog):
         rows = self.images_table.selectionModel().selectedRows()
         return self.images_table.item(rows[0].row(), 2).text() if rows else ""
 
+    def selected_preview_url(self) -> str:
+        rows = self.images_table.selectionModel().selectedRows()
+        return (self.images_table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole) or "") if rows else ""
+
+    def show_preview(self):
+        url = self.selected_preview_url()
+        if not url:
+            return None
+        row = self.images_table.selectionModel().selectedRows()[0].row()
+        date, cloud, image_id = (self.images_table.item(row, c).text() for c in range(3))
+        title = f"{image_id.rsplit('/', 1)[-1]} · {date}" + (f" · mây {cloud}" if cloud else "")
+        from vgeoint.app.dialogs.image_preview import ImagePreviewDialog
+
+        dlg = ImagePreviewDialog(url, title, self)
+        dlg.show()
+        self.add_log(f"Xem ảnh xem nhanh: {image_id}")
+        return dlg
+
     def _dataset_changed(self, *_):
         ds = self.dataset()
         self.preset_combo.blockSignals(True)
@@ -514,9 +540,11 @@ class GoogleEarthEngineDialog(QDialog):
     def _clear_images(self, *_):
         self.images_table.setRowCount(0)
         self.images_table.hide()
+        self.preview_btn.hide()
         self._update_selection_label()
 
     def _update_selection_label(self):
+        self.preview_btn.setEnabled(bool(self.selected_preview_url()))
         image_id = self.selected_image_id()
         if image_id:
             self.selection_label.setText(f"Sẽ tải ảnh đã chọn: <b>{image_id.rsplit('/', 1)[-1]}</b>")
@@ -742,8 +770,11 @@ class GoogleEarthEngineDialog(QDialog):
                 item = QTableWidgetItem(value)
                 if col == 2:
                     item.setToolTip(value)
+                if col == 0:
+                    item.setData(Qt.ItemDataRole.UserRole, image.get("preview") or "")
                 self.images_table.setItem(row, col, item)
         self.images_table.setVisible(bool(images))
+        self.preview_btn.setVisible(any(image.get("preview") for image in images))
         shown = f" (hiện {len(images)} ảnh ít mây nhất)" if total > len(images) else ""
         self.status_label.setText(f"Tìm thấy {total} ảnh{shown}" if total else "Không có ảnh nào khớp")
         self._update_selection_label()
@@ -921,9 +952,15 @@ class GoogleEarthEngineDialog(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
-        if not self._sized:  # compact on first show (the collapsed groups only shrink once shown)
+        if not self._sized:  # on first show (the collapsed groups only shrink once shown)
             self._sized = True
             self.adjustSize()
+            # roomier default: the image list, the coordinates and the log stay readable; within the screen
+            screen = (self.screen() or QApplication.primaryScreen()).availableGeometry()
+            w = min(max(self.width(), DEFAULT_WIDTH), screen.width() - 40)
+            h = min(max(self.height(), DEFAULT_HEIGHT), screen.height() - 60)
+            self.resize(w, h)
+            self.move(screen.center().x() - w // 2, max(screen.top() + 20, screen.center().y() - h // 2))
 
     def done(self, result: int):
         # Kill a running script when the dialog closes (C++ deleteLater'd the QProcess in the destructor).
