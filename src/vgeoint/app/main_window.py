@@ -250,6 +250,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             (self.project.annotationManager().annotationAdded, self.annotation_created),
             (self.project.layersAdded, self._watch_layers),
             (self.project.layersRemoved, self._layers_removed),
+            (self.project.isDirtyChanged, self.main_controller.project_model._dirty_changed),
         ):
             try:
                 signal.disconnect(slot)

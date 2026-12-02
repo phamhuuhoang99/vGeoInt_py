@@ -2,8 +2,9 @@
 __pycache__/
 *.pyc
 *.egg-info/
-models/
-models_extra/
+# model weights at the root only (an unanchored "models/" also hid src/vgeoint/app/models/)
+/models/
+/models_extra/
 logs/
 output/
 .env
