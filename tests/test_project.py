@@ -95,3 +95,35 @@ def test_notes_saved_with_the_project(window, tmp_path, monkeypatch, qtbot):
     reopened = next(a for a in manager.annotations() if "Tàu" in a.document().toPlainText())
     assert "#ff0000" in reopened.document().toHtml().lower()
     assert (reopened.mapPosition().x(), reopened.mapPosition().y()) == position
+
+
+def test_counting_tag_stays_centred(window, tmp_path, monkeypatch, qtbot):
+    """A counting tag keeps its centring through save / open; tags saved by the previous version (centring
+    only in the default text option, lost in the file) are centred again when the project is opened."""
+    from qgis.core import QgsTextAnnotation
+    from qgis.PyQt.QtCore import QPoint, Qt
+    from qgis.PyQt.QtGui import QTextDocument
+
+    from vgeoint.app.maptools.annotation import MapToolTagAnnotation
+
+    target = tmp_path / "tag.qgz"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(target), "")))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(target), "")))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.StandardButton.Discard))
+    manager = QgsProject.instance().annotationManager()
+    MapToolTagAnnotation.reset_counter()
+    window.map_canvas.setMapTool(window.tool_tag_counting)
+    qtbot.mouseClick(window.map_canvas.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(300, 250))
+    old = QgsTextAnnotation()  # a tag as the previous version saved it: no alignment in the HTML
+    doc = QTextDocument()
+    doc.setHtml("<body>7</body>")
+    old.setDocument(doc)
+    manager.addAnnotation(old)
+
+    window.menu_bar_.save_project_act.trigger()
+    window.menu_bar_.new_project_act.trigger()
+    window.menu_bar_.open_project_act.trigger()
+    by_text = {a.document().toPlainText(): a for a in manager.annotations()}
+    for text in ("1", "7"):
+        block = by_text[text].document().firstBlock()
+        assert block.blockFormat().alignment() & Qt.AlignmentFlag.AlignHCenter, text

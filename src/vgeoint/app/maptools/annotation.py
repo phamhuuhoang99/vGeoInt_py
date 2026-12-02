@@ -555,8 +555,32 @@ class TagAnnotation(QgsTextAnnotation):
         doc.setDefaultFont(font)
 
         doc.setDefaultStyleSheet(f"body {{color: rgb({red}, {green}, {blue});}}")
-        doc.setHtml(f"<body>{text}</body>")
+        # Alignment also in the HTML: the project file keeps only the HTML of a note, not the default text
+        # option, so a reopened tag lost its centring.
+        doc.setHtml(f'<body><p align="{TAG_ALIGN_HTML.get(align, "center")}">{text}</p></body>')
         self.setDocument(doc)
+
+
+TAG_ALIGN_HTML = {1: "left", 2: "right"}  # TagCounting/Align: 1 left, 2 right, anything else centre
+
+
+def realign_tag(annotation: QgsTextAnnotation, align: int) -> bool:
+    """Tags of projects saved before the alignment was in the HTML: put a number-only note back to the
+    tag alignment. Returns True when changed."""
+    doc = annotation.document()
+    if doc is None or not doc.toPlainText().strip().isdigit() or "align=" in doc.toHtml():
+        return False
+    doc = doc.clone()
+    flag = {1: Qt.AlignmentFlag.AlignLeft, 2: Qt.AlignmentFlag.AlignRight}.get(align, Qt.AlignmentFlag.AlignCenter)
+    from qgis.PyQt.QtGui import QTextBlockFormat, QTextCursor
+
+    cursor = QTextCursor(doc)
+    cursor.select(QTextCursor.SelectionType.Document)
+    block = QTextBlockFormat()
+    block.setAlignment(flag)
+    cursor.mergeBlockFormat(block)
+    annotation.setDocument(doc)
+    return True
 
 
 def tag_settings() -> dict[str, int]:

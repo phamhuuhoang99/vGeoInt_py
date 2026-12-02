@@ -60,6 +60,9 @@ def read_notes(doc, project: QgsProject) -> int:
     main = project.mainAnnotationLayer()
     for item_id in [i for i in main.items() if i not in keep]:
         main.removeItem(item_id)
+    from vgeoint.app.maptools.annotation import realign_tag, tag_settings
+
+    align = tag_settings()["Align"]
     context = QgsReadWriteContext()
     context.setPathResolver(project.pathResolver())
     count = 0
@@ -67,6 +70,7 @@ def read_notes(doc, project: QgsProject) -> int:
     while not child.isNull():
         annotation = QgsTextAnnotation()
         annotation.readXml(child, context)
+        realign_tag(annotation, align)  # counting tags saved before their alignment was kept
         project.annotationManager().addAnnotation(annotation)
         count += 1
         child = child.nextSiblingElement("TextAnnotationItem")
