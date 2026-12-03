@@ -58,6 +58,7 @@ from vgeoint.app.maptools.cursor_tool import CursorTool
 from vgeoint.app.maptools.edit_tools import MoveFeatureTool, SelectFeatureTool, VertexEditTool
 from vgeoint.app.maptools.measure import MeasureTool
 from vgeoint.app.menu_bar import MenuBar
+from vgeoint.app.overview import OverviewSync
 from vgeoint.app.plugins import load_plugins
 from vgeoint.app.status_widgets import CoordinateWidget, ScaleWidget
 from vgeoint.common.defines import CATALOG_NAME, ENGINE_NAME, SOFT_NAME, VERSION
@@ -74,6 +75,9 @@ LEFT_RIGHT = Qt.DockWidgetArea.LeftDockWidgetArea | Qt.DockWidgetArea.RightDockW
 # Version of the saved window layout (QMainWindow.saveState). Layouts saved by older versions (other docks and
 # toolbars) are ignored: restoring one could crash Qt when the window was shown. Bump when docks/toolbars change.
 WINDOW_STATE_VERSION = 2
+OVERVIEW_MIN_HEIGHT = 120
+OVERVIEW_DEFAULT_HEIGHT = 220
+DOCK_DEFAULT_WIDTH = 260
 
 T_METADATA_VIEWER = "T_MetadataViewer"
 T_ANNOTATION_MANAGER = "T_AnnotationManager"
@@ -450,8 +454,11 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.overview_widget.setWidget(overview)
         self.overview_canvas = overview
 
+        overview.setMinimumHeight(OVERVIEW_MIN_HEIGHT)  # a saved layout left it ~40 px high
         self.addDockWidget(LEFT, self.overview_widget)
         self.layer_tree_map_canvas_bridge.setOverviewCanvas(overview)
+        self.overview_sync = OverviewSync(
+            self.project, self.layer_tree_map_canvas_bridge, self.map_canvas, overview, self)
         # Tạo Action cho phép đóng mở widget này
         show_overview_action = self.overview_widget.toggleViewAction()
         show_overview_action.setText("Cửa sổ tổng quan")
@@ -1310,6 +1317,10 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             value = s.value(key)
             if value is not None:
                 restore(value)
+        if s.value("WindowState") is None:  # first start: give the overview a usable height
+            docks = [self.layer_panel_widget, self.overview_widget]
+            self.resizeDocks(docks, [DOCK_DEFAULT_WIDTH] * 2, Qt.Orientation.Horizontal)
+            self.resizeDocks(docks, [500, OVERVIEW_DEFAULT_HEIGHT], Qt.Orientation.Vertical)
         self.arrange_tool_bars()
 
     def arrange_tool_bars(self):
