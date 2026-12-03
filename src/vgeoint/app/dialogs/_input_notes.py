@@ -23,8 +23,9 @@ POPUP_STYLE = (
 INPUT_NOTES: dict[str, list[str]] = {
     # ---- Hiển thị
     "ColorCompositeDialog": [
-        "1 lớp ảnh raster đang hiển thị trên bản đồ, có từ 2 kênh trở lên (ảnh đa phổ).",
-        "Chọn kênh cho R, G, B; chỉ đổi cách hiển thị, không tạo file mới.",
+        "1 lớp ảnh raster trong dự án (kể cả lớp đang tắt), có từ 2 kênh trở lên (ảnh đa phổ).",
+        "Chọn kênh cho R, G, B (cần ít nhất 1 kênh); ảnh đang hiển thị xám/giả màu được chuyển sang tổ hợp màu RGB.",
+        "Chỉ đổi cách hiển thị, không tạo file mới.",
     ],
     "BandMathDialog": [
         "Một hoặc nhiều lớp raster mở từ file (GeoTIFF...); kênh được gọi là <i>tên_lớp@k&lt;số kênh&gt;</i> "

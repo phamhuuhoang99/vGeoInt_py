@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 from osgeo import gdal
-from qgis.core import Qgis, QgsFeature, QgsProject, QgsRasterLayer, QgsVectorLayer
+from qgis.core import Qgis, QgsContrastEnhancement, QgsFeature, QgsProject, QgsRasterLayer, QgsVectorLayer
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QColorDialog, QFileDialog
 
@@ -60,12 +60,13 @@ def test_color_composite_apply(raster_window):
     assert int(s.value("ColorComposite/BandRed")) == 3
     assert int(s.value("ColorComposite/Limit")) == Qgis.RasterRangeLimit.MinimumMaximum.value
 
-    # Reopening reflects the renderer; "default" reloads saved settings (index = band - 1)
+    # Reopening reflects the renderer; "default" reloads the saved band numbers
     dlg2 = _std(ColorCompositeDialog, w)
     assert dlg2.redBandCbx.currentData() == 3
     assert dlg2.minMaxRbtn.isChecked()
+    dlg2.redBandCbx.setCurrentIndex(1)
     dlg2.defaultBtn.click()
-    assert dlg2.redBandCbx.currentIndex() == 2
+    assert (dlg2.redBandCbx.currentData(), dlg2.greenBandCbx.currentData(), dlg2.blueBandCbx.currentData()) == (3, 1, 2)
 
 
 def test_color_composite_single_band(window, qtbot, tmp_path):
@@ -76,6 +77,109 @@ def test_color_composite_single_band(window, qtbot, tmp_path):
     assert dlg.redBandCbx.currentIndex() == 0
     assert not dlg.saveBandIndexesChbx.isEnabled()
     dlg.apply()  # must not crash on a gray renderer
+
+
+def test_color_composite_default_bands_by_number(raster_window):
+    from vgeoint.app.dialogs.color_composite import ColorCompositeDialog
+
+    s = settings()
+    for key, value in (("BandRed", 3), ("BandGreen", 2), ("BandBlue", -1)):
+        s.setValue(f"ColorComposite/{key}", value)
+    dlg = _std(ColorCompositeDialog, raster_window)
+    dlg.defaultBtn.click()
+    assert (dlg.redBandCbx.currentText(), dlg.greenBandCbx.currentText(), dlg.blueBandCbx.currentText()) == (
+        "Kênh 3", "Kênh 2", "Không")
+    s.setValue("ColorComposite/BandRed", 9)  # band missing in this image: keep the current choice
+    dlg.defaultBtn.click()
+    assert dlg.redBandCbx.currentData() == 3
+
+
+def test_color_composite_gray_multiband_becomes_rgb(window, qtbot, tmp_path):
+    from qgis.core import QgsMultiBandColorRenderer, QgsSingleBandGrayRenderer
+
+    from vgeoint.app.dialogs.color_composite import ColorCompositeDialog
+
+    _add_raster(window, qtbot, make_raster(tmp_path / "g.tif", bands=4, seed=3))
+    layer = _raster_layers(window)[0]
+    gray = QgsSingleBandGrayRenderer(layer.dataProvider(), 1)
+    gray.setOpacity(0.5)
+    layer.setRenderer(gray)
+    dlg = _std(ColorCompositeDialog, window)
+    assert (dlg.redBandCbx.currentData(), dlg.greenBandCbx.currentData(), dlg.blueBandCbx.currentData()) == (1, 2, 3)
+    dlg.redBandCbx.setCurrentIndex(4)
+    dlg.greenBandCbx.setCurrentIndex(3)
+    dlg.blueBandCbx.setCurrentIndex(2)
+    assert dlg.apply()
+    r = layer.renderer()
+    assert isinstance(r, QgsMultiBandColorRenderer)
+    assert (r.redBand(), r.greenBand(), r.blueBand()) == (4, 3, 2) and r.opacity() == 0.5
+
+
+def test_color_composite_rejects_no_band(raster_window, monkeypatch):
+    from vgeoint.app.dialogs import color_composite
+
+    failures = []
+    monkeypatch.setattr(color_composite, "notify_failure", lambda title, text: failures.append(text))
+    dlg = _std(color_composite.ColorCompositeDialog, raster_window)
+    before = _raster_layers(raster_window)[0].renderer()
+    bands = (before.redBand(), before.greenBand(), before.blueBand())
+    for c in (dlg.redBandCbx, dlg.greenBandCbx, dlg.blueBandCbx):
+        c.setCurrentIndex(0)
+    done = []
+    dlg.complete.connect(lambda: done.append(1))
+    dlg.show()
+    dlg.okBtn.click()
+    assert failures and "ít nhất một kênh" in failures[0] and not done
+    assert dlg.isVisible()  # stays open
+    r = _raster_layers(raster_window)[0].renderer()
+    assert (r.redBand(), r.greenBand(), r.blueBand()) == bands
+    dlg.close()
+
+
+def test_color_composite_lists_hidden_layers(window, qtbot, tmp_path):
+    from vgeoint.app.dialogs.color_composite import ColorCompositeDialog
+
+    _add_raster(window, qtbot, make_raster(tmp_path / "a.tif", seed=1))
+    _add_raster(window, qtbot, make_raster(tmp_path / "b.tif", seed=2))
+    hidden = [lyr for lyr in _raster_layers(window) if lyr.name() == "b"][0]
+    QgsProject.instance().layerTreeRoot().findLayer(hidden.id()).setItemVisibilityChecked(False)
+    window.layer_tree_map_canvas_bridge.setCanvasLayers()
+    window.layer_tree_view.setCurrentLayer(hidden)
+    dlg = _std(ColorCompositeDialog, window)
+    assert dlg.rasterLayerCbx.count() == 2
+    assert dlg.rasterLayerCbx.currentData() is hidden and dlg.redBandCbx.count() == 4
+
+
+def test_color_composite_two_bands_can_save(window, qtbot, tmp_path):
+    from vgeoint.app.dialogs.color_composite import ColorCompositeDialog
+
+    _add_raster(window, qtbot, make_raster(tmp_path / "two.tif", bands=2))
+    dlg = _std(ColorCompositeDialog, window)
+    assert dlg.saveBandIndexesChbx.isEnabled()
+
+
+def test_color_composite_band_names_and_stretch(window, qtbot, tmp_path):
+    from vgeoint.app.dialogs.color_composite import ColorCompositeDialog
+
+    path = make_raster(tmp_path / "s2.tif", bands=3, dtype="UInt16", seed=4)
+    ds = gdal.Open(path, gdal.GA_Update)
+    for i, name in enumerate(("B04", "B03", ""), start=1):
+        ds.GetRasterBand(i).SetDescription(name)
+    data = ds.GetRasterBand(2).ReadAsArray()
+    ds = None
+    _add_raster(window, qtbot, path)
+    dlg = _std(ColorCompositeDialog, window)
+    assert [dlg.redBandCbx.itemText(i) for i in range(4)] == ["Không", "Kênh 1 (B04)", "Kênh 2 (B03)", "Kênh 3"]
+
+    dlg.minMaxRbtn.setChecked(True)
+    assert dlg.apply()
+    green = _raster_layers(window)[0].renderer().greenContrastEnhancement()
+    assert (green.minimumValue(), green.maximumValue()) == (data.min(), data.max())  # exact, not estimated
+
+    dlg.noneRbtn.setChecked(True)
+    assert dlg.apply()
+    green = _raster_layers(window)[0].renderer().greenContrastEnhancement()
+    assert green.contrastEnhancementAlgorithm() == QgsContrastEnhancement.ContrastEnhancementAlgorithm.NoEnhancement
 
 
 def test_brightness_contrast(raster_window):
