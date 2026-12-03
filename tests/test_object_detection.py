@@ -66,8 +66,8 @@ def obj(request, window, tmp_path, monkeypatch):
         (tmp_path / name).write_bytes(b"")
     dialog_class = TankObjectDialog if request.param == "tank" else AircraftObjectDialog
     dlg = dialog_class(window, window.map_canvas, window.layer_tree_view)
-    dlg.edits["dota_weights"].setText(str(tmp_path / "dota.pt"))
-    dlg.edits["tank_weights"].setText(str(tmp_path / "tank.pt"))
+    dlg.weights["dota_weights"] = str(tmp_path / "dota.pt")
+    dlg.weights["tank_weights"] = str(tmp_path / "tank.pt")
     dlg.images = images
     dlg.args = lambda: json.loads(args_file.read_text())
     dlg.errors = []

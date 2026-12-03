@@ -71,6 +71,13 @@ CLASS_STYLE = {
 }
 
 
+WEIGHT_KEYS = ("dota_weights", "tank_weights")
+WEIGHT_DESCRIPTIONS = {
+    "dota_weights": "<b>YOLO11s-OBB</b> (yolo11s-obb.pt), bộ dữ liệu DOTA: máy bay, trực thăng... trên ảnh vệ tinh / UAV.",
+    "tank_weights": "<b>YOLO-OBB xe tăng</b> (tank_obb_final.pt): mô hình xe tăng chuyên biệt.",
+}
+
+
 class ObjectDetectionDialog(QDialog):
     TARGET = "tank"  # "tank" | "aircraft"
     TITLE = ""
@@ -117,6 +124,8 @@ class ObjectDetectionDialog(QDialog):
             s.update(json.loads(str(settings().value(self.settings_key, "") or "{}")))
         except ValueError:
             pass
+        for key in WEIGHT_KEYS:  # fixed models shipped with the app (paths saved by older versions ignored)
+            s[key] = self.defaults()[key]
         return s
 
     def save_settings(self, s: dict | None = None):
@@ -157,7 +166,9 @@ class ObjectDetectionDialog(QDialog):
     def _data_group(self) -> QGroupBox:
         group = QGroupBox("Dữ liệu", self)
         form = QFormLayout(group)
-        self.edits = {key: self._path_edit(key) for key in ("source", "output_dir", "dota_weights", "tank_weights")}
+        self.edits = {key: self._path_edit(key) for key in ("source", "output_dir")}
+        # The models are not chosen by the user: they ship with the app, only presented here.
+        self.weights = {key: self.s[key] for key in WEIGHT_KEYS}
 
         form.addRow(QLabel("Ảnh vệ tinh / UAV (một ảnh hoặc cả thư mục):", self))
         form.addRow(self.edits["source"])
@@ -172,11 +183,7 @@ class ObjectDetectionDialog(QDialog):
         self.count_label.setWordWrap(True)
         form.addRow(self.count_label)
 
-        for key, label, folder in (("output_dir", "Thư mục kết quả:", True),
-                                   ("dota_weights", "Model máy bay / trực thăng (DOTA, .pt):", False),
-                                   ("tank_weights", "Model xe tăng (.pt):", False)):
-            if key == "tank_weights" and self.TARGET != "tank":
-                continue
+        for key, label, folder in (("output_dir", "Thư mục kết quả:", True),):
             button = QToolButton(self)
             button.setText("...")
             button.clicked.connect(lambda _=False, k=key, f=folder: self.browse(k, f))
@@ -185,6 +192,14 @@ class ObjectDetectionDialog(QDialog):
             line.addWidget(button)
             form.addRow(QLabel(label, self))
             form.addRow(line)
+        lines = [WEIGHT_DESCRIPTIONS["dota_weights"]]
+        if self.TARGET == "tank":
+            lines.append(WEIGHT_DESCRIPTIONS["tank_weights"])
+        self.weights_label = QLabel("<br>".join(lines) + "<br>Đi kèm chương trình, không cần chọn.", self)
+        self.weights_label.setWordWrap(True)
+        self.weights_label.setToolTip("\n".join(self.weights.values()))
+        form.addRow(QLabel("Mô hình nhận dạng:", self))
+        form.addRow(self.weights_label)
         self.edits["source"].textChanged.connect(self.count_images)
         self.count_images()
         return group
@@ -328,6 +343,7 @@ class ObjectDetectionDialog(QDialog):
     def current_settings(self) -> dict:
         s = dict(self.s)
         s.update({key: edit.text().strip() for key, edit in self.edits.items()})
+        s.update(self.weights)
         s.update({key: box.value() for key, box in self.int_spins.items()})
         s["conf"] = self.conf_spin.value()
         s["device"] = self.device_combo.currentText()

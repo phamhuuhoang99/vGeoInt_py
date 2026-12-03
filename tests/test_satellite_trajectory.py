@@ -67,7 +67,7 @@ def sat(window, tmp_path, monkeypatch):
     weights = tmp_path / "ship_obb_v2.pt"
     weights.write_bytes(b"")
     dlg = SatelliteTrajectoryDialog(window, window.map_canvas, window.layer_tree_view)
-    dlg.edits["weights"].setText(str(weights))
+    dlg.weights_path = str(weights)
     dlg.scenes = scenes
     dlg.args = lambda: json.loads(args_file.read_text())
     dlg.errors = []
@@ -94,7 +94,7 @@ def test_scenes_and_validation(sat):
     sat.run_btn.click()
     assert sat.errors[-1] == "Chưa chọn thư mục kết quả."
     sat.method_combo.setCurrentIndex(1)  # CFAR: no model needed
-    assert not sat.edits["weights"].isEnabled() and sat.spins["k"].isEnabled() and not sat.spins["conf"].isEnabled()
+    assert not sat.weights_label.isEnabled() and sat.spins["k"].isEnabled() and not sat.spins["conf"].isEnabled()
 
 
 @pytest.mark.parametrize("method", ["yolo", "cfar"])
@@ -113,7 +113,7 @@ def test_run_shows_results_and_adds_them_to_the_map(sat, qtbot, method):
     assert args[:6] == ["--input-dir", str(sat.scenes), "--output-dir", out, "--method", method]
     assert args[args.index("--gate-m") + 1] == "1000.0"
     if method == "yolo":
-        assert args[args.index("--weights") + 1] == sat.edits["weights"].text() and "--k" not in args
+        assert args[args.index("--weights") + 1] == sat.weights_path and "--k" not in args
     else:
         assert "--weights" not in args and args[args.index("--k") + 1] == "6.0"
 

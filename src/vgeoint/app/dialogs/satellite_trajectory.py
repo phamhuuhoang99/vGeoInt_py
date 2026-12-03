@@ -93,12 +93,19 @@ def default_weights() -> str:
     return str(MODELS_DIR / "ship_obb_v2.pt")
 
 
+WEIGHTS_DESCRIPTION = (
+    "<b>YOLO-OBB phát hiện tàu</b> (ship_obb_v2.pt), huấn luyện trên ảnh PlanetScope: khung xoay theo hướng tàu. "
+    "Đi kèm chương trình, không cần chọn. Phương pháp CFAR không dùng mô hình."
+)
+
+
 def load_settings() -> dict:
-    s = dict(DEFAULTS, weights=default_weights())
+    s = dict(DEFAULTS)
     try:
         s.update(json.loads(str(settings().value(SETTINGS_KEY, "") or "{}")))
     except ValueError:
         pass
+    s["weights"] = default_weights()  # fixed (a path saved by an older version is ignored)
     return s
 
 
@@ -202,8 +209,14 @@ class SatelliteTrajectoryDialog(QDialog):
         self.edits = {
             "input_dir": self._path_row(form, "Thư mục ảnh PlanetScope 8 băng (*_AnalyticMS_8b.tif):", "input_dir", True),
             "output_dir": self._path_row(form, "Thư mục kết quả:", "output_dir", True),
-            "weights": self._path_row(form, "Mô hình YOLO-OBB (.pt):", "weights", False),
         }
+        # The model is not chosen by the user: it ships with the app (default_weights), only presented here.
+        self.weights_path = default_weights()
+        self.weights_label = QLabel(WEIGHTS_DESCRIPTION, self)
+        self.weights_label.setWordWrap(True)
+        self.weights_label.setToolTip(self.weights_path)
+        form.addRow(QLabel("Mô hình nhận dạng:", self))
+        form.addRow(self.weights_label)
         self.count_label = QLabel(self)
         self.count_label.setWordWrap(True)
         form.addRow(self.count_label)
@@ -313,7 +326,7 @@ class SatelliteTrajectoryDialog(QDialog):
         yolo = self.method_combo.currentData() == "yolo"
         self.spins["conf"].setEnabled(yolo)
         self.spins["k"].setEnabled(not yolo)
-        self.edits["weights"].setEnabled(yolo)
+        self.weights_label.setEnabled(yolo)
 
     def browse(self, key: str, folder: bool):
         current = self.edits[key].text()
@@ -340,6 +353,7 @@ class SatelliteTrajectoryDialog(QDialog):
 
     def current_settings(self) -> dict:
         s = {key: edit.text().strip() for key, edit in self.edits.items()}
+        s["weights"] = self.weights_path
         s.update({key: box.value() for key, box in self.spins.items()})
         s["method"] = self.method_combo.currentData()
         s["device"] = self.device_combo.currentText()
