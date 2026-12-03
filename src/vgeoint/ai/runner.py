@@ -18,6 +18,19 @@ from vgeoint.common.paths import MODELS_DIR, ROOT, SCRIPTS_DIR
 EVENT_PREFIX = "@@VGEOINT "
 
 
+def kill_process_tree(pid: int):
+    """Kill a process and all its descendants (QProcess.kill only stops the direct child)."""
+    if not pid:
+        return
+    import subprocess
+
+    if sys.platform == "win32":
+        subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    else:
+        subprocess.run(["pkill", "-KILL", "-P", str(pid)], capture_output=True)
+
+
 GUI_ENV = "gui"  # the environment running the app itself (GDAL, Qt), for scripts that need no AI package
 
 
@@ -175,8 +188,11 @@ class ScriptRunner(QObject):
     def is_running(self) -> bool:
         return self.process.state() != QProcess.ProcessState.NotRunning
 
-    def kill(self):
+    def kill(self, tree: bool = False):
+        """Stop the script; tree=True also stops the programs it started (e.g. Orfeo Toolbox)."""
         if self.is_running():
+            if tree:
+                kill_process_tree(self.process.processId())
             self.process.kill()
             self.process.waitForFinished(3000)
 

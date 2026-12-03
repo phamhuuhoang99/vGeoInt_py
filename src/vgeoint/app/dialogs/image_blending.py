@@ -2,12 +2,18 @@
 
 The C++ dialog builds its widgets in code (ImageBlendingDialog.ui only holds the window title), so the
 widgets are created here in the same order. Pansharpening runs Orfeo Toolbox through
-scripts/pansharpening_script.py, which locates otbcli_Pansharpening (see that script).
+scripts/pansharpening_script.py (in the app's own environment: it needs GDAL, not the AI add-on), which
+resamples the MS image onto the PAN grid when needed (see that script).
+
+Not in the C++ dialog: hidden layers are listed, PAN / MS default to a 1-band / multi-band layer, the
+default output is "<PAN>_tron.tif", the output may not be an input or a layer open in the project, and
+closing the dialog also stops Orfeo Toolbox.
 """
 
+import os
 from enum import IntEnum
 
-from qgis.core import QgsRasterLayer
+from qgis.core import QgsProject, QgsRasterLayer
 from qgis.PyQt.QtCore import QDateTime, QFileInfo, QStandardPaths, Qt
 from qgis.PyQt.QtGui import QFont
 from qgis.PyQt.QtWidgets import (
@@ -33,7 +39,9 @@ from qgis.PyQt.QtWidgets import (
     QWidget,
 )
 
-from vgeoint.ai.runner import ScriptRunner, script_path
+from vgeoint.ai.runner import GUI_ENV, ScriptRunner, script_path
+from vgeoint.app.dialogs.image_concatenating import tif_path
+from vgeoint.app.dialogs.raster_analysis import project_raster_file_layers
 
 SCRIPT = "pansharpening_script.py"
 
@@ -52,11 +60,22 @@ DEFAULT_LAMBDA = 0.9999
 DEFAULT_S = 1.0
 
 
-def _default_output() -> str:
+def _default_output(pan_path: str = "") -> str:
+    """"<PAN>_tron.tif" next to the PAN image, else Documents/pansharpening_output.tif."""
+    if pan_path:
+        return os.path.splitext(pan_path)[0] + "_tron.tif"
     return (
         QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
         + "/pansharpening_output.tif"
     )
+
+
+def _file_of(layer) -> str:
+    return layer.source().split("|")[0]
+
+
+def _same_file(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
 class ImageBlendingDialog(QDialog):
@@ -66,7 +85,8 @@ class ImageBlendingDialog(QDialog):
         self._stderr: list[str] = []
         self._started = False
 
-        self.runner = ScriptRunner(self)
+        self.runner = ScriptRunner(self, env=GUI_ENV)
+        self._auto_output = ""
 
         self.setWindowTitle("Trộn ảnh - Pansharpening")
         self.setModal(True)
@@ -133,16 +153,21 @@ class ImageBlendingDialog(QDialog):
         layout.addWidget(self.multispectral_image_edit, 2, 2)
         layout.addWidget(self.multispectral_browse_btn, 2, 3)
 
-        from vgeoint.app.main_window import MainWindow
-
-        main_window = MainWindow.instance()
-        if main_window is not None:
-            for layer in main_window.raster_layers():
-                if layer is not None and layer.isValid():
-                    self.pan_layer_combo.addItem(layer.name(), layer)
-                    self.multispectral_layer_combo.addItem(layer.name(), layer)
+        layers = [layer for layer in project_raster_file_layers() if layer.isValid()]
+        for layer in layers:
+            self.pan_layer_combo.addItem(layer.name(), layer)
+            self.multispectral_layer_combo.addItem(layer.name(), layer)
+        # PAN = first single-band image, MS = first multi-band image (two different layers by default)
+        pan_i = next((i for i, l in enumerate(layers) if l.bandCount() == 1), 0)
+        ms_i = next((i for i, l in enumerate(layers) if l.bandCount() > 1 and i != pan_i),
+                    next((i for i in range(len(layers)) if i != pan_i), pan_i))
+        self.pan_layer_combo.setCurrentIndex(pan_i if layers else -1)
+        self.multispectral_layer_combo.setCurrentIndex(ms_i if layers else -1)
 
         self.use_layer_input.toggled.connect(self._toggle_layer_input)
+        self.use_layer_input.toggled.connect(self._update_default_output)
+        self.pan_layer_combo.currentIndexChanged.connect(self._update_default_output)
+        self.pan_image_edit.textChanged.connect(self._update_default_output)
 
         self.pan_image_edit.setVisible(False)
         self.multispectral_image_edit.setVisible(False)
@@ -219,7 +244,7 @@ class ImageBlendingDialog(QDialog):
         output_label = QLabel("Tệp đầu ra:", self.output_group)
         self.output_path_edit = QLineEdit(self.output_group)
         self.output_browse_btn = QPushButton("Duyệt...", self.output_group)
-        self.output_path_edit.setText(_default_output())
+        self._update_default_output()
 
         self.add_to_map_check_box = QCheckBox("Thêm vào bản đồ sau khi xử lý", self.output_group)
         self.add_to_map_check_box.setChecked(True)
@@ -312,12 +337,28 @@ class ImageBlendingDialog(QDialog):
         if file_name:
             self.output_path_edit.setText(file_name)
 
+    def _pan_path(self) -> str:
+        if self.use_layer_input.isChecked():
+            layer = self.pan_layer_combo.currentData()
+            return _file_of(layer) if isinstance(layer, QgsRasterLayer) else ""
+        return self.pan_image_edit.text().strip()
+
+    def _update_default_output(self, *_):
+        """Follow the PAN image unless the user typed another output."""
+        if not hasattr(self, "output_path_edit"):
+            return
+        current = self.output_path_edit.text()
+        if current and current != self._auto_output:
+            return
+        self._auto_output = _default_output(self._pan_path())
+        self.output_path_edit.setText(self._auto_output)
+
     def _input_paths(self) -> tuple[str, str]:
         if self.use_layer_input.isChecked():
             pan = self.pan_layer_combo.currentData()
             ms = self.multispectral_layer_combo.currentData()
-            return pan.source(), ms.source()
-        return self.pan_image_edit.text(), self.multispectral_image_edit.text()
+            return _file_of(pan), _file_of(ms)
+        return self.pan_image_edit.text().strip(), self.multispectral_image_edit.text().strip()
 
     def validate_inputs(self) -> bool:
         if self.use_layer_input.isChecked():
@@ -337,8 +378,28 @@ class ImageBlendingDialog(QDialog):
         if not QFileInfo.exists(pan_input) or not QFileInfo.exists(ms_input):
             QMessageBox.warning(self, "Lỗi", "Tệp đầu vào không tồn tại.")
             return False
-        if not self.output_path_edit.text():
+        if _same_file(pan_input, ms_input):
+            QMessageBox.warning(self, "Lỗi", "Ảnh toàn sắc và ảnh đa phổ phải là hai ảnh khác nhau.")
+            return False
+        output = self.output_path_edit.text().strip()
+        if not output:
             QMessageBox.warning(self, "Lỗi", "Vui lòng chọn tệp đầu ra.")
+            return False
+        output = tif_path(output)  # OTB would write PNG/JPEG as 8 bit
+        if output != self.output_path_edit.text():
+            if self.output_path_edit.text() == self._auto_output:
+                self._auto_output = output
+            self.output_path_edit.setText(output)
+        if _same_file(output, pan_input) or _same_file(output, ms_input):
+            QMessageBox.warning(self, "Lỗi", "Tệp đầu ra trùng với ảnh đầu vào. Vui lòng chọn tên khác.")
+            return False
+        for layer in QgsProject.instance().mapLayers().values():
+            if _same_file(output, _file_of(layer)):
+                QMessageBox.warning(self, "Lỗi", f"Tệp đầu ra đang được mở trên bản đồ (lớp «{layer.name()}»). "
+                                    "Vui lòng gỡ lớp đó hoặc chọn tên khác.")
+                return False
+        if not os.path.isdir(os.path.dirname(os.path.abspath(output))):
+            QMessageBox.warning(self, "Lỗi", "Thư mục của tệp đầu ra không tồn tại.")
             return False
         return True
 
@@ -360,7 +421,9 @@ class ImageBlendingDialog(QDialog):
         self.rcs_radio.setChecked(True)
         self.current_method = BlendingMethod.RCS
         self.update_parameters_ui()
-        self.output_path_edit.setText(_default_output())
+        self._auto_output = ""
+        self.output_path_edit.clear()
+        self._update_default_output()
         self.add_to_map_check_box.setChecked(True)
 
     # ---------------------------------------------------------------- process
@@ -443,5 +506,5 @@ class ImageBlendingDialog(QDialog):
         # The C++ std::unique_ptr<QProcess> killed the script when the dialog was destroyed.
         if self.runner.is_running():
             self.runner.finished.disconnect(self._on_runner_finished)
-            self.runner.kill()
+            self.runner.kill(tree=True)  # also Orfeo Toolbox, which would keep running and writing
         super().done(result)

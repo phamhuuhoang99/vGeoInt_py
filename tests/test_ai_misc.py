@@ -416,7 +416,9 @@ def test_image_blending_ui(window, tmp_path, boxes):
     assert dlg.windowTitle() == "Trộn ảnh - Pansharpening"
     assert dlg.minimumSize().width() == 800
     assert sorted(dlg.pan_layer_combo.itemText(i) for i in range(dlg.pan_layer_combo.count())) == ["ms", "pan"]
-    assert dlg.output_path_edit.text().endswith("/pansharpening_output.tif")
+    # 1-band layer -> PAN, multi-band -> MS; output next to the PAN image
+    assert dlg.pan_layer_combo.currentText() == "pan" and dlg.multispectral_layer_combo.currentText() == "ms"
+    assert dlg.output_path_edit.text() == str(tmp_path / "pan_tron.tif")
     assert dlg.pan_image_edit.isHidden() and not dlg.pan_layer_combo.isHidden()
     assert not dlg.radius_x_spin.isHidden() and dlg.lambda_spin.isHidden()
     assert dlg.radius_x_spin.value() == 9
@@ -431,11 +433,12 @@ def test_image_blending_ui(window, tmp_path, boxes):
 
     dlg.reset_btn.click()
     assert dlg.rcs_radio.isChecked() and dlg.radius_x_spin.value() == 9
-    assert dlg.output_path_edit.text().endswith("/pansharpening_output.tif")
+    assert dlg.output_path_edit.text() == str(tmp_path / "pan_tron.tif")
     assert dlg.log_output.toPlainText().endswith("Đã đặt lại tham số về giá trị mặc định.")
 
     dlg.use_layer_input.setChecked(False)
     assert not dlg.pan_image_edit.isHidden() and dlg.pan_layer_combo.isHidden()
+    assert dlg.output_path_edit.text().endswith("/pansharpening_output.tif")  # no PAN file yet
     dlg.process_btn.click()
     assert boxes[-1] == ("warning", "Lỗi", "Vui lòng chọn ảnh toàn sắc và ảnh đa phổ.")
     dlg.pan_image_edit.setText(str(tmp_path / "x.tif"))
@@ -476,6 +479,120 @@ def test_image_blending_run(window, tmp_path, fake_scripts, boxes, qtbot):
     _run_blending(dlg, qtbot)
     assert "✗ Quá trình thất bại: OTB error" in dlg.log_output.toPlainText()
     assert boxes[-1] == ("critical", "Lỗi", "Quá trình trộn ảnh thất bại. Xem nhật ký để biết chi tiết.")
+
+
+def _georaster(path, bands, width, height, pixel, dtype=gdal.GDT_UInt16):
+    from osgeo import osr
+
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), width, height, bands, dtype)
+    ds.SetGeoTransform((500000, pixel, 0, 2300000, 0, -pixel))
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(32648)
+    ds.SetProjection(srs.ExportToWkt())
+    yy, xx = np.mgrid[0:height, 0:width]
+    for b in range(1, bands + 1):
+        ds.GetRasterBand(b).WriteArray((500 + 20 * b * (xx + yy)).astype(np.uint16))
+    ds = None
+    return str(path)
+
+
+def test_image_blending_checks(window, tmp_path, boxes, qtbot):
+    from qgis.core import QgsProject
+
+    pan = make_raster(tmp_path / "pan.tif", bands=1)
+    ms = make_raster(tmp_path / "ms.tif", bands=4)
+    add_raster(window, ms)
+    add_raster(window, pan)
+    layer = next(l for l in QgsProject.instance().mapLayers().values() if l.name() == "pan")
+    QgsProject.instance().layerTreeRoot().findLayer(layer.id()).setItemVisibilityChecked(False)
+    window.layer_tree_map_canvas_bridge.setCanvasLayers()
+    dlg = _blending(window)
+    assert dlg.pan_layer_combo.currentText() == "pan"  # hidden layer listed and chosen as PAN (1 band)
+    assert dlg.multispectral_layer_combo.currentText() == "ms"
+
+    def refused(text):
+        dlg.process_btn.click()
+        assert dlg.process_btn.isEnabled() and boxes[-1][0] == "warning" and text in boxes[-1][2], boxes[-1]
+
+    dlg.multispectral_layer_combo.setCurrentIndex(dlg.multispectral_layer_combo.findText("pan"))
+    refused("phải là hai ảnh khác nhau")
+    dlg.multispectral_layer_combo.setCurrentIndex(dlg.multispectral_layer_combo.findText("ms"))
+    dlg.output_path_edit.setText(pan)
+    refused("trùng với ảnh đầu vào")
+    other = make_raster(tmp_path / "old_result.tif", bands=4)
+    add_raster(window, other)
+    dlg.output_path_edit.setText(other)
+    refused("đang được mở trên bản đồ (lớp «old_result»)")
+    dlg.output_path_edit.setText(str(tmp_path / "khong_co" / "x.tif"))
+    refused("Thư mục của tệp đầu ra không tồn tại")
+    # .png/.jpg would be written as 8 bit by OTB: always GeoTIFF
+    dlg.output_path_edit.setText(str(tmp_path / "kq.png"))
+    assert dlg.validate_inputs() and dlg.output_path_edit.text() == str(tmp_path / "kq.tif")
+    assert dlg.build_command_arguments()[:3] == [pan, ms, str(tmp_path / "kq.tif")]
+    # a typed output is kept when the PAN layer changes; the automatic one follows it
+    dlg.pan_layer_combo.setCurrentIndex(dlg.pan_layer_combo.findText("ms"))
+    assert dlg.output_path_edit.text() == str(tmp_path / "kq.tif")
+    dlg.reset_btn.click()
+    assert dlg.output_path_edit.text() == str(tmp_path / "ms_tron.tif")
+    dlg.pan_layer_combo.setCurrentIndex(dlg.pan_layer_combo.findText("pan"))
+    assert dlg.output_path_edit.text() == str(tmp_path / "pan_tron.tif")
+
+
+FAKE_PANSHARPENING_CHILD = """
+import subprocess
+marker = sys.argv[3] + ".child"
+subprocess.Popen([sys.executable, "-c", "import sys, time; time.sleep(4); open(sys.argv[1], 'w').write('x')", marker])
+print("child started", flush=True)
+time.sleep(60)
+"""
+
+
+def test_image_blending_close_stops_children(window, tmp_path, fake_scripts, boxes, qtbot):
+    """Closing the dialog stops the script and what it started (Orfeo Toolbox kept running before)."""
+    fake_scripts("pansharpening_script.py", FAKE_PANSHARPENING_CHILD)
+    add_raster(window, make_raster(tmp_path / "pan.tif", bands=1))
+    add_raster(window, make_raster(tmp_path / "ms.tif", bands=4))
+    dlg = _blending(window)
+    dlg.show()  # shown with exec() in the app: the "Đóng" button / title bar close end in done()
+    out = tmp_path / "sharp.tif"
+    dlg.output_path_edit.setText(str(out))
+    dlg.process_btn.click()
+    qtbot.waitUntil(lambda: "child started" in dlg.log_output.toPlainText(), timeout=20000)
+    dlg.close()
+    assert not dlg.runner.is_running()
+    time.sleep(6)
+    assert not Path(str(out) + ".child").exists()
+
+
+def test_pansharpening_script_refuses_bad_inputs(tmp_path):
+    """Checks done by the script before OTB runs (no OTB needed: they fail first)."""
+    import subprocess
+
+    from vgeoint.common.paths import SCRIPTS_DIR
+
+    pan = make_raster(tmp_path / "pan.tif", bands=1)
+    ms = make_raster(tmp_path / "ms.tif", bands=4)
+    far = make_raster(tmp_path / "far.tif", bands=4)
+    ds = gdal.Open(far, gdal.GA_Update)
+    ds.SetGeoTransform((900000, 10, 0, 2300000, 0, -10))
+    ds = None
+    old = tmp_path / "old.tif"
+    old.write_bytes(b"old result")
+
+    def run(*args):
+        r = subprocess.run([sys.executable, str(SCRIPTS_DIR / "pansharpening_script.py"), *map(str, args), "rcs"],
+                           capture_output=True, text=True, encoding="utf-8", timeout=120,
+                           env={**os.environ, "VGEOINT_OTB_DIR": str(OTB_LAUNCHER.parents[1])})
+        return r.returncode, r.stderr.strip().splitlines()[-1] if r.stderr.strip() else ""
+
+    if not OTB_LAUNCHER.exists():
+        assert run(pan, ms, old)[1].startswith("Chưa cài Orfeo Toolbox")
+        return
+    assert run(pan, pan, tmp_path / "o.tif") == (1, "Ảnh toàn sắc và ảnh đa phổ phải là hai ảnh khác nhau")
+    assert run(pan, ms, pan) == (1, "File kết quả trùng với ảnh đầu vào")
+    assert run(ms, pan, tmp_path / "o.tif") == (1, "Ảnh toàn sắc phải có 1 kênh (ảnh đã chọn có 4 kênh)")
+    assert run(pan, far, old) == (1, "Ảnh toàn sắc và ảnh đa phổ không chồng lên nhau (khác khu vực)")
+    assert old.read_bytes() == b"old result"  # refused before touching anything
 
 
 def test_pansharpening_finds_otb(tmp_path):
@@ -923,28 +1040,31 @@ def test_motion_detection_real(window, tmp_path, boxes, qtbot, monkeypatch):
 
 @pytest.mark.slow
 @pytest.mark.timeout(900)
-def test_image_blending_real_otb(window, tmp_path, boxes, qtbot, monkeypatch):
-    _real_ai(monkeypatch)
+def test_image_blending_real_otb(window, tmp_path, boxes, qtbot):
     if not OTB_LAUNCHER.exists():
         pytest.skip("Orfeo Toolbox not installed at C:\\OTB-9.1.0-Win64")
-    # OTB Pansharpening (like the C++ dialog, which did not run Superimpose first) needs the MS image
-    # already resampled onto the PAN grid ("Inputs do not occupy the same physical space" otherwise).
-    pan = make_raster(tmp_path / "pan.tif", bands=1, width=96, height=64, dtype="UInt16", seed=3)
-    ms = make_raster(tmp_path / "ms.tif", bands=4, width=96, height=64, dtype="UInt16", seed=4)
-    add_raster(window, str(pan))
+    # PAN 2.5 m and MS 10 m on different grids (the script runs OTB Superimpose first), in a folder with
+    # Vietnamese characters (OTB's .bat launchers cannot take such paths: the script hands it ASCII ones)
+    folder = tmp_path / "Ảnh trộn"
+    folder.mkdir()
+    pan = _georaster(folder / "toàn sắc.tif", 1, 96, 64, 2.5)
+    ms = _georaster(folder / "đa phổ.tif", 4, 24, 16, 10.0)
+    add_raster(window, pan)
     add_raster(window, ms)
     dlg = _blending(window)
-    dlg.pan_layer_combo.setCurrentIndex(dlg.pan_layer_combo.findText("pan"))
-    dlg.multispectral_layer_combo.setCurrentIndex(dlg.multispectral_layer_combo.findText("ms"))
-    out = tmp_path / "sharp.tif"
+    assert dlg.pan_layer_combo.currentText() == "toàn sắc" and dlg.multispectral_layer_combo.currentText() == "đa phổ"
+    out = folder / "kết quả.tif"
     dlg.output_path_edit.setText(str(out))
     t0 = time.perf_counter()
     _run_blending(dlg, qtbot, timeout=600000)
     print(f"\nImageBlending (OTB rcs) real run: {time.perf_counter() - t0:.1f}s")
     log = dlg.log_output.toPlainText()
     assert boxes[-1][0] == "information", log
+    assert "OTB Superimpose" in log
     result = gdal.Open(str(out))
     assert (result.RasterCount, result.RasterXSize, result.RasterYSize) == (4, 96, 64)
+    assert result.GetRasterBand(1).DataType == gdal.GDT_UInt16  # MS data type, not float32
+    assert result.GetGeoTransform()[1] == 2.5
     assert "Pansharpened Image" in layer_names()
 
 

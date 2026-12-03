@@ -110,8 +110,12 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Ảnh GeoTIFF có tọa độ → kết quả Shapefile; ảnh thường → ảnh .jpg có khung.",
     ],
     "ImageBlendingDialog": [
-        "2 ảnh cùng khu vực: ảnh <b>toàn sắc (PAN)</b> và ảnh <b>đa phổ (MS)</b>, từ lớp trên bản đồ hoặc file.",
-        "Ảnh MS nên đã đăng ký trùng khớp với ảnh PAN. Cần cài Orfeo Toolbox (OTB).",
+        "2 ảnh khác nhau cùng khu vực: ảnh <b>toàn sắc (PAN, 1 kênh)</b> và ảnh <b>đa phổ (MS)</b>, từ lớp "
+        "trên bản đồ (cả lớp đang tắt) hoặc file.",
+        "Ảnh MS khác độ phân giải / lưới với PAN được tự nắn về lưới PAN (OTB Superimpose); hai ảnh phải chồng "
+        "lên nhau. Cần cài Orfeo Toolbox (OTB).",
+        "Kết quả: GeoTIFF (.tif) cùng kiểu dữ liệu với ảnh MS, độ phân giải của PAN; không được trùng ảnh đầu "
+        "vào hay một lớp đang mở.",
     ],
     "MetadataViewerDialog": [
         "Lớp đang chọn trong danh sách lớp (raster hoặc vector).",
