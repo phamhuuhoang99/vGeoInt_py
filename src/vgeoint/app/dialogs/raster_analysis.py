@@ -1,8 +1,9 @@
 """Tăng cường ảnh (contrast enhancement written to a new image) and PCA. Not in the C++ app.
 
-Both read the whole raster of a file-based layer with GDAL, keep its georeferencing, mask nodata, and
-follow the processing dialogs' contract (complete signal, auto_add_output_files, output_files) so that
-MainController opens the result on the map.
+Both read a file-based layer of the project (hidden ones too) with GDAL, keep its georeferencing, mask
+nodata, refuse to overwrite the input or a file open in the project, always write .tif, and follow the
+processing dialogs' contract (complete signal, auto_add_output_files, output_files) so that
+MainController opens the result on the map. Enhancement handles one band at a time in its own dtype.
 
 Enhancement (one 8-bit output band per selected band, 0 = nodata):
   min-max, percent clip, mean ± k·std, histogram equalisation, CLAHE, gamma, logarithm.
@@ -16,7 +17,7 @@ import os
 import cv2
 import numpy as np
 from osgeo import gdal
-from qgis.core import QgsRasterLayer
+from qgis.core import Qgis, QgsProject, QgsRasterLayer
 from qgis.PyQt.QtCore import QCoreApplication, QFileInfo, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
@@ -44,16 +45,32 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from vgeoint.app.dialogs._feedback import notify_failure, notify_success
-from vgeoint.app.dialogs.image_filter import canvas_raster_layers, populate_raster_combo
+from vgeoint.app.dialogs.image_concatenating import tif_path
+from vgeoint.app.dialogs.image_filter import populate_raster_combo
 from vgeoint.app.plugins import RASTER
 from vgeoint.common.utils import get_icon, settings
 
 PCA_NODATA = -9999.0
 
 
+def _file_of(layer) -> str:
+    return layer.source().split("|")[0]
+
+
+def _same_file(a: str, b: str) -> bool:
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def project_raster_file_layers() -> list[QgsRasterLayer]:
+    """Every raster layer of the project read from a local file (layer tree order), hidden ones too."""
+    layers = [node.layer() for node in QgsProject.instance().layerTreeRoot().findLayers()]
+    return [lyr for lyr in layers if lyr is not None and lyr.type() == Qgis.LayerType.Raster
+            and os.path.isfile(_file_of(lyr))]
+
+
 # ----------------------------------------------------------------- computations (no Qt)
 def read_bands(path: str, bands: list[int]):
-    """float64 arrays of `bands` (1-based), a valid-pixel mask, and the dataset (for georeferencing)."""
+    """float64 arrays of `bands` (1-based), a valid-pixel mask, and the dataset (for georeferencing). Used by PCA."""
     ds = gdal.Open(path)
     if ds is None:
         raise RuntimeError(f"Không mở được ảnh: {path}")
@@ -69,13 +86,32 @@ def read_bands(path: str, bands: list[int]):
     return arrays, valid, ds
 
 
-def write_like(ds, path: str, arrays: list[np.ndarray], gdal_type, nodata=None, names=None):
-    out = gdal.GetDriverByName("GTiff").Create(path, ds.RasterXSize, ds.RasterYSize, len(arrays), gdal_type,
+def valid_mask(ds, bands: list[int]) -> np.ndarray:
+    """Pixels that are valid (not nodata, finite) in every band; reads one band at a time."""
+    valid = np.ones((ds.RasterYSize, ds.RasterXSize), bool)
+    for b in bands:
+        band = ds.GetRasterBand(b)
+        a = band.ReadAsArray()
+        nodata = band.GetNoDataValue()
+        if nodata is not None:
+            valid &= a != nodata
+        if np.issubdtype(a.dtype, np.floating):
+            valid &= np.isfinite(a)
+    return valid
+
+
+def create_like(ds, path: str, count: int, gdal_type):
+    out = gdal.GetDriverByName("GTiff").Create(path, ds.RasterXSize, ds.RasterYSize, count, gdal_type,
                                                options=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"])
     if out is None:
         raise RuntimeError(f"Không ghi được file {path}")
     out.SetGeoTransform(ds.GetGeoTransform())
     out.SetProjection(ds.GetProjection())
+    return out
+
+
+def write_like(ds, path: str, arrays: list[np.ndarray], gdal_type, nodata=None, names=None):
+    out = create_like(ds, path, len(arrays), gdal_type)
     for i, a in enumerate(arrays, 1):
         band = out.GetRasterBand(i)
         band.WriteArray(a)
@@ -90,36 +126,72 @@ def _scale(a: np.ndarray, lo: float, hi: float) -> np.ndarray:
     return np.clip((a - lo) / max(hi - lo, 1e-12), 0.0, 1.0)
 
 
+BLOCK_ROWS = 512  # pixel mapping is done this many rows at a time (bounded float32 temporaries)
+_CHUNK = 1 << 20
+
+
+def _row_blocks(height: int):
+    return (slice(r, r + BLOCK_ROWS) for r in range(0, height, BLOCK_ROWS))
+
+
+def _mean_std(v: np.ndarray) -> tuple[float, float]:
+    """Mean and std of a 1-D array without a full float64 copy (two passes over chunks)."""
+    n = v.size
+    mean = sum(float(v[i:i + _CHUNK].astype(np.float64).sum()) for i in range(0, n, _CHUNK)) / n
+    var = sum(float(np.square(v[i:i + _CHUNK].astype(np.float64) - mean).sum()) for i in range(0, n, _CHUNK)) / n
+    return mean, var ** 0.5
+
+
+LOG_STRENGTH = 100.0  # log1p(c·x)/log1p(c) on x scaled to 0..1: same effect whatever the data units
+
+
 def enhance(a: np.ndarray, valid: np.ndarray, method: str, params: dict) -> np.ndarray:
-    """One band -> uint8 (1-255 on valid pixels, 0 = nodata)."""
+    """One band (any numeric dtype) -> uint8 (1-255 on valid pixels, 0 = nodata).
+
+    Statistics come from the valid pixels in the band's own dtype; the mapping runs in float32 on
+    BLOCK_ROWS rows at a time, so memory stays a small multiple of the band size.
+    """
     v = a[valid]
     if v.size == 0:
         return np.zeros(a.shape, np.uint8)
     lo, hi = float(v.min()), float(v.max())
+    src = a
     if method == "minmax":
-        n = _scale(a, lo, hi)
+        def f(x): return _scale(x, lo, hi)
     elif method == "percent":
-        n = _scale(a, *np.percentile(v, [params["low"], params["high"]]))
+        plo, phi = (float(q) for q in np.percentile(v, [params["low"], params["high"]]))
+        def f(x): return _scale(x, plo, phi)
     elif method == "stddev":
-        m, s = float(v.mean()), float(v.std())
-        n = _scale(a, m - params["k"] * s, m + params["k"] * s)
+        m, s = _mean_std(v)
+        k = params["k"]
+        def f(x): return _scale(x, m - k * s, m + k * s)
     elif method == "equalize":
         hist, edges = np.histogram(v, bins=4096, range=(lo, hi if hi > lo else lo + 1))
         cdf = np.cumsum(hist).astype(np.float64)
         cdf = (cdf - cdf[0]) / max(cdf[-1] - cdf[0], 1)
-        n = np.interp(a, edges[1:], cdf)
+        def f(x): return np.interp(x, edges[1:], cdf).astype(np.float32)
     elif method == "clahe":
-        u16 = np.round(_scale(a, lo, hi) * 65535).astype(np.uint16)
+        u16 = np.empty(a.shape, np.uint16)
+        for rows in _row_blocks(a.shape[0]):
+            u16[rows] = np.round(_scale(a[rows].astype(np.float32), lo, hi) * 65535)
         clahe = cv2.createCLAHE(clipLimit=params["clip"], tileGridSize=(params["tiles"], params["tiles"]))
-        n = clahe.apply(u16).astype(np.float64) / 65535.0
+        src = clahe.apply(u16)
+        del u16
+        def f(x): return x / np.float32(65535)
     elif method == "gamma":
-        n = _scale(a, lo, hi) ** params["gamma"]
+        g = params["gamma"]
+        def f(x): return _scale(x, lo, hi) ** np.float32(g)
     elif method == "log":
-        n = np.log1p(np.clip(a - lo, 0, None)) / np.log1p(max(hi - lo, 1e-12))
+        c = float(params.get("log_strength", LOG_STRENGTH))
+        def f(x): return np.log1p(_scale(x, lo, hi) * np.float32(c)) / np.float32(np.log1p(c))
     else:
         raise ValueError(method)
-    out = np.round(1 + n * 254).astype(np.uint8)  # 0 is kept for nodata
-    out[~valid] = 0
+    del v
+    out = np.zeros(a.shape, np.uint8)  # 0 is kept for nodata
+    for rows in _row_blocks(a.shape[0]):
+        n = f(src[rows].astype(np.float32))
+        ok = valid[rows]
+        out[rows][ok] = np.round(1 + n[ok] * 254).astype(np.uint8)
     return out
 
 
@@ -220,8 +292,7 @@ class _RasterToolDialog(QDialog):
         layout.addWidget(self.progress)
         layout.addLayout(buttons)
 
-        self._layers = [l for l in canvas_raster_layers(map_canvas) if os.path.isfile(l.source().split("|")[0])] \
-            if map_canvas is not None else []
+        self._layers = project_raster_file_layers()
         populate_raster_combo(self.layer_combo, self._layers, layer_tree_view)
         self.layer_combo.currentIndexChanged.connect(self._layer_changed)
         self._layer_changed()
@@ -304,9 +375,23 @@ class _RasterToolDialog(QDialog):
             return self._fail("Chưa chọn kênh nào")
         if not output:
             return self._fail("Chưa chọn file lưu kết quả")
+        output = tif_path(output)
+        self.output_edit.setText(output)
+        if _same_file(output, _file_of(layer)):
+            return self._fail("File kết quả trùng với ảnh đầu vào, hãy chọn tên khác")
+        for other in QgsProject.instance().mapLayers().values():
+            if _same_file(output, _file_of(other)):
+                return self._fail(f"File kết quả đang được mở trên bản đồ (lớp «{other.name()}»): "
+                                  "hãy gỡ lớp đó hoặc chọn tên khác")
         folder = os.path.dirname(os.path.abspath(output))
         if not os.path.isdir(folder):
             return self._fail(f"Thư mục lưu kết quả không tồn tại: {folder}")
+        for old in (output, output + ".aux.xml"):
+            try:
+                if os.path.exists(old):
+                    os.remove(old)
+            except OSError:
+                return self._fail(f"Không ghi đè được file {old} (file đang được chương trình khác mở?)")
         self.progress.show()
         self.progress.setRange(0, 0)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
@@ -335,6 +420,15 @@ ENHANCEMENTS = [
     ("gamma", "Hiệu chỉnh gamma"),
     ("log", "Biến đổi logarit (làm rõ vùng tối)"),
 ]
+# short Vietnamese method names written into the output band descriptions
+METHOD_NAMES = {"percent": "giãn phần trăm", "minmax": "giãn min–max", "stddev": "giãn độ lệch chuẩn",
+                "equalize": "cân bằng histogram", "clahe": "CLAHE", "gamma": "gamma", "log": "logarit"}
+
+
+def enhanced_band_name(band: int, description: str, method: str) -> str:
+    """'Kênh 4 (B04) – cân bằng histogram'."""
+    source = f"Kênh {band} ({description})" if description else f"Kênh {band}"
+    return f"{source} – {METHOD_NAMES[method]}"
 
 
 class ImageEnhancementDialog(_RasterToolDialog):
@@ -390,11 +484,23 @@ class ImageEnhancementDialog(_RasterToolDialog):
         return p
 
     def process(self, path, bands, output):
-        method = self.method_combo.currentData()
-        arrays, valid, ds = read_bands(path, bands)
-        out = [enhance(a, valid, method, self.parameters()) for a in arrays]
-        write_like(ds, output, out, gdal.GDT_Byte, nodata=0,
-                   names=[f"Kênh {b} ({method})" for b in bands])
+        method, params = self.method_combo.currentData(), self.parameters()
+        ds = gdal.Open(path)
+        if ds is None:
+            raise RuntimeError(f"Không mở được ảnh: {path}")
+        valid = valid_mask(ds, bands)
+        out = create_like(ds, output, len(bands), gdal.GDT_Byte)
+        try:
+            for i, b in enumerate(bands, 1):  # one band in memory at a time
+                band = ds.GetRasterBand(b)
+                target = out.GetRasterBand(i)
+                target.WriteArray(enhance(band.ReadAsArray(), valid, method, params))
+                target.SetNoDataValue(0)
+                target.SetDescription(enhanced_band_name(b, band.GetDescription(), method))
+                QApplication.processEvents()
+            out.FlushCache()
+        finally:
+            out = None
         return f"Đã tăng cường {len(bands)} kênh ({self.method_combo.currentText().split(' (')[0].lower()})"
 
 

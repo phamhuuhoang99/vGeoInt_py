@@ -65,11 +65,13 @@ INPUT_NOTES: dict[str, list[str]] = {
         "H của IHS 0–255; Lab: L×2,55, a và b +128; CMYK 0–255 = 0–100% mực.",
     ],
     "ImageEnhancementDialog": [
-        "1 lớp ảnh raster mở từ file trên máy (mọi kiểu dữ liệu); chọn các kênh cần tăng cường.",
-        "Kết quả: ảnh 8 bit, mỗi kênh đã chọn một kênh, giữ tọa độ.",
+        "1 lớp ảnh raster mở từ file trên máy (mọi kiểu dữ liệu, cả lớp đang tắt); chọn các kênh cần tăng cường. "
+        "Xử lý từng kênh, dùng được với ảnh lớn (cảnh Sentinel-2 đủ kênh).",
+        "Kết quả: GeoTIFF 8 bit (.tif), mỗi kênh đã chọn một kênh, giữ tọa độ, tên kênh ghi kênh gốc và phương pháp. "
+        "Không được trùng ảnh đầu vào hay một lớp đang mở trên bản đồ.",
     ],
     "PcaDialog": [
-        "1 lớp ảnh raster mở từ file trên máy, chọn <b>ít nhất 2 kênh</b>.",
+        "1 lớp ảnh raster mở từ file trên máy (cả lớp đang tắt), chọn <b>ít nhất 2 kênh</b>.",
         "Kết quả: ảnh các thành phần chính PC1…PCk (float32) và bảng thống kê .csv.",
     ],
     "ChangeDetectionDialog": [

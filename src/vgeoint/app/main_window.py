@@ -932,7 +932,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         # The C++ code sets #54BCE9 then overrides it with #86BF65; keep the effective color.
         self.contrast_sdr.setStyleSheet(_slider_style("#86BF65"))
         self.contrast_sdr.setSizePolicy(Fixed, Fixed)
-        self.contrast_sdr.setRange(-255, 255)
+        self.contrast_sdr.setRange(-100, 100)  # QgsBrightnessContrastFilter clamps contrast to ±100
         self.contrast_sdr.setValue(0)
         self.contrast_ledr = _value_edit("0", "Độ tương phản", size, tb)
 
@@ -941,16 +941,20 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         def on_brightness(value: int):
             self.brightness_ledr.setText(str(value))
             layer = self.active_layer()
-            if isinstance(layer, QgsRasterLayer):
+            if isinstance(layer, QgsRasterLayer) and layer.brightnessFilter().brightness() != value:
                 layer.brightnessFilter().setBrightness(value)
                 layer.triggerRepaint()
+                layer.emitStyleChanged()
+                QgsProject.instance().setDirty(True)
 
         def on_contrast(value: int):
             self.contrast_ledr.setText(str(value))
             layer = self.active_layer()
-            if isinstance(layer, QgsRasterLayer):
+            if isinstance(layer, QgsRasterLayer) and layer.brightnessFilter().contrast() != value:
                 layer.brightnessFilter().setContrast(value)
                 layer.triggerRepaint()
+                layer.emitStyleChanged()
+                QgsProject.instance().setDirty(True)
 
         self.brightness_sdr.valueChanged.connect(on_brightness)
         self.contrast_sdr.valueChanged.connect(on_contrast)

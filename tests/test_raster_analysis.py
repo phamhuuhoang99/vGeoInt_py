@@ -147,3 +147,116 @@ def test_menu_items(window):
     tools = [a.text() for a in window.menu_bar_.tool_menu.actions()]
     i = tools.index("Chuyển đổi không gian màu")
     assert tools[i + 1:i + 3] == ["Tăng cường ảnh", "Phân tích thành phần chính (PCA)"]
+
+
+# ----------------------------------------------------------------- safety, memory, units, names
+def test_enhance_native_dtype_and_units():
+    from vgeoint.app.dialogs.raster_analysis import enhance
+
+    rng = np.random.default_rng(1)
+    dn = rng.integers(0, 3000, (700, 300)).astype(np.uint16)  # > BLOCK_ROWS rows: block-wise mapping
+    valid = dn > 5
+    p = {"low": 2.0, "high": 98.0, "k": 2.0, "clip": 2.0, "tiles": 8, "gamma": 0.7}
+    for m in ("minmax", "percent", "stddev", "equalize", "clahe", "gamma", "log"):
+        native = enhance(dn, valid, m, p)
+        assert np.abs(native.astype(int) - enhance(dn.astype(np.float64), valid, m, p)).max() <= 1, m
+        assert np.all(native[~valid] == 0) and native[valid].min() >= 1, m
+    # the same scene as reflectance (DN / 10000): log (and every method) gives the same picture
+    refl = dn.astype(np.float32) / 10000
+    log_dn, log_refl, lin = (enhance(dn, valid, "log", p), enhance(refl, valid, "log", p),
+                             enhance(dn, valid, "minmax", p))
+    assert np.abs(log_dn.astype(int) - log_refl).max() <= 1
+    assert (log_refl.astype(int) - lin)[valid].max() > 100  # visibly lifts the dark values
+
+
+def test_enhanced_band_names(raster_window):
+    from vgeoint.app.dialogs.raster_analysis import ImageEnhancementDialog, enhanced_band_name
+
+    assert enhanced_band_name(4, "B04", "equalize") == "Kênh 4 (B04) – cân bằng histogram"
+    assert enhanced_band_name(2, "", "log") == "Kênh 2 – logarit"
+    window, path, tmp_path = raster_window
+    src = make_raster(tmp_path / "s2.tif", bands=2, dtype="UInt16")
+    ds = gdal.Open(src, gdal.GA_Update)
+    ds.GetRasterBand(2).SetDescription("B08")
+    ds = None
+    window.main_controller.add_raster(src)
+    window.layer_tree_map_canvas_bridge.setCanvasLayers()
+    dlg = ImageEnhancementDialog(window, window.map_canvas, window.layer_tree_view)
+    dlg.layer_combo.setCurrentIndex(dlg.layer_combo.findText("s2"))
+    dlg.method_combo.setCurrentIndex(dlg.method_combo.findData("percent"))
+    out = tmp_path / "s2_tc.tif"
+    dlg.output_edit.setText(str(out))
+    assert dlg.apply()
+    res = gdal.Open(str(out))
+    assert [res.GetRasterBand(i).GetDescription() for i in (1, 2)] == [
+        "Kênh 1 – giãn phần trăm", "Kênh 2 (B08) – giãn phần trăm"]
+    assert res.GetRasterBand(1).DataType == gdal.GDT_Byte and res.GetRasterBand(1).GetNoDataValue() == 0
+
+
+def test_enhancement_refuses_to_overwrite_open_files(raster_window):
+    from qgis.core import QgsProject
+
+    from vgeoint.app.dialogs.raster_analysis import ImageEnhancementDialog
+
+    window, path, tmp_path = raster_window
+    before = open(path, "rb").read()
+    dlg = ImageEnhancementDialog(window, window.map_canvas, window.layer_tree_view)
+    dlg.output_edit.setText(path)
+    assert not dlg.apply() and "trùng với ảnh đầu vào" in dlg.notice.text()
+    assert open(path, "rb").read() == before and not dlg.output_files()
+    # the previous result is open on the map: running again with the default name is refused
+    assert dlg.output_edit.text() == path
+    dlg._layer_changed()
+    default = dlg.output_edit.text()
+    assert dlg.apply()
+    window.main_controller.add_raster(default)
+    n_layers = len(QgsProject.instance().mapLayers())
+    dlg2 = ImageEnhancementDialog(window, window.map_canvas, window.layer_tree_view)
+    dlg2.layer_combo.setCurrentIndex(dlg2.layer_combo.findText("anh"))
+    assert dlg2.output_edit.text() == default
+    assert not dlg2.apply() and "đang được mở trên bản đồ" in dlg2.notice.text()
+    assert len(QgsProject.instance().mapLayers()) == n_layers
+
+
+def test_enhancement_output_is_always_tif(raster_window):
+    from vgeoint.app.dialogs.raster_analysis import ImageEnhancementDialog
+
+    window, _, tmp_path = raster_window
+    dlg = ImageEnhancementDialog(window, window.map_canvas, window.layer_tree_view)
+    dlg.output_edit.setText(str(tmp_path / "ket_qua.png"))
+    assert dlg.apply()
+    assert dlg.output_files() == [str(tmp_path / "ket_qua.tif")] and dlg.output_edit.text().endswith(".tif")
+    assert gdal.Open(str(tmp_path / "ket_qua.tif")).GetDriver().ShortName == "GTiff"
+    assert not (tmp_path / "ket_qua.png").exists()
+    # overwriting a closed earlier result works and leaves no stale statistics behind
+    (tmp_path / "ket_qua.tif.aux.xml").write_text("<PAMDataset/>")
+    assert dlg.apply() and not (tmp_path / "ket_qua.tif.aux.xml").exists()
+
+
+def test_hidden_layer_is_listed(raster_window):
+    from qgis.core import QgsProject
+
+    from vgeoint.app.dialogs.raster_analysis import ImageEnhancementDialog, PcaDialog
+
+    window, path, _ = raster_window
+    layer = next(l for l in QgsProject.instance().mapLayers().values() if l.name() == "anh")
+    QgsProject.instance().layerTreeRoot().findLayer(layer.id()).setItemVisibilityChecked(False)
+    window.layer_tree_map_canvas_bridge.setCanvasLayers()
+    window.layer_tree_view.setCurrentLayer(layer)
+    for cls in (ImageEnhancementDialog, PcaDialog):
+        dlg = cls(window, window.map_canvas, window.layer_tree_view)
+        assert dlg.layer() is layer and dlg.band_list.count() == 4
+
+
+def test_toolbar_contrast_range_and_dirty(raster_window):
+    from qgis.core import QgsProject
+
+    window, _, _ = raster_window
+    layer = next(l for l in QgsProject.instance().mapLayers().values() if l.name() == "anh")
+    window.layer_tree_view.setCurrentLayer(layer)
+    assert (window.contrast_sdr.minimum(), window.contrast_sdr.maximum()) == (-100, 100)
+    QgsProject.instance().setDirty(False)
+    window.contrast_sdr.setValue(40)
+    window.brightness_sdr.setValue(-20)
+    assert layer.brightnessFilter().contrast() == 40 and layer.brightnessFilter().brightness() == -20
+    assert QgsProject.instance().isDirty()
