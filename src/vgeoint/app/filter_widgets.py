@@ -118,5 +118,6 @@ class CannyWidget(QWidget, Ui_CannyWidget):
         _enable_with(self.averagingFilterChbx, self.rowSbx, self.colSbx)
         _keep_odd(self.rowSbx)
         _keep_odd(self.colSbx)
+        self.kernelSbx.setRange(3, 7)  # cv2.Canny apertureSize: 3, 5 or 7 only
         _keep_odd(self.kernelSbx)
         self.lowThresholdSbx.valueChanged.connect(lambda value: self.highThresholdSbx.setValue(3 * value))

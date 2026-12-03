@@ -181,7 +181,8 @@ def test_filter_apply(filter_dialog, sample_raster, tmp_path, code):
     assert len(QgsProject.instance().mapLayers()) == n_layers
 
 
-def test_canny_invalid_threshold_writes_original(filter_dialog, sample_raster, tmp_path, no_modal):
+def test_canny_invalid_threshold_fails_without_writing(filter_dialog, sample_raster, tmp_path, no_modal):
+    """The C++ wrote the unfiltered band and reported success; now: an error and no file."""
     from vgeoint.app.dialogs.image_filter import LOC_CANNY
 
     dlg = filter_dialog
@@ -190,8 +191,9 @@ def test_canny_invalid_threshold_writes_original(filter_dialog, sample_raster, t
     dlg.cannyWidget.highThresholdSbx.setValue(50)
     out = tmp_path / "canny.tif"
     dlg.outputFileLedr.setText(str(out))
-    dlg.apply()
-    np.testing.assert_array_equal(_band(out, 1), _band(sample_raster, 1))
+    assert dlg.apply() is False
+    assert not out.exists()
+    assert dlg.cannyWidget.kernelSbx.maximum() == 7
     dlg.view()
     assert dlg.dstImageLbl.pixmap().isNull()
 
@@ -347,3 +349,112 @@ def test_color_space_reports_band_count_and_pixel_type(color_dialog, tmp_path, w
     dlg.noticeLbl.clear()
     dlg.apply()
     assert "Chuyển đổi thất bại" in dlg.noticeLbl.text()
+
+
+# ------------------------------------------------------------------ 16-bit / float images, no-data
+def _s2_like(path, nodata=None):
+    """1-band UInt16 reflectance-like raster, left 8 columns no-data when `nodata` is given."""
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), 64, 48, 1, gdal.GDT_UInt16)
+    ds.SetGeoTransform((500000, 10, 0, 2300000, 0, -10))
+    from osgeo import osr
+
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(32648)
+    ds.SetProjection(srs.ExportToWkt())
+    data = np.random.default_rng(5).integers(300, 9000, size=(48, 64)).astype(np.uint16)
+    if nodata is not None:
+        data[:, :8] = nodata
+        ds.GetRasterBand(1).SetNoDataValue(nodata)
+    ds.GetRasterBand(1).WriteArray(data)
+    ds = None
+    return str(path), data
+
+
+@pytest.fixture
+def wide_dialog(window, qtbot, tmp_path):
+    from vgeoint.app.dialogs.image_filter import ImageFilterDialog
+
+    path, data = _s2_like(tmp_path / "s2.tif")
+    nd_path, nd_data = _s2_like(tmp_path / "s2nd.tif", nodata=0)
+    for p in (path, nd_path):
+        window.main_controller.add_raster(p)
+    _sync_canvas(window)
+    dlg = ImageFilterDialog(window, window.map_canvas, window.layer_tree_view)
+    qtbot.addWidget(dlg)
+    dlg.data = {"s2": data, "s2nd": nd_data}
+    return dlg
+
+
+def _layer(dlg, name):
+    dlg.rasterLayerCbx.setCurrentIndex(dlg.rasterLayerCbx.findText(name))
+
+
+def test_filter_uint16_keeps_values(wide_dialog, tmp_path, no_modal):
+    from vgeoint.app.dialogs import image_filter as m
+
+    dlg = wide_dialog
+    _layer(dlg, "s2")
+    assert dlg._src_image.dtype == np.uint16 and not dlg.srcImageLbl.pixmap().isNull()
+    src = dlg.data["s2"]
+
+    _select_filter(dlg, m.LOC_TB)
+    dlg.averagingWidget.colSbx.setValue(3)
+    dlg.averagingWidget.rowSbx.setValue(3)
+    out = tmp_path / "mean.png"  # -> GeoTIFF .tif
+    dlg.outputFileLedr.setText(str(out))
+    assert dlg.apply()
+    arr, gt, proj, dtype = _read(tmp_path / "mean.tif")
+    assert not out.exists() and dlg.outputFileLedr.text() == str(tmp_path / "mean.tif")
+    assert dtype == gdal.GDT_UInt16 and gt == (500000, 10, 0, 2300000, 0, -10) and "32648" in proj
+    expected = np.rint(cv2.blur(src.astype(np.float32), (3, 3)))
+    assert np.abs(arr.astype(np.int32) - expected).max() <= 1  # reflectance values kept, not 0..255
+    assert arr.max() > 255
+
+    _select_filter(dlg, m.LOC_TV)
+    dlg.medianWidget.kernelSbx.setValue(7)  # beyond cv2.medianBlur's 16-bit limit (3/5)
+    dlg.outputFileLedr.setText(str(tmp_path / "median.tif"))
+    assert dlg.apply()
+    arr = _read(tmp_path / "median.tif")[0]
+    p = np.pad(src, 3, mode="reflect")
+    win = np.lib.stride_tricks.sliding_window_view(p, (7, 7))
+    np.testing.assert_array_equal(arr, np.median(win.reshape(48, 64, -1), axis=2).astype(np.uint16))
+
+    _select_filter(dlg, m.LOC_SOBEL)
+    dlg.outputFileLedr.setText(str(tmp_path / "sobel.tif"))
+    assert dlg.apply()
+    arr, _, _, dtype = _read(tmp_path / "sobel.tif")
+    assert dtype == gdal.GDT_Float32 and arr.max() > 255
+
+    _select_filter(dlg, m.LOC_CANNY)
+    dlg.outputFileLedr.setText(str(tmp_path / "canny.tif"))
+    assert dlg.apply()
+    arr, _, _, dtype = _read(tmp_path / "canny.tif")
+    assert dtype == gdal.GDT_Byte and set(np.unique(arr)) <= {0, 255}
+
+
+def test_filter_nodata_stays_nodata(wide_dialog, tmp_path, no_modal):
+    from vgeoint.app.dialogs import image_filter as m
+
+    dlg = wide_dialog
+    _layer(dlg, "s2nd")
+    _select_filter(dlg, m.LOC_GAUSS)
+    dlg.outputFileLedr.setText(str(tmp_path / "g.tif"))
+    assert dlg.apply()
+    ds = gdal.Open(str(tmp_path / "g.tif"))
+    arr, nodata = ds.ReadAsArray(), ds.GetRasterBand(1).GetNoDataValue()
+    ds = None
+    src = dlg.data["s2nd"]
+    assert nodata == 0 and (arr[:, :8] == 0).all()
+    # the no-data zeros do not darken the pixels next to them (normalized convolution)
+    assert arr[:, 8].mean() > 0.8 * src[:, 8:12].mean()
+
+
+def test_filter_preview_cleared_for_unreadable_band(wide_dialog, monkeypatch):
+    from vgeoint.app.dialogs import image_filter as m
+
+    dlg = wide_dialog
+    _layer(dlg, "s2")
+    assert dlg._src_image is not None
+    monkeypatch.setattr(m, "read_band", lambda layer, band: None)
+    _layer(dlg, "s2nd")
+    assert dlg._src_image is None and dlg.srcImageLbl.pixmap().isNull()

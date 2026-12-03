@@ -130,6 +130,76 @@ def test_image_split(raster_window, sample_raster, tmp_path, monkeypatch):
     assert dlg.bandLswg.item(2).text() == "sample-band3"
 
 
+def _named_raster(path):
+    """3-band UInt16 raster with band descriptions B02/B03/B04 and no-data 0."""
+    make_raster(path, bands=3, dtype="UInt16", seed=4)
+    ds = gdal.Open(str(path), 1)
+    for i, name in enumerate(("B02", "B03", "B04"), start=1):
+        ds.GetRasterBand(i).SetDescription(name)
+        ds.GetRasterBand(i).SetNoDataValue(0)
+    ds = None
+    return str(path)
+
+
+def test_image_split_band_names_and_nodata(window, qtbot, tmp_path):
+    from vgeoint.app.dialogs.image_split import ImageSplitDialog
+
+    src = _named_raster(tmp_path / "s2.tif")
+    _add_raster(window, qtbot, src)
+    dlg = _std(ImageSplitDialog, window)
+    dlg.rasterLayerCbx.setCurrentIndex(dlg.rasterLayerCbx.findText("s2"))
+    assert [dlg.bandLswg.item(i).text() for i in range(3)] == ["s2-B02", "s2-B03", "s2-B04"]
+    out = tmp_path / "new" / "folder"  # created
+    dlg.outputFolderLedr.setText(str(out))
+    assert dlg.apply(), dlg.noticeLbl.text()
+    for i, name in enumerate(("B02", "B03", "B04"), start=1):
+        ds = gdal.Open(str(out / f"s2-{name}.tif"))
+        band = ds.GetRasterBand(1)
+        assert band.GetDescription() == name and band.GetNoDataValue() == 0
+        source = gdal.Open(src)
+        assert np.array_equal(band.ReadAsArray(), source.GetRasterBand(i).ReadAsArray())
+        ds = source = None
+
+
+@pytest.mark.parametrize("name, message", [
+    ("B03:green", "ký tự không hợp lệ"), ("a/b", "ký tự không hợp lệ"), ("CON", "dành riêng"),
+    ("x.", "dấu chấm"), ("  ", "tên trống"),
+])
+def test_image_split_rejects_bad_names(window, qtbot, tmp_path, name, message):
+    from vgeoint.app.dialogs.image_split import ImageSplitDialog
+
+    _add_raster(window, qtbot, _named_raster(tmp_path / "s2.tif"))
+    dlg = _std(ImageSplitDialog, window)
+    dlg.rasterLayerCbx.setCurrentIndex(dlg.rasterLayerCbx.findText("s2"))
+    dlg.bandLswg.item(1).setText(name)
+    out = tmp_path / "out"
+    dlg.outputFolderLedr.setText(str(out))
+    assert dlg.apply() is False
+    assert message in dlg.noticeLbl.text()
+    assert not out.exists()  # nothing written before the check
+
+
+def test_image_split_duplicates_single_band_and_write_failure(window, qtbot, tmp_path, monkeypatch):
+    from vgeoint.app.dialogs import image_split as m
+
+    _add_raster(window, qtbot, _named_raster(tmp_path / "s2.tif"))
+    _add_raster(window, qtbot, make_raster(tmp_path / "one.tif", bands=1))
+    dlg = _std(m.ImageSplitDialog, window)
+    dlg.rasterLayerCbx.setCurrentIndex(dlg.rasterLayerCbx.findText("s2"))
+    dlg.outputFolderLedr.setText(str(tmp_path / "out"))
+    dlg.bandLswg.item(2).setText("S2-b02")  # same file as "s2-B02" on Windows
+    dlg.bandLswg.item(0).setText("s2-B02")
+    assert dlg.apply() is False and "cùng tên" in dlg.noticeLbl.text()
+
+    dlg.rasterLayerCbx.setCurrentIndex(dlg.rasterLayerCbx.findText("one"))
+    assert dlg.apply() is False and "chỉ có 1 kênh" in dlg.noticeLbl.text()
+
+    # the file cannot be opened after writing: an error, not "hoàn thành"
+    dlg.rasterLayerCbx.setCurrentIndex(dlg.rasterLayerCbx.findText("s2"))
+    monkeypatch.setattr(m.gdal, "OpenEx", lambda *a, **k: None)
+    assert dlg.apply() is False and "Không ghi được" in dlg.noticeLbl.text()
+
+
 def test_image_concatenating(window, qtbot, tmp_path, monkeypatch):
     from vgeoint.app.dialogs.image_concatenating import ImageConcatenatingDialog
 

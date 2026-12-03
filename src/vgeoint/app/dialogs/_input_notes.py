@@ -35,12 +35,16 @@ INPUT_NOTES: dict[str, list[str]] = {
     ],
     # ---- Công cụ
     "ImageFilterDialog": [
-        "1 lớp ảnh raster trên bản đồ và 1 kênh của nó; kênh phải là <b>8 bit (Byte)</b>.",
-        "Kết quả: ảnh 1 kênh 8 bit, giữ nguyên tọa độ.",
+        "1 lớp ảnh raster trên bản đồ và 1 kênh của nó: 8 bit, 16 bit (Sentinel-2, Landsat...) hoặc số thực.",
+        "Lọc làm mịn (Trung bình, Trung vị, Gaussian) giữ nguyên kiểu và giá trị; lọc biên ra Float32 "
+        "(ảnh 8 bit: 8 bit); Canny ra ảnh 0/255. Vùng không có dữ liệu được giữ nguyên.",
+        "Kết quả: 1 ảnh GeoTIFF (.tif), giữ nguyên tọa độ.",
     ],
     "ImageSplitDialog": [
-        "1 lớp ảnh raster trên bản đồ có <b>từ 2 kênh</b> trở lên, và thư mục lưu kết quả.",
-        "Kết quả: mỗi kênh một file .tif (giữ kiểu dữ liệu và tọa độ).",
+        "1 lớp ảnh raster trên bản đồ có <b>từ 2 kênh</b> trở lên, và thư mục lưu kết quả (tự tạo nếu chưa có).",
+        "Tên file mặc định theo tên kênh trong ảnh (vd. <i>ảnh-B02</i>); tên không được trùng nhau hay chứa "
+        "<i>\ / : * ? \" &lt; &gt; |</i>.",
+        "Kết quả: mỗi kênh một file .tif (giữ kiểu dữ liệu, tọa độ, tên kênh và giá trị nodata).",
     ],
     "ImageConcatenatingDialog": [
         "Danh sách các lớp raster trên bản đồ, theo thứ tự kênh mong muốn (dùng nút lên/xuống).",
