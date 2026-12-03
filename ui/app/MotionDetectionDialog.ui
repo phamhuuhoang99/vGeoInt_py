@@ -54,7 +54,7 @@
        <widget class="QLabel" name="matrixExplanationLabel">
         <property name="text">
          <string>🔢 Mã hóa ma trận: XY (X=lớp trước, Y=lớp sau)
-Ví dụ: 12 = Đất trống → Thảm thực vật, 33 = Nước → Nước (không đổi)</string>
+Lớp: 1 = Xây dựng, 2 = Thảm thực vật, 3 = Đất trống, 4 = Nước. Ví dụ: 21 = Thực vật → Xây dựng, 44 = Nước → Nước (không đổi)</string>
         </property>
         <property name="styleSheet">
          <string>background-color: #F0F8FF; padding: 8px; border: 1px solid #B0C4DE; border-radius: 4px;</string>
@@ -89,14 +89,14 @@ Ví dụ: 12 = Đất trống → Thảm thực vật, 33 = Nước → Nước 
         <item row="0" column="2">
          <widget class="QLabel" name="vegetation2landLabel">
           <property name="text">
-           <string>Thực vật→Đất (21):</string>
+           <string>Thực vật→Xây dựng (21):</string>
           </property>
          </widget>
         </item>
         <item row="0" column="3">
          <widget class="QLabel" name="vegetation2landColorLbl">
           <property name="styleSheet">
-           <string>background-color: #FFA500; border: 1px solid #000;</string>
+           <string>background-color: #FFC0CB; border: 1px solid #000;</string>
           </property>
           <property name="minimumSize">
            <size>
@@ -109,14 +109,14 @@ Ví dụ: 12 = Đất trống → Thảm thực vật, 33 = Nước → Nước 
         <item row="1" column="0">
          <widget class="QLabel" name="land2vegetationLabel">
           <property name="text">
-           <string>Đất→Thực vật (12):</string>
+           <string>Thực vật→Đất trống (23):</string>
           </property>
          </widget>
         </item>
         <item row="1" column="1">
          <widget class="QLabel" name="land2vegetationColorLbl">
           <property name="styleSheet">
-           <string>background-color: #90EE90; border: 1px solid #000;</string>
+           <string>background-color: #FFDAB9; border: 1px solid #000;</string>
           </property>
           <property name="minimumSize">
            <size>
@@ -129,14 +129,14 @@ Ví dụ: 12 = Đất trống → Thảm thực vật, 33 = Nước → Nước 
         <item row="1" column="2">
          <widget class="QLabel" name="water2buildingLabel">
           <property name="text">
-           <string>Nước→Xây dựng (34):</string>
+           <string>Đất trống→Xây dựng (31):</string>
           </property>
          </widget>
         </item>
         <item row="1" column="3">
          <widget class="QLabel" name="water2buildingColorLbl">
           <property name="styleSheet">
-           <string>background-color: #4169E1; border: 1px solid #000;</string>
+           <string>background-color: #FFB6C1; border: 1px solid #000;</string>
           </property>
           <property name="minimumSize">
            <size>
@@ -149,14 +149,14 @@ Ví dụ: 12 = Đất trống → Thảm thực vật, 33 = Nước → Nước 
         <item row="2" column="0">
          <widget class="QLabel" name="land2waterLabel">
           <property name="text">
-           <string>Đất→Nước (13):</string>
+           <string>Đất trống→Thực vật (32):</string>
           </property>
          </widget>
         </item>
         <item row="2" column="1">
          <widget class="QLabel" name="land2waterColorLbl">
           <property name="styleSheet">
-           <string>background-color: #87CEEB; border: 1px solid #000;</string>
+           <string>background-color: #98FB98; border: 1px solid #000;</string>
           </property>
           <property name="minimumSize">
            <size>
@@ -169,14 +169,14 @@ Ví dụ: 12 = Đất trống → Thảm thực vật, 33 = Nước → Nước 
         <item row="2" column="2">
          <widget class="QLabel" name="building2landLabel">
           <property name="text">
-           <string>Xây dựng→Đất (41):</string>
+           <string>Thực vật→Nước (24):</string>
           </property>
          </widget>
         </item>
         <item row="2" column="3">
          <widget class="QLabel" name="building2landColorLbl">
           <property name="styleSheet">
-           <string>background-color: #DC143C; border: 1px solid #000;</string>
+           <string>background-color: #AFEEEE; border: 1px solid #000;</string>
           </property>
           <property name="minimumSize">
            <size>
@@ -191,7 +191,7 @@ Ví dụ: 12 = Đất trống → Thảm thực vật, 33 = Nước → Nước 
       <item>
        <widget class="QLabel" name="colorNoteLabel">
         <property name="text">
-         <string>💡 Màu xám: Khu vực không thay đổi | Màu khác: Các loại thay đổi cụ thể</string>
+         <string>💡 Màu xám: không thay đổi | Trong suốt: mây / không có dữ liệu | Đủ 16 mã trong chú giải của ảnh kết quả</string>
         </property>
         <property name="styleSheet">
          <string>color: #666; font-style: italic;</string>

@@ -117,6 +117,7 @@
         <file>ship_detection.svg</file>
         <file>BuildingSegmentation.svg</file>
         <file>tank_detection.svg</file>
+        <file>LandCoverChange.svg</file>
         <file>ImageBlending.svg</file>
         <file>Classification.svg</file>
         <file>CursorClick.svg</file>

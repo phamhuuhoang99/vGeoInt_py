@@ -1019,8 +1019,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             ("ConcatenateImages.svg", "Gộp kênh ảnh", mc.image_concatenating),
             ("BandMath.svg", "Tính toán trên ảnh", mc.band_math),
             ("ChangeDetection.svg", "Phát hiện thay đổi", mc.change_detection),
-            # Temporary use change detection icon
-            ("ChangeDetection.svg", "Phát hiện biến động", mc.motion_detection),
+            ("LandCoverChange.svg", "Phát hiện biến động", mc.motion_detection),
         ):
             act = QAction(get_icon(icon), text, tool_menu)
             act.triggered.connect(lambda _c=False, s=slot: s())

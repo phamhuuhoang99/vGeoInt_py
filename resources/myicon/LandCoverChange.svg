@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- vGeoInt: Phát hiện biến động lớp phủ (two land-cover maps, before -> after) -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="64px" height="64px" viewBox="0 0 64 64">
+  <!-- before: land-cover map -->
+  <rect x="3" y="3" width="30" height="30" rx="3" fill="#ffffff" stroke="#5a6b7b" stroke-width="2"/>
+  <rect x="5" y="5" width="13" height="13" fill="#4caf50"/>
+  <rect x="18" y="5" width="13" height="13" fill="#4caf50"/>
+  <rect x="5" y="18" width="13" height="13" fill="#2196f3"/>
+  <rect x="18" y="18" width="13" height="13" fill="#4caf50"/>
+  <!-- after: same area, vegetation turned into built-up / bare land -->
+  <rect x="31" y="31" width="30" height="30" rx="3" fill="#ffffff" stroke="#5a6b7b" stroke-width="2"/>
+  <rect x="33" y="33" width="13" height="13" fill="#e53935"/>
+  <rect x="46" y="33" width="13" height="13" fill="#4caf50"/>
+  <rect x="33" y="46" width="13" height="13" fill="#2196f3"/>
+  <rect x="46" y="46" width="13" height="13" fill="#d7a35a"/>
+  <!-- arrow before -> after -->
+  <path d="M40 8 h10 a6 6 0 0 1 6 6 v9" fill="none" stroke="#ef6c00" stroke-width="4" stroke-linecap="round"/>
+  <path d="M49 21 l7 8 l7 -8 z" fill="#ef6c00"/>
+  <path d="M24 56 h-10 a6 6 0 0 1 -6 -6 v-9" fill="none" stroke="#90a4ae" stroke-width="3" stroke-linecap="round" stroke-dasharray="3 3"/>
+</svg>

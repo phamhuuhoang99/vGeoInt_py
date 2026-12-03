@@ -126,8 +126,7 @@ class MenuBar:
         self.image_enhancement_act = _action("BrightnessContrast.svg", "Tăng cường ảnh", m)
         self.pca_act = _action("Band.svg", "Phân tích thành phần chính (PCA)", m)
         self.change_detection_act = _action("ChangeDetection.svg", "Phát hiện thay đổi", m)
-        # Temporary use change detection icon
-        self.motion_detection_act = _action("ChangeDetection.svg", "Phát hiện biến động", m)
+        self.motion_detection_act = _action("LandCoverChange.svg", "Phát hiện biến động", m)
         self.object_tracking_act = _action("tracking.svg", "Theo dõi đối tượng", m)
         self.ship_detection_act = _action("ship_detection.svg", "Phát hiện tàu thuyền", m)
         self.ship_tracking_act = _action("Engine/Warship.svg", "Theo dõi tàu thuyền", m)

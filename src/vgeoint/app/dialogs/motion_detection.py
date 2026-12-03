@@ -57,7 +57,7 @@ class MotionDetectionDialog(QDialog, Ui_MotionDetectionDialog):
         return "Phát hiện biến động"
 
     def get_icon(self):
-        return get_icon("ChangeDetection.svg")
+        return get_icon("LandCoverChange.svg")
 
     def auto_add_output_files(self) -> bool:
         return self.autoAddOutputChbx.isChecked()
