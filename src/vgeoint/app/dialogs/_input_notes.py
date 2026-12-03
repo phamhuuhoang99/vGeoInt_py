@@ -1,0 +1,285 @@
+"""An (i) button next to the input of the processing dialogs (not in the C++ app): clicking it shows what
+"Dữ liệu đầu vào" the tool needs.
+
+The notes live here, by dialog class name, so they can be read and corrected in one place; MainController
+adds the button to every dialog it opens (`add_input_note`).
+"""
+
+from qgis.PyQt.QtCore import QPoint, QSize, Qt
+from qgis.PyQt.QtWidgets import (
+    QAbstractSpinBox, QBoxLayout, QComboBox, QDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel,
+    QLayout, QLineEdit, QPushButton, QToolButton, QVBoxLayout, QWidget,
+)
+
+from vgeoint.common.utils import get_icon
+
+BUTTON_OBJECT_NAME = "inputInfoBtn"
+POPUP_STYLE = (
+    "QFrame#inputNotePopup { background: #eef6fc; border: 1px solid #8fb8d8; border-radius: 4px; }"
+    " QLabel { color: #1d3b53; }"
+)
+
+# class name -> list of lines (HTML allowed). Keep each line short: what to give, and what it must be like.
+INPUT_NOTES: dict[str, list[str]] = {
+    # ---- Hiển thị
+    "ColorCompositeDialog": [
+        "1 lớp ảnh raster đang hiển thị trên bản đồ, có từ 2 kênh trở lên (ảnh đa phổ).",
+        "Chọn kênh cho R, G, B; chỉ đổi cách hiển thị, không tạo file mới.",
+    ],
+    "BandMathDialog": [
+        "Một hoặc nhiều lớp raster mở từ file (GeoTIFF...); kênh được gọi là <i>tên_lớp@k&lt;số kênh&gt;</i>.",
+        "Các lớp nên cùng hệ tọa độ; kết quả phủ vùng hợp của các lớp, độ phân giải mịn nhất.",
+    ],
+    "BrightnessContrastDialog": [
+        "1 lớp ảnh raster trên bản đồ (mọi loại ảnh); chỉ đổi cách hiển thị, không tạo file mới.",
+    ],
+    # ---- Công cụ
+    "ImageFilterDialog": [
+        "1 lớp ảnh raster trên bản đồ và 1 kênh của nó; kênh phải là <b>8 bit (Byte)</b>.",
+        "Kết quả: ảnh 1 kênh 8 bit, giữ nguyên tọa độ.",
+    ],
+    "ImageSplitDialog": [
+        "1 lớp ảnh raster trên bản đồ có <b>từ 2 kênh</b> trở lên, và thư mục lưu kết quả.",
+        "Kết quả: mỗi kênh một file .tif (giữ kiểu dữ liệu và tọa độ).",
+    ],
+    "ImageConcatenatingDialog": [
+        "Danh sách các lớp raster trên bản đồ, theo thứ tự kênh mong muốn (dùng nút lên/xuống).",
+        "Các ảnh phải <b>cùng vùng phủ và hệ tọa độ</b>, nên cùng kích thước và kiểu dữ liệu.",
+        "Kết quả: 1 ảnh nhiều kênh, kênh xếp theo thứ tự danh sách.",
+    ],
+    "ColorSpaceConvertionDialog": [
+        "1 lớp ảnh raster <b>8 bit</b>, có ít nhất 3 kênh (kênh 1-2-3 = R-G-B); CMYK → RGB cần 4 kênh.",
+    ],
+    "ImageEnhancementDialog": [
+        "1 lớp ảnh raster mở từ file trên máy (mọi kiểu dữ liệu); chọn các kênh cần tăng cường.",
+        "Kết quả: ảnh 8 bit, mỗi kênh đã chọn một kênh, giữ tọa độ.",
+    ],
+    "PcaDialog": [
+        "1 lớp ảnh raster mở từ file trên máy, chọn <b>ít nhất 2 kênh</b>.",
+        "Kết quả: ảnh các thành phần chính PC1…PCk (float32) và bảng thống kê .csv.",
+    ],
+    "ChangeDetectionDialog": [
+        "2 lớp raster khác nhau: ảnh <b>trước</b> và ảnh <b>sau</b>; chỉ dùng <b>kênh 1</b> của mỗi ảnh.",
+        "Hai ảnh nên cùng khu vực, hệ tọa độ và cùng loại (cùng cảm biến / cùng kênh).",
+    ],
+    "MotionDetectionDialog": [
+        "2 ảnh Sentinel-2 L2A (trước / sau), mỗi ảnh <b>10 kênh</b> theo thứ tự B2, B3, B4, B5, B6, B7, B8, B8A, B11, B12.",
+        "Hai ảnh cùng khu vực, cùng lưới pixel. Lấy ảnh đúng chuẩn: <i>Tải ảnh miễn phí › Sentinel-2 › 10 kênh cho "
+        "Phát hiện biến động</i> (có kèm lớp mây SCL để loại mây).",
+    ],
+    "ObjectTrackingDialog": [
+        "1 file video (.mp4, .avi, .mov, .mkv, .wmv), ví dụ video vệ tinh / UAV quay phương tiện; và thư mục lưu kết quả.",
+        "Xử lý tối đa 300 khung hình đầu. Kết quả: video có khung và mã theo dõi đối tượng.",
+    ],
+    "ShipDetectionDialog": [
+        "1 ảnh vệ tinh (lớp trên bản đồ hoặc chọn file: .tif, .jpg, .png, .jp2, .img, .vrt).",
+        "Ảnh PlanetScope 4 hoặc 8 kênh (16 bit, có tọa độ) được nhận tự động; ảnh khác đọc như ảnh màu RGB 8 bit.",
+        "Ảnh GeoTIFF có tọa độ → kết quả Shapefile; ảnh thường → ảnh .jpg có khung tàu.",
+    ],
+    "ShipTrackingDialog": [
+        "1 thư mục ảnh/video chụp <b>nhiều thời điểm</b> (.tif, .png, .jpg, .img, .mp4...), hoặc mỗi thời điểm một thư mục con.",
+        "Ngày lấy từ tên file/thư mục: dd-mm-yyyy, yyyy-mm-dd hoặc dd-mm. Ảnh có tọa độ cho vị trí thật.",
+    ],
+    "VehicleTrackingDialog": [
+        "1 thư mục ảnh chụp liên tiếp (UAV/vệ tinh: .tif, .jpg, .png), tên file chứa thời gian chụp, "
+        "ví dụ <i>20260328_162146_477_DJI_0260_V.JPG</i>.",
+        "Ảnh GeoTIFF có tọa độ cho khoảng cách và vận tốc thật; ảnh thường tính theo pixel.",
+    ],
+    "BuildingSegmentationDialog": [
+        "1 ảnh vệ tinh / UAV độ phân giải cao (khoảng 0,3–1,5 m/pixel) trên bản đồ; dùng kênh 1-2-3 (RGB).",
+        "Ảnh có tọa độ → kết quả mặt nạ nhà và Shapefile đa giác nhà đúng vị trí.",
+    ],
+    "TankDetectionDialog": [
+        "1 ảnh màu RGB 8 bit (vệ tinh / UAV) trên bản đồ.",
+        "Ảnh GeoTIFF có tọa độ → kết quả Shapefile; ảnh thường → ảnh .jpg có khung.",
+    ],
+    "ImageBlendingDialog": [
+        "2 ảnh cùng khu vực: ảnh <b>toàn sắc (PAN)</b> và ảnh <b>đa phổ (MS)</b>, từ lớp trên bản đồ hoặc file.",
+        "Ảnh MS nên đã đăng ký trùng khớp với ảnh PAN. Cần cài Orfeo Toolbox (OTB).",
+    ],
+    "MetadataViewerDialog": [
+        "Lớp đang chọn trong danh sách lớp (raster hoặc vector).",
+    ],
+    "AutoClassificationDialog": [
+        "1 ảnh Sentinel-2 <b>10 kênh</b> (B2, B3, B4, B5, B6, B7, B8, B8A, B11, B12), như ảnh của Phát hiện biến động.",
+        "Lấy ảnh: <i>Tải ảnh miễn phí › Sentinel-2 › 10 kênh cho Phát hiện biến động</i>.",
+    ],
+    # ---- Tải ảnh
+    "GoogleEarthEngineDialog": [
+        "Tài khoản Google đã đăng ký Earth Engine và mã dự án Google Cloud.",
+        "Vùng quan tâm (khung nhìn bản đồ, phạm vi lớp, hoặc vẽ trên bản đồ), thời gian, % mây; tối đa khoảng 48 MB/lần.",
+    ],
+    "FreeImageryDialog": [
+        "Không cần tài khoản. Chọn bộ dữ liệu, tổ hợp kênh, khoảng thời gian, % mây.",
+        "Vùng quan tâm: khung nhìn bản đồ, phạm vi một lớp, hoặc vẽ hình chữ nhật trên bản đồ.",
+    ],
+    # ---- Phát hiện đối tượng / quỹ đạo
+    "UavTrajectoryDialog": [
+        "1 thư mục ảnh UAV chụp liên tiếp (ít nhất 2 ảnh: .tif, .jpg, .png) và thư mục lưu kết quả.",
+        "Thời gian chụp lấy từ metadata.txt/.csv trong thư mục hoặc tên file; ảnh không có tọa độ dùng GSD (m/pixel).",
+    ],
+    "SatelliteTrajectoryDialog": [
+        "1 thư mục ảnh PlanetScope SuperDove 8 kênh (<i>*_AnalyticMS_8b.tif</i>), ít nhất 2 thời điểm.",
+    ],
+    "TankObjectDialog": [
+        "1 ảnh vệ tinh / UAV, cả thư mục ảnh, hoặc lớp raster đang chọn (.tif, .jpg, .png, .bmp).",
+        "GeoTIFF có tọa độ → kết quả đa giác trên bản đồ (GeoJSON, Shapefile); ảnh thường tính theo pixel.",
+    ],
+    "AircraftObjectDialog": [
+        "1 ảnh vệ tinh / UAV, cả thư mục ảnh, hoặc lớp raster đang chọn (.tif, .jpg, .png, .bmp).",
+        "GeoTIFF có tọa độ → kết quả đa giác trên bản đồ (GeoJSON, Shapefile); ảnh thường tính theo pixel.",
+    ],
+}
+
+
+class NotePopup(QFrame):
+    """The note, shown under the (i) button; closes on the next click anywhere."""
+
+    def __init__(self, html: str, parent: QWidget):
+        super().__init__(parent, Qt.WindowType.Popup)
+        self.setObjectName("inputNotePopup")
+        self.setStyleSheet(POPUP_STYLE)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 8, 10, 8)
+        self.label = QLabel(html, self)
+        self.label.setWordWrap(True)
+        self.label.setTextFormat(Qt.TextFormat.RichText)
+        self.label.setFixedWidth(460)
+        layout.addWidget(self.label)
+
+
+# class name -> the input widget the (i) button goes after: attribute name, or "edits:<key>" for the
+# dialogs that keep their path fields in a dict. Without an entry: the first combo box / path field.
+ANCHORS: dict[str, str] = {
+    "ColorCompositeDialog": "rasterLayerCbx", "BandMathDialog": "bandLswg",
+    "BrightnessContrastDialog": "rasterLayerCbx", "ImageFilterDialog": "rasterLayerCbx",
+    "ImageSplitDialog": "rasterLayerCbx", "ImageConcatenatingDialog": "rasterLayerCbx",
+    "ColorSpaceConvertionDialog": "rasterLayerCbx", "ImageEnhancementDialog": "layer_combo",
+    "PcaDialog": "layer_combo", "ChangeDetectionDialog": "beforeRasterLayerCbx",
+    "MotionDetectionDialog": "beforeRasterLayerCbx", "ObjectTrackingDialog": "videoPathLedr",
+    "ShipDetectionDialog": "inputLayerComboBox", "ShipTrackingDialog": "inputDirLineEdit",
+    "VehicleTrackingDialog": "inputDirLineEdit", "BuildingSegmentationDialog": "inputLayerComboBox",
+    "TankDetectionDialog": "inputLayerComboBox", "ImageBlendingDialog": "pan_layer_combo",
+    "AutoClassificationDialog": "inputLayerComboBox", "GoogleEarthEngineDialog": "dataset_combo",
+    "FreeImageryDialog": "dataset_combo", "UavTrajectoryDialog": "edits:input_dir",
+    "SatelliteTrajectoryDialog": "edits:input_dir", "TankObjectDialog": "edits:source",
+    "AircraftObjectDialog": "edits:source",
+}
+
+
+def note_html(lines: list[str]) -> str:
+    items = "".join(f"<li>{line}</li>" for line in lines)
+    return f"<b>Dữ liệu đầu vào</b><ul style='margin:2px 0 0 -24px'>{items}</ul>"
+
+
+def _is_input(widget: QWidget) -> bool:
+    if isinstance(widget, QComboBox):
+        return True
+    # the line edits inside spin boxes / combo boxes are not inputs of their own
+    return isinstance(widget, QLineEdit) and not isinstance(widget.parentWidget(), (QAbstractSpinBox, QComboBox))
+
+
+def find_input(dialog: QDialog) -> QWidget | None:
+    """The data input of the dialog (ANCHORS), else the first combo box / path field in tab order."""
+    name = ANCHORS.get(type(dialog).__name__)
+    if name:
+        if name.startswith("edits:"):
+            widget = getattr(dialog, "edits", {}).get(name.split(":", 1)[1])
+        else:
+            widget = getattr(dialog, name, None)
+        if isinstance(widget, QWidget):
+            return widget
+    widget = dialog.nextInFocusChain()
+    while widget is not None and widget is not dialog:
+        if _is_input(widget) and dialog.isAncestorOf(widget):
+            return widget
+        widget = widget.nextInFocusChain()
+    return None
+
+
+def _find_layout(layout: QLayout, widget: QWidget) -> tuple[QLayout, int] | None:
+    for i in range(layout.count()):
+        item = layout.itemAt(i)
+        if item.widget() is widget:
+            return layout, i
+        if item.layout() is not None:
+            found = _find_layout(item.layout(), widget)
+            if found:
+                return found
+    return None
+
+
+def _place_after(anchor: QWidget, button: QToolButton) -> bool:
+    """Put the button right after the anchor widget, in the anchor's own layout cell."""
+    parent = anchor.parentWidget()
+    found = _find_layout(parent.layout(), anchor) if parent and parent.layout() else None
+    if not found:
+        return False
+    layout, index = found
+    if isinstance(layout, QBoxLayout):
+        # after the field's own browse / add button ("...", "Chọn tệp...", "Thêm") when it has one
+        nxt = layout.itemAt(index + 1)
+        if nxt is not None and isinstance(nxt.widget(), (QToolButton, QPushButton)):
+            index += 1
+        layout.insertWidget(index + 1, button)
+        return True
+    row_box = QHBoxLayout()
+    row_box.setContentsMargins(0, 0, 0, 0)
+    row_box.setSpacing(4)
+    if isinstance(layout, QGridLayout):
+        row, col, rows, cols = layout.getItemPosition(index)
+        layout.takeAt(index)
+        row_box.addWidget(anchor, 1)
+        row_box.addWidget(button)
+        layout.addLayout(row_box, row, col, rows, cols)
+        return True
+    if isinstance(layout, QFormLayout):
+        row, role = layout.getItemPosition(index)
+        layout.takeAt(index)
+        row_box.addWidget(anchor, 1)
+        row_box.addWidget(button)
+        layout.setLayout(row, role, row_box)
+        return True
+    return False
+
+
+def show_note(button: QToolButton, html: str) -> NotePopup:
+    popup = NotePopup(html, button)
+    popup.adjustSize()
+    pos = button.mapToGlobal(QPoint(0, button.height()))
+    screen = button.screen().availableGeometry()
+    pos.setX(max(screen.left(), min(pos.x(), screen.right() - popup.width())))
+    if pos.y() + popup.height() > screen.bottom():
+        pos.setY(button.mapToGlobal(QPoint(0, 0)).y() - popup.height())
+    popup.move(pos)
+    popup.show()
+    return popup
+
+
+def add_input_note(dialog: QDialog) -> QToolButton | None:
+    """Add the (i) button after the dialog's first input (INPUT_NOTES); None when it has no note."""
+    lines = INPUT_NOTES.get(type(dialog).__name__)
+    if not lines or dialog.findChild(QToolButton, BUTTON_OBJECT_NAME) is not None:
+        return None
+    html = note_html(lines)
+    button = QToolButton(dialog)
+    button.setObjectName(BUTTON_OBJECT_NAME)
+    button.setIcon(get_icon("Information.svg"))
+    button.setIconSize(QSize(18, 18))
+    button.setAutoRaise(True)
+    button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.setToolTip("Dữ liệu đầu vào: bấm để xem")
+    button.clicked.connect(lambda: show_note(button, html))
+    anchor = find_input(dialog)
+    if anchor is not None and _place_after(anchor, button):
+        return button
+    # no input field (e.g. a folder picked with a button): at the top left of the dialog
+    layout = dialog.layout()
+    if isinstance(layout, QBoxLayout):
+        layout.insertWidget(0, button, 0, Qt.AlignmentFlag.AlignLeft)
+        return button
+    if isinstance(layout, QGridLayout):
+        layout.addWidget(button, 0, layout.columnCount(), Qt.AlignmentFlag.AlignTop)
+        return button
+    button.deleteLater()
+    return None

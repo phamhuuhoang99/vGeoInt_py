@@ -18,6 +18,7 @@ from qgis.core import (
 from qgis.PyQt.QtCore import Qt
 
 from vgeoint.app.basemaps import BASEMAPS, add_basemap
+from vgeoint.app.dialogs._input_notes import add_input_note
 from vgeoint.app.models.image_enhancement_model import ImageEnhancementModel
 from vgeoint.app.models.layer_panel_model import LayerPanelModel
 from vgeoint.app.models.project_model import ProjectModel
@@ -122,6 +123,7 @@ class MainController:
             )
             return None
         dialog = getattr(mod, class_name)(*args)
+        add_input_note(dialog)
         # The C++ app only wired `complete` for DLL plugins, so the dialogs' "auto add result"
         # checkbox never worked; connect it for every dialog that reports output files.
         if hasattr(dialog, "complete") and hasattr(dialog, "auto_add_output_files"):
