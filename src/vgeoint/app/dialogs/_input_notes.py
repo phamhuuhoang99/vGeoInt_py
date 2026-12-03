@@ -27,8 +27,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Chọn kênh cho R, G, B; chỉ đổi cách hiển thị, không tạo file mới.",
     ],
     "BandMathDialog": [
-        "Một hoặc nhiều lớp raster mở từ file (GeoTIFF...); kênh được gọi là <i>tên_lớp@k&lt;số kênh&gt;</i>.",
-        "Các lớp nên cùng hệ tọa độ; kết quả phủ vùng hợp của các lớp, độ phân giải mịn nhất.",
+        "Một hoặc nhiều lớp raster mở từ file (GeoTIFF...); kênh được gọi là <i>tên_lớp@k&lt;số kênh&gt;</i> "
+        "(lớp trùng tên được đánh số <i>tên_2</i>, <i>tên_3</i>...).",
+        "Biểu thức phải dùng ít nhất một kênh; các lớp được dùng phải <b>cùng hệ tọa độ</b>. Kết quả phủ vùng hợp "
+        "của các lớp đó, độ phân giải mịn nhất.",
+        "Kết quả: 1 ảnh GeoTIFF (.tif) số thực Float32; chia cho 0 hay vùng không dữ liệu thành nodata.",
     ],
     "BrightnessContrastDialog": [
         "1 lớp ảnh raster trên bản đồ (mọi loại ảnh); chỉ đổi cách hiển thị, không tạo file mới.",
@@ -43,7 +46,7 @@ INPUT_NOTES: dict[str, list[str]] = {
     "ImageSplitDialog": [
         "1 lớp ảnh raster trên bản đồ có <b>từ 2 kênh</b> trở lên, và thư mục lưu kết quả (tự tạo nếu chưa có).",
         "Tên file mặc định theo tên kênh trong ảnh (vd. <i>ảnh-B02</i>); tên không được trùng nhau hay chứa "
-        "<i>\ / : * ? \" &lt; &gt; |</i>.",
+        "<i>\\ / : * ? \" &lt; &gt; |</i>.",
         "Kết quả: mỗi kênh một file .tif (giữ kiểu dữ liệu, tọa độ, tên kênh và giá trị nodata).",
     ],
     "ImageConcatenatingDialog": [

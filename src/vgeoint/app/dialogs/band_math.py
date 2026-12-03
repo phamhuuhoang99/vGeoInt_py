@@ -6,6 +6,7 @@ from qgis.PyQt.QtCore import QFileInfo, pyqtSignal
 from qgis.PyQt.QtWidgets import QApplication, QDialog, QFileDialog
 
 from vgeoint.app.dialogs._feedback import notify_success
+from vgeoint.app.dialogs.image_concatenating import tif_path
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import get_icon, settings
 
@@ -29,6 +30,34 @@ def output_grid(extent: QgsRectangle, layers: list[QgsRasterLayer]) -> tuple[int
     res_x = min((l.rasterUnitsPerPixelX() for l in layers if l.rasterUnitsPerPixelX() > 0), default=1.0)
     res_y = min((l.rasterUnitsPerPixelY() for l in layers if l.rasterUnitsPerPixelY() > 0), default=1.0)
     return max(1, round(extent.width() / res_x)), max(1, round(extent.height() / res_y))
+
+
+MAX_OUTPUT_PIXELS = 200_000_000  # ~800 MB of Float32: beyond, most likely layers far apart / wrong CRS
+
+# QgsRasterCalculator.Result -> what to tell the user
+RESULT_MESSAGES = {
+    1: "Không tạo được file kết quả (thư mục không tồn tại, file đang mở hoặc không có quyền ghi?)",
+    2: "Không đọc được ảnh đầu vào",
+    3: "Đã hủy",
+    4: "Biểu thức không hợp lệ",
+    5: "Không đủ bộ nhớ (ảnh kết quả quá lớn)",
+    6: "Kênh ảnh không tồn tại",
+    7: "Lỗi khi tính (tên kênh sai hoặc phép tính không hợp lệ)",
+    8: "Lỗi OpenCL",
+}
+
+
+def unique_layer_names(layers: list[QgsRasterLayer]) -> dict[str, str]:
+    """layer id -> name used in the band references: two layers named alike (same file name in two
+    folders) get "name", "name_2"... (the same "name@k1" for both made the result take an arbitrary one)."""
+    used, names = set(), {}
+    for layer in layers:
+        name, n = layer.name(), 2
+        while name in used:
+            name, n = f"{layer.name()}_{n}", n + 1
+        used.add(name)
+        names[layer.id()] = name
+    return names
 
 
 # Button -> text inserted into the expression editor
@@ -105,17 +134,19 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         self.bandLswg.clear()
         self._raster_layers.clear()
         layers = QgsProject.instance().mapLayers()
-        for layer_id in sorted(layers):  # QMap iterates in key order
-            rlayer = layers[layer_id]
-            if isinstance(rlayer, QgsRasterLayer) and rlayer.dataProvider() and rlayer.dataProvider().name() == "gdal":
-                for i in range(rlayer.bandCount()):
-                    entry = QgsRasterCalculatorEntry()
-                    entry.raster = rlayer
-                    entry.bandNumber = i + 1
-                    entry.ref = f"{rlayer.name()}@k{i + 1}"
-                    self._entries.append(entry)
-                    self.bandLswg.addItem(entry.ref)
-                    self._raster_layers.append(rlayer)
+        rasters = [layers[layer_id] for layer_id in sorted(layers)  # QMap iterates in key order
+                   if isinstance(layers[layer_id], QgsRasterLayer) and layers[layer_id].dataProvider()
+                   and layers[layer_id].dataProvider().name() == "gdal"]
+        names = unique_layer_names(rasters)
+        for rlayer in rasters:
+            for i in range(rlayer.bandCount()):
+                entry = QgsRasterCalculatorEntry()
+                entry.raster = rlayer
+                entry.bandNumber = i + 1
+                entry.ref = f"{names[rlayer.id()]}@k{i + 1}"
+                self._entries.append(entry)
+                self.bandLswg.addItem(entry.ref)
+                self._raster_layers.append(rlayer)
 
     def _browse(self):
         s = settings()
@@ -123,8 +154,9 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         dir_ = s.value("SaveImage/Dir", default_dir)
 
         store_dir = ""
-        file_name, _ = QFileDialog.getSaveFileName(self, "Lưu ảnh kết quả", dir_, "Rasters (*.tif *.tiff *.png *.jpg)")
+        file_name, _ = QFileDialog.getSaveFileName(self, "Lưu ảnh kết quả", dir_, "GeoTIFF (*.tif *.tiff)")
         if file_name:
+            file_name = tif_path(file_name)
             store_dir = QFileInfo(file_name).dir().path()
             self.outputLedr.setText(file_name)
 
@@ -144,50 +176,68 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         if ivalue == 100:
             self.progressBar.hide()
 
+    def _fail(self, text: str):
+        self.noticeLbl.setText(_red(text))
+        QApplication.beep()
+
     def apply(self):
         output = self.outputLedr.text().strip()
         if output == "":
-            return
+            return self._fail("Chưa đặt file kết quả")
+        output = tif_path(output)  # always a GeoTIFF (the calculator writes GTiff)
+        self.outputLedr.setText(output)
 
         expression = self.expressionTder.toPlainText()
-        if not self.check_expression():
-            self.noticeLbl.setText(_red("Biểu thức không hợp lệ"))
-            return
+        node = QgsRasterCalcNode.parseRasterCalcString(expression, "")
+        if node is None:
+            return self._fail("Biểu thức không hợp lệ")
 
-        entries = []
-        # C++ left ymin/ymax uninitialised when no band is referenced; start at 0 instead.
-        xmin, ymin, xmax, ymax = 1.0, 0.0, 0.0, 0.0
-        for entry, layer in zip(self._entries, self._raster_layers):
-            if entry.ref in expression:
-                entries.append(entry)
-                extent = layer.extent()
-                if xmin > xmax:
-                    xmin, ymin = extent.xMinimum(), extent.yMinimum()
-                    xmax, ymax = extent.xMaximum(), extent.yMaximum()
-                else:
-                    xmin = min(xmin, extent.xMinimum())
-                    ymin = min(ymin, extent.yMinimum())
-                    xmax = max(xmax, extent.xMaximum())
-                    ymax = max(ymax, extent.yMaximum())
-        extent = QgsRectangle(xmin, ymin, xmax, ymax)
+        # The bands the expression really uses (the C++ tested `ref in expression`: "zz@k1" also took
+        # "z@k1", "a@k1" also "a@k10", pulling other layers' extents into the result).
+        refs = list(dict.fromkeys(node.cleanRasterReferences()))
+        if not refs:
+            return self._fail("Biểu thức phải dùng ít nhất một kênh ảnh (bấm đúp vào kênh trong danh sách)")
+        by_ref = {entry.ref: (entry, layer) for entry, layer in zip(self._entries, self._raster_layers)}
+        unknown = [ref for ref in refs if ref not in by_ref]
+        if unknown:
+            return self._fail("Không có kênh " + ", ".join(f'"{r}"' for r in unknown) + " (chọn trong danh sách)")
+        entries = [by_ref[ref][0] for ref in refs]
+        layers = list({id(by_ref[ref][1]): by_ref[ref][1] for ref in refs}.values())
+
+        crs = layers[0].crs()
+        others = [lyr for lyr in layers[1:] if lyr.crs() != crs]
+        if others:
+            return self._fail(
+                f"Các ảnh không cùng hệ tọa độ: {layers[0].name()} ({crs.authid() or crs.description()}) và "
+                f"{others[0].name()} ({others[0].crs().authid() or others[0].crs().description()})")
+
+        extent = QgsRectangle(layers[0].extent())
+        for layer in layers[1:]:
+            extent.combineExtentWith(layer.extent())
+        columns, rows = output_grid(extent, layers)
+        if columns * rows > MAX_OUTPUT_PIXELS:
+            return self._fail(
+                f"Ảnh kết quả quá lớn ({columns:,} × {rows:,} điểm ảnh): các ảnh nằm quá xa nhau "
+                f"hoặc độ phân giải chênh lệch lớn")
 
         feedback = QgsFeedback(self)
         feedback.progressChanged.connect(self._on_progress)
         self.progressBar.show()
         self.progressBar.setValue(0)
 
-        columns, rows = output_grid(extent, [e.raster for e in entries])
         calculator = QgsRasterCalculator(
             expression,
             output,
             "GTiff",
             extent,
+            crs,
             columns,
             rows,
             entries,
             QgsProject.instance().transformContext(),
         )
         result = calculator.processCalculation(feedback)
+        self.progressBar.hide()
         if result == QgsRasterCalculator.Result.Success:
             self.output_files = [output]
             # The "auto add" checkbox is handled by MainController via the `complete` signal.
@@ -196,8 +246,9 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
             self.complete.emit()
             self.close()
         else:
-            self.noticeLbl.setText(_red(f"Xảy ra lỗi: Code = {int(result.value)}"))
-            QApplication.beep()
+            code = int(result.value)
+            detail = calculator.lastError() if hasattr(calculator, "lastError") else ""
+            self._fail(f"Xảy ra lỗi: {RESULT_MESSAGES.get(code, f'mã {code}')}" + (f" ({detail})" if detail else ""))
 
     @staticmethod
     def quote_band_entry(layer_name: str) -> str:

@@ -228,3 +228,86 @@ def test_auto_add_output_via_controller(two_rasters, window, tmp_path, auto_add)
     dlg.autoAddOutputChbx.setChecked(auto_add)
     dlg.apply()
     assert bool(QgsProject.instance().mapLayersByName("auto")) == auto_add
+
+
+# ---------------------------------------------------------------- band math: references, names, CRS, messages
+def _shifted_raster(path, seed, dx):
+    make_raster(path, bands=1, seed=seed)
+    ds = gdal.Open(str(path), gdal.GA_Update)
+    ds.SetGeoTransform((500000 + dx, 10, 0, 2300000, 0, -10))
+    ds = None
+    return str(path)
+
+
+def test_band_math_uses_only_referenced_bands(window, tmp_path):
+    """"zz@k1" must not pull in the far-away layer "z" (substring match made a huge output)."""
+    zz = make_raster(tmp_path / "zz.tif", bands=1, seed=1)
+    window.main_controller.add_raster(_shifted_raster(tmp_path / "z.tif", 2, 100_000))
+    window.main_controller.add_raster(zz)
+    dlg = _band_math(window)
+    out = tmp_path / "out.tif"
+    dlg.outputLedr.setText(str(out))
+    dlg.expressionTder.setPlainText('"zz@k1" * 2')
+    dlg.apply()
+    result, gt = _read(out)
+    assert result.shape == (48, 64) and gt[0] == 500000
+    np.testing.assert_allclose(result, _band(zz) * 2)
+
+
+def test_band_math_duplicate_layer_names(window, tmp_path):
+    (tmp_path / "d1").mkdir()
+    (tmp_path / "d2").mkdir()
+    first = make_raster(tmp_path / "d1" / "z.tif", bands=1, seed=1)
+    second = make_raster(tmp_path / "d2" / "z.tif", bands=1, seed=2)
+    window.main_controller.add_raster(first)
+    window.main_controller.add_raster(second)
+    dlg = _band_math(window)
+    items = sorted(dlg.bandLswg.item(i).text() for i in range(dlg.bandLswg.count()))
+    assert items == ["z@k1", "z_2@k1"]
+    ref_of = {e.raster.source().replace("\\", "/"): e.ref for e in dlg._entries}
+    out = tmp_path / "out.tif"
+    dlg.outputLedr.setText(str(out))
+    dlg.expressionTder.setPlainText(f'"{ref_of[second.replace(chr(92), "/")]}" + 0')
+    dlg.apply()
+    np.testing.assert_allclose(_read(out)[0], _band(second))
+
+
+def test_band_math_crs_mismatch(window, tmp_path):
+    a = make_raster(tmp_path / "a.tif", bands=1, seed=1)
+    g = str(tmp_path / "g.tif")
+    gdal.Warp(g, a, dstSRS="EPSG:4326")
+    window.main_controller.add_raster(a)
+    window.main_controller.add_raster(g)
+    dlg = _band_math(window)
+    out = tmp_path / "out.tif"
+    dlg.outputLedr.setText(str(out))
+    dlg.expressionTder.setPlainText('"a@k1" + "g@k1"')
+    dlg.apply()
+    assert "không cùng hệ tọa độ" in dlg.noticeLbl.text()
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("output, expression, message", [
+    ("", '"a@k1" + 1', "Chưa đặt file kết quả"),
+    ("out.tif", "1 + 1", "ít nhất một kênh"),
+    ("out.tif", '"c@k1" + 1', "Không có kênh"),
+    ("out.tif", '"a@k9" + 1', "Không có kênh"),
+])
+def test_band_math_messages(two_rasters, window, tmp_path, output, expression, message):
+    dlg = _band_math(window)
+    dlg.outputLedr.setText(str(tmp_path / output) if output else "")
+    dlg.expressionTder.setPlainText(expression)
+    dlg.apply()
+    assert message in dlg.noticeLbl.text()
+    assert not (tmp_path / "out.tif").exists()
+
+
+def test_band_math_always_geotiff(two_rasters, window, tmp_path):
+    dlg = _band_math(window)
+    dlg.outputLedr.setText(str(tmp_path / "out.png"))
+    dlg.expressionTder.setPlainText('"a@k1" + 1')
+    dlg.apply()
+    out = tmp_path / "out.tif"
+    assert out.exists() and not (tmp_path / "out.png").exists()
+    assert dlg.output_files == [str(out).replace("\\", "/")] or dlg.output_files == [str(out)]
+    assert gdal.Open(str(out)).GetDriver().ShortName == "GTiff"
