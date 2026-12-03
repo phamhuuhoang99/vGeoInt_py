@@ -92,6 +92,39 @@ CLASS_NAMES = {1: "Xây dựng", 2: "Thảm thực vật", 3: "Đất trống", 
 MODEL_BANDS = ["B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B11", "B12"]
 
 
+# Sentinel-2 SCL classes left out (no data, saturated, cloud shadow, clouds, cirrus): see free_imagery_download.
+SCL_INVALID = (0, 1, 3, 8, 9, 10)
+
+
+def scl_path_for(image_path):
+    """The SCL file saved with a Sentinel-2 image by Tải ảnh miễn phí (tag VGEOINT_SCL, or <image>_SCL.tif)."""
+    folder = os.path.dirname(os.path.abspath(image_path))
+    try:
+        with rasterio.open(image_path) as src:
+            tagged = src.tags().get("VGEOINT_SCL")
+    except Exception:
+        tagged = None
+    for candidate in ([os.path.join(folder, tagged)] if tagged else []) + \
+            [os.path.splitext(os.path.abspath(image_path))[0] + "_SCL.tif"]:
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
+def cloud_mask(image_path, shape):
+    """True where the image is cloudy / shadowed / without data, from its SCL file; None without one."""
+    path = scl_path_for(image_path)
+    if path is None:
+        return None
+    with rasterio.open(path) as src:
+        scl = src.read(1)
+    if scl.shape != tuple(shape):
+        print(f"⚠️ Lớp SCL {os.path.basename(path)} khác kích thước ảnh {scl.shape} != {tuple(shape)}: bỏ qua")
+        return None
+    print(f"☁️ Lớp mây (SCL): {os.path.basename(path)}")
+    return np.isin(scl, SCL_INVALID)
+
+
 class LandCoverChangeDetector:
     """
     Lớp phát hiện thay đổi lớp phủ mặt đất sử dụng AI/ML
@@ -139,7 +172,7 @@ class LandCoverChangeDetector:
         legend = {}
 
         # Mã 0 cho no-data/background
-        legend[0] = "No Data"
+        legend[0] = "Không xét (mây / bóng mây / không có dữ liệu)"
 
         # Tạo tất cả các tổ hợp 4x4 = 16 tổ hợp
         for before_class, before_name in self.class_names.items():
@@ -301,6 +334,20 @@ class LandCoverChangeDetector:
         print("📊 Đang mã hóa bản đồ thay đổi...")
         change_map = self._encode_matrix_changes(before_classified, after_classified)
 
+        # Mây / bóng mây (lớp SCL của Sentinel-2, tải kèm ảnh): không xét biến động ở đó (mã 0)
+        self.cloud_share = None
+        masks = [m for m in (cloud_mask(before_path, change_map.shape), cloud_mask(after_path, change_map.shape))
+                 if m is not None]
+        if masks:
+            invalid = np.logical_or.reduce(masks)
+            change_map[invalid] = 0
+            self.cloud_share = float(invalid.mean() * 100)
+            print(f"☁️ Đã loại mây/bóng mây/không có dữ liệu (SCL, {len(masks)}/2 ảnh): "
+                  f"{self.cloud_share:.1f}% diện tích không xét biến động")
+        else:
+            print("⚠️ Không có lớp SCL (mây) kèm ảnh: mây có thể bị tính là biến động. "
+                  "Tải ảnh bằng Tải ảnh miễn phí > Sentinel-2 để có lớp SCL.")
+
         return before_classified, after_classified, change_map, before_meta['transform'], before_meta['crs']
 
     def analyze_changes(self, change_map, pixel_size_m2=100):
@@ -379,7 +426,7 @@ class LandCoverChangeDetector:
         # Sử dụng màu nhẹ hơn để không chói mắt
         color_mapping = {
             # No Data và các giá trị không đổi
-            0: (0, 0, 0, 255),          # Đen - No Data
+            0: (0, 0, 0, 0),            # Trong suốt - không xét (mây / không có dữ liệu): thấy ảnh bên dưới
             11: (128, 128, 128, 255),   # Xám - Không đổi Xây dựng
             22: (128, 128, 128, 255),   # Xám - Không đổi Thực vật
             33: (128, 128, 128, 255),   # Xám - Không đổi Đất trống
@@ -418,7 +465,7 @@ class LandCoverChangeDetector:
 
                 # Tạo legend patches
                 if value == 0:
-                    legend_patches.append(Patch(color=hex_color, label='No Data'))
+                    legend_patches.append(Patch(color=hex_color, label='Không xét (mây / không có dữ liệu)'))
                 elif value in [11, 22, 33, 44]:
                     legend_patches.append(Patch(color=hex_color,
                                               label=f'Không đổi ({value})'))
@@ -458,7 +505,7 @@ class LandCoverChangeDetector:
         # Sử dụng màu nhẹ hơn để không chói mắt
         color_map = {
             # No Data và các giá trị không đổi
-            0: (0, 0, 0, 255),          # Đen - No Data
+            0: (0, 0, 0, 0),            # Trong suốt - không xét (mây / không có dữ liệu): thấy ảnh bên dưới
             11: (128, 128, 128, 255),   # Xám - Không đổi Xây dựng
             22: (128, 128, 128, 255),   # Xám - Không đổi Thực vật
             33: (128, 128, 128, 255),   # Xám - Không đổi Đất trống
@@ -1091,6 +1138,7 @@ def main():
         print(f"\n✅ Hoàn thành! Kết quả chính lưu tại: {args.output}")
         # Replaces the COLORED_OUTPUT_PATH / COMBINED_TIFF_PATH lines parsed by the C++ dialog
         result(output=args.output, colored=colored_output_path, combined=combined_tiff_path,
+               cloud_share=detector.cloud_share,
                statistics=stats_path if args.stats else None)
 
     except Exception as e:

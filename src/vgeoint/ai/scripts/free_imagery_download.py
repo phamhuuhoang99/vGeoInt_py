@@ -48,6 +48,9 @@ PREVIEW_PARAMS = {
 
 
 S2_BOA_OFFSET = 1000  # Sentinel-2 L2A reflectance x 10000 + 1000 since processing baseline 04.00 (Jan 2022)
+# SCL classes not usable for land cover: 0 no data, 1 saturated/defective, 3 cloud shadow, 8 cloud (medium),
+# 9 cloud (high), 10 thin cirrus
+SCL_INVALID = (0, 1, 3, 8, 9, 10)
 
 
 def s2_offset(item, collection) -> int:
@@ -222,10 +225,45 @@ def download(args, bbox, items, label):
             band_out.SetNoDataValue(nodata)
     if any(offsets):
         out.SetMetadataItem("VGEOINT_S2_OFFSET_REMOVED", str(S2_BOA_OFFSET))
+    scl_path = write_scl(args, items, srs, (x0, y0, x1, y1), scale, path)
+    if scl_path:
+        out.SetMetadataItem("VGEOINT_SCL", os.path.basename(scl_path))
     out.FlushCache()
     out = None
     progress(100, "Xong")
     return path
+
+
+def write_scl(args, items, srs, bounds, scale, image_path):
+    """Sentinel-2 L2A scene classification (SCL: clouds, cloud shadows, water...) on the image's grid, as
+    <image>_SCL.tif next to the image: Phát hiện biến động leaves the cloudy pixels out. The image itself
+    keeps its bands (other tools read them unchanged)."""
+    if args.collection != "sentinel-2-l2a" or not all("SCL" in item["assets"] for item in items):
+        return ""
+    log("INFO", "Reading the scene classification (SCL: clouds, shadows) ...")
+    data = None
+    for item in reversed(items):  # best item last, as for the bands
+        mem = gdal.Warp(
+            "", [signed(item["assets"]["SCL"]["href"])], format="MEM", dstSRS=srs.ExportToWkt(),
+            outputBounds=bounds, xRes=scale, yRes=scale, resampleAlg="near", multithread=True,
+        )
+        a = mem.GetRasterBand(1).ReadAsArray()
+        data = a if data is None else np.where(a != 0, a, data)  # 0 = no data
+        first = (mem.RasterXSize, mem.RasterYSize, mem.GetGeoTransform(), mem.GetProjection())
+        mem = None
+    scl_path = os.path.splitext(image_path)[0] + "_SCL.tif"
+    w, h, transform, projection = first
+    ds = gdal.GetDriverByName("GTiff").Create(scl_path, w, h, 1, gdal.GDT_Byte, options=["COMPRESS=DEFLATE"])
+    ds.SetGeoTransform(transform)
+    ds.SetProjection(projection)
+    band = ds.GetRasterBand(1)
+    band.WriteArray(data)
+    band.SetNoDataValue(0)
+    band.SetDescription("SCL")
+    ds = None
+    cloudy = np.isin(data, list(SCL_INVALID)).mean() * 100
+    log("OK", f"Scene classification saved: {os.path.basename(scl_path)} (clouds/shadows/no data: {cloudy:.1f} %)")
+    return scl_path
 
 
 def main():

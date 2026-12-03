@@ -37,6 +37,7 @@ class MotionDetectionDialog(QDialog, Ui_MotionDetectionDialog):
         self.layer_tree_view = layer_tree_view
         self.output_files: list[str] = []
         self.colored_output_path = ""
+        self.cloud_share = None
         self.combined_tiff_path = ""
         self._stderr: list[str] = []
         self._started = False
@@ -163,6 +164,7 @@ class MotionDetectionDialog(QDialog, Ui_MotionDetectionDialog):
         runner = ScriptRunner(self)
         runner.started.connect(lambda: setattr(self, "_started", True))
         runner.error_line.connect(self._stderr.append)
+        self.cloud_share = None
         runner.event_received.connect(self._on_event)
         runner.finished.connect(lambda code, crashed, r=runner: self._on_finished(r, output_path, code, crashed))
         self._runner = runner
@@ -172,6 +174,7 @@ class MotionDetectionDialog(QDialog, Ui_MotionDetectionDialog):
         if event.get("type") == "result":
             self.colored_output_path = event.get("colored") or ""
             self.combined_tiff_path = event.get("combined") or ""
+            self.cloud_share = event.get("cloud_share")
 
     def _on_finished(self, runner: ScriptRunner, output_path: str, exit_code: int, crashed: bool):
         runner.deleteLater()
@@ -180,7 +183,13 @@ class MotionDetectionDialog(QDialog, Ui_MotionDetectionDialog):
             return
 
         if exit_code == 0 and not crashed:
-            self.noticeLbl.setText(_green("AI phát hiện thay đổi hoàn tất thành công!"))
+            message = "AI phát hiện thay đổi hoàn tất thành công!"
+            share = self.cloud_share
+            if share is None:
+                message += " (không có lớp SCL nên chưa loại mây)"
+            elif share > 0:
+                message += f" Đã loại {share:.1f}% diện tích có mây / không có dữ liệu."
+            self.noticeLbl.setText(_green(message))
 
             self.output_files = [output_path]
             stats_path = output_path.replace(".tif", "_statistics.csv")

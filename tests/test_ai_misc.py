@@ -893,6 +893,12 @@ def test_motion_detection_real(window, tmp_path, boxes, qtbot, monkeypatch):
     _real_ai(monkeypatch)
     add_raster(window, s2_raster(tmp_path / "before.tif", seed=1))
     add_raster(window, s2_raster(tmp_path / "after.tif", seed=2))
+    # SCL saved by Tải ảnh miễn phí next to the after image: left quarter cloudy (9) -> not considered (0)
+    scl = np.full((32, 48), 4, np.uint8)
+    scl[:, :12] = 9
+    ds = gdal.GetDriverByName("GTiff").Create(str(tmp_path / "after_SCL.tif"), 48, 32, 1, gdal.GDT_Byte)
+    ds.GetRasterBand(1).WriteArray(scl)
+    ds = None
     from vgeoint.ai.runner import model_path
 
     if not model_path("models/random_forest_model_s2.joblib").exists():
@@ -902,9 +908,12 @@ def test_motion_detection_real(window, tmp_path, boxes, qtbot, monkeypatch):
     _run_motion(dlg, qtbot, tmp_path / "change.tif", timeout=600000)
     print(f"\nMotionDetection real run: {time.perf_counter() - t0:.1f}s")
     assert "hoàn tất thành công" in dlg.noticeLbl.text(), dlg.noticeLbl.text()
+    assert "Đã loại 25.0% diện tích có mây" in dlg.noticeLbl.text(), dlg.noticeLbl.text()
     assert (tmp_path / "change_colored_unique_values.tif").exists()
     assert (tmp_path / "change_statistics.csv").exists()
-    codes = set(np.unique(gdal.Open(str(tmp_path / "change_colored_unique_values.tif")).ReadAsArray()))
+    change = gdal.Open(str(tmp_path / "change_colored_unique_values.tif")).ReadAsArray()
+    assert (change[:, :12] == 0).all()
+    codes = set(np.unique(change[:, 12:]))
     assert codes <= {b * 10 + a for b in range(1, 5) for a in range(1, 5)}
     assert any(b[0] == "exec" for b in boxes)
     names = layer_names()
