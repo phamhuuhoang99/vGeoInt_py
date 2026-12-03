@@ -245,10 +245,20 @@ def test_color_space_convert(color_dialog, sample_raster, tmp_path, src_cs, dst_
     np.testing.assert_allclose(gt, src_gt)
     from vgeoint.app.dialogs import color_space_convertion as m
 
-    bgr = np.dstack((src[2], src[1], src[0]))
-    dst = getattr(m, code)(bgr) if isinstance(code, str) else cv2.cvtColor(bgr, code)
-    # C++: kết quả split ghi vào block3, block2, block1 -> band1 = kênh 2 của dst
-    np.testing.assert_array_equal(arr, np.stack((dst[:, :, 2], dst[:, :, 1], dst[:, :, 0])))
+    convert = (lambda img: getattr(m, code)(img)) if isinstance(code, str) else (lambda img: cv2.cvtColor(img, code))
+    if src_cs == "RGB":  # bands 1-2-3 = R, G, B -> OpenCV BGR
+        dst = convert(np.dstack((src[2], src[1], src[0])))
+        # result in the order of the name: H,S,V / H,L,S / L,a,b; IHS -> I,H,S (bgr_to_ihs gives H,S,I)
+        expected = (dst[..., 2], dst[..., 0], dst[..., 1]) if dst_cs == "IHS" else (dst[..., 0], dst[..., 1], dst[..., 2])
+    else:  # bands 1-2-3 = the channels in the order of the name
+        cv_in = np.dstack((src[1], src[2], src[0])) if src_cs == "IHS" else np.dstack((src[0], src[1], src[2]))
+        dst = convert(cv_in)
+        expected = (dst[..., 2], dst[..., 1], dst[..., 0])  # BGR -> R, G, B
+    np.testing.assert_array_equal(arr, np.stack(expected))
+    ds = gdal.Open(str(out))
+    assert [ds.GetRasterBand(i).GetDescription() for i in (1, 2, 3)] == list(m.CHANNELS[dst_cs])
+    assert ds.GetMetadataItem("VGEOINT_COLOR_SPACE") == dst_cs
+    ds = None
     assert completed and dlg.output_files() == [str(out)]
     assert "thành công" in dlg.noticeLbl.text()
 
@@ -333,9 +343,14 @@ def test_color_space_reports_band_count_and_pixel_type(color_dialog, tmp_path, w
     dlg = color_dialog
     out = str(tmp_path / "x.tif")
     one_band = QgsRasterLayer(make_raster(tmp_path / "mot_kenh.tif", bands=1), "mot_kenh")
-    assert "chỉ có 1 kênh, cần ít nhất 3 kênh" in dlg.convert_color(one_band, cv2.COLOR_BGR2HSV, out)
+    assert "chỉ có 1 kênh, cần ít nhất 3 kênh" in dlg.convert_color(one_band, "RGB", "HSV", out)
     uint16 = QgsRasterLayer(make_raster(tmp_path / "u16.tif", dtype="UInt16"), "u16")
-    assert "16-bit" in dlg.convert_color(uint16, cv2.COLOR_BGR2HSV, out)
+    # RGB beyond 8 bit: stretched 2-98 % to 8 bit; a 16-bit "HSV" image is not one this tool made
+    assert dlg.convert_color(uint16, "RGB", "HSV", out) is None
+    ds = gdal.Open(out)
+    assert ds.GetRasterBand(1).DataType == gdal.GDT_Byte and ds.GetMetadataItem("VGEOINT_INPUT_STRETCH")
+    ds = None
+    assert "phải là 8 bit" in dlg.convert_color(uint16, "HSV", "RGB", out)
 
     # raster 1 kênh -> thất bại
     from qgis.core import QgsProject
@@ -349,6 +364,45 @@ def test_color_space_reports_band_count_and_pixel_type(color_dialog, tmp_path, w
     dlg.noticeLbl.clear()
     dlg.apply()
     assert "Chuyển đổi thất bại" in dlg.noticeLbl.text()
+
+
+def test_color_space_band_choice_from_band_names(window, qtbot, tmp_path):
+    """Sentinel-2 B02,B03,B04,B08: R, G, B = bands 3, 2, 1 (the C++ read bands 1-2-3 as R-G-B)."""
+    from vgeoint.app.dialogs.color_space_convertion import ColorSpaceConvertionDialog, guess_bands
+
+    assert guess_bands(["B02", "B03", "B04", "B08"], "RGB") == [3, 2, 1]
+    assert guess_bands(["blue", "green", "red", "nir"], "RGB") == [3, 2, 1]
+    assert guess_bands(["", "", ""], "RGB") == [1, 2, 3]
+    assert guess_bands(["H", "S", "V"], "HSV") == [1, 2, 3] and guess_bands(["x"] * 4, "CMYK") == [1, 2, 3, 4]
+
+    path = make_raster(tmp_path / "s2.tif", bands=4, dtype="UInt16", seed=7)
+    ds = gdal.Open(path, 1)
+    for i, name in enumerate(("B02", "B03", "B04", "B08"), start=1):
+        ds.GetRasterBand(i).SetDescription(name)
+    ds = None
+    window.main_controller.add_raster(path)
+    _sync_canvas(window)
+    dlg = ColorSpaceConvertionDialog(window, window.map_canvas, window.layer_tree_view)
+    qtbot.addWidget(dlg)
+    dlg.rasterLayerCbx.setCurrentIndex(dlg.rasterLayerCbx.findText("s2"))
+    assert [lbl.text() for lbl in dlg.channel_labels[:3]] == ["R:", "G:", "B:"]
+    assert dlg.selected_bands() == [3, 2, 1] and "B04" in dlg.band_combos[0].currentText()
+    dlg.toColorCbx.setCurrentText("HSV")
+    dlg.outputLedr.setText(str(tmp_path / "hsv.png"))  # -> .tif
+    dlg.apply()
+    out = tmp_path / "hsv.tif"
+    assert dlg.outputLedr.text() == str(out) and not (tmp_path / "hsv.png").exists()
+    from vgeoint.app.dialogs.image_filter import stretch_u8
+
+    src = gdal.Open(path)
+    r, g, b = (stretch_u8(src.GetRasterBand(i).ReadAsArray()) for i in (3, 2, 1))
+    src = None
+    hsv = cv2.cvtColor(np.dstack((b, g, r)), cv2.COLOR_BGR2HSV)
+    np.testing.assert_array_equal(_read(out)[0], np.moveaxis(hsv, -1, 0))
+    # CMYK as source: four channel combos
+    dlg.fromColorCbx.setCurrentText("CMYK")
+    assert [lbl.text() for lbl in dlg.channel_labels] == ["C:", "M:", "Y:", "K:"]
+    assert all(lbl.isVisibleTo(dlg) for lbl in dlg.channel_labels)
 
 
 # ------------------------------------------------------------------ 16-bit / float images, no-data

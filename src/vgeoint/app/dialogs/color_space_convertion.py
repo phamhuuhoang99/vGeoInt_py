@@ -8,12 +8,14 @@ import numpy as np
 from osgeo import gdal
 from qgis.core import QgsRasterLayer
 from qgis.PyQt.QtCore import QCoreApplication, QFileInfo, pyqtSignal
-from qgis.PyQt.QtWidgets import QApplication, QDialog, QFileDialog
+from qgis.PyQt.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel, QWidget
 
+from vgeoint.app.dialogs.image_concatenating import tif_path
 from vgeoint.app.dialogs.image_filter import (
     canvas_raster_layers,
     populate_raster_combo,
-    read_band_u8,
+    read_band,
+    stretch_u8,
     write_geotiff_u8,
 )
 from vgeoint.app.dialogs._feedback import notify_failure, notify_success
@@ -97,6 +99,44 @@ CONVERSIONS = {
 }
 COLOR_SPACES = ("RGB", "HSV", "HLS", "IHS", "Lab", "CMYK")
 
+# Channels of each space in band order (the result is written in this order, with these band names).
+CHANNELS = {
+    "RGB": ("R", "G", "B"), "HSV": ("H", "S", "V"), "HLS": ("H", "L", "S"), "IHS": ("I", "H", "S"),
+    "Lab": ("L", "a", "b"), "CMYK": ("C", "M", "Y", "K"),
+}
+# OpenCV channel order of the 3-channel images, as indexes into CHANNELS[space]
+# (bgr_to_ihs / ihs_to_bgr work on (H, S, I)).
+CV_ORDER = {"RGB": (2, 1, 0), "HSV": (0, 1, 2), "HLS": (0, 1, 2), "Lab": (0, 1, 2), "IHS": (1, 2, 0)}
+# 8-bit value ranges, for the input note and the band metadata
+SCALES = {
+    "HSV": "H 0-179 (= 0-360°, thang OpenCV), S và V 0-255",
+    "HLS": "H 0-179 (= 0-360°, thang OpenCV), L và S 0-255",
+    "IHS": "I 0-255, H 0-255 (= 0-360°), S 0-208",
+    "Lab": "L 0-255 (= L*×2,55), a và b 0-255 (= a*, b* + 128)",
+    "CMYK": "C, M, Y, K 0-255 (= 0-100 % mực)",
+    "RGB": "R, G, B 0-255",
+}
+# band descriptions recognised as R, G, B (Sentinel-2, Landsat, PlanetScope, plain names)
+RGB_NAMES = {
+    "R": ("r", "red", "b04", "b4", "sr_b4", "band 4"), "G": ("g", "green", "b03", "b3", "sr_b3", "band 3"),
+    "B": ("b", "blue", "b02", "b2", "sr_b2", "band 2"),
+}
+
+
+def guess_bands(descriptions: list[str], space: str) -> list[int]:
+    """1-based band numbers for the channels of `space`, from the band names (B04/B03/B02, red..., or the
+    H/S/V names written by this tool); 1, 2, 3(, 4) when they do not tell."""
+    names = [d.strip().lower() for d in descriptions]
+    picked = []
+    for channel in CHANNELS[space]:
+        aliases = RGB_NAMES.get(channel, ()) if space == "RGB" else (channel.lower(),)
+        index = next((i for i, n in enumerate(names) if n in aliases and i + 1 not in picked), None)
+        picked.append(None if index is None else index + 1)
+    if None in picked:
+        n = len(CHANNELS[space])
+        return list(range(1, n + 1))
+    return picked
+
 
 def _red(text: str) -> str:
     return f"<font color='red'>{text}</font>"
@@ -128,11 +168,64 @@ class ColorSpaceConvertionDialog(QDialog, Ui_ColorSpaceConvertionDialog):
             self.toColorCbx.addItem(get_icon("Rgb.svg"), text)
         self.toColorCbx.setCurrentIndex(1)
 
+        self._add_band_row()
         self.browseBtn.clicked.connect(self._browse)
         self.cancelBtn.clicked.connect(self.close)
         self.okBtn.clicked.connect(self.apply)
+        self.rasterLayerCbx.currentIndexChanged.connect(self._fill_band_combos)
+        self.fromColorCbx.currentIndexChanged.connect(self._fill_band_combos)
         # C++ gọi show() (bị override) trong constructor: chỉ nạp danh sách raster layer
         self.populate_raster_layers()
+        self._fill_band_combos()
+
+    def _add_band_row(self):
+        """'Kênh đầu vào' row under 'Chuyển từ': one combo per channel of the source space (not in the C++
+        app, which always read bands 1-2-3 as R-G-B: wrong for B02-first Sentinel-2 or B,G,R,NIR PlanetScope)."""
+        grid = self.gridLayout if hasattr(self, "gridLayout") else self.layout()
+        items = []
+        while grid.count():
+            row, col, rows, cols = grid.getItemPosition(0)
+            items.append((grid.takeAt(0), row, col, rows, cols))
+        for item, row, col, rows, cols in items:
+            grid.addItem(item, row + 1 if row >= 2 else row, col, rows, cols)
+        self.bandsLbl = QLabel("Kênh đầu vào:", self)
+        box = QWidget(self)
+        line = QHBoxLayout(box)
+        line.setContentsMargins(0, 0, 0, 0)
+        self.channel_labels, self.band_combos = [], []
+        for _ in range(4):
+            label, combo = QLabel(box), QComboBox(box)
+            line.addWidget(label)
+            line.addWidget(combo, 1)
+            self.channel_labels.append(label)
+            self.band_combos.append(combo)
+        grid.addWidget(self.bandsLbl, 2, 0)
+        grid.addWidget(box, 2, 1, 1, 4)
+
+    def _fill_band_combos(self, *_):
+        layer = self.rasterLayerCbx.currentData()
+        space = self.fromColorCbx.currentText()
+        channels = CHANNELS.get(space, ())
+        count = layer.bandCount() if layer is not None and layer.isValid() else 0
+        descriptions = [layer.dataProvider().bandDescription(i) or "" for i in range(1, count + 1)] if count else []
+        picked = guess_bands(descriptions, space) if channels else []
+        for i, (label, combo) in enumerate(zip(self.channel_labels, self.band_combos)):
+            used = i < len(channels)
+            label.setVisible(used)
+            combo.setVisible(used)
+            if not used:
+                continue
+            label.setText(f"{channels[i]}:")
+            combo.clear()
+            for b in range(1, count + 1):
+                name = descriptions[b - 1].strip()
+                combo.addItem(f"Kênh {b}" + (f" ({name})" if name else ""), b)
+            if picked and picked[i] <= count:
+                combo.setCurrentIndex(picked[i] - 1)
+
+    def selected_bands(self) -> list[int]:
+        n = len(CHANNELS.get(self.fromColorCbx.currentText(), ()))
+        return [int(c.currentData()) for c in self.band_combos[:n] if c.currentData() is not None]
 
     # BPluginInterface contract
     def name(self) -> str:
@@ -161,29 +254,30 @@ class ColorSpaceConvertionDialog(QDialog, Ui_ColorSpaceConvertionDialog):
         s = settings()
         directory = s.value("SaveImage/Dir", QCoreApplication.applicationDirPath())
         file_name, _ = QFileDialog.getSaveFileName(
-            self, "Lưu ảnh kết quả", directory, "Rasters (*.tif *.tiff *.png *.jpg)"
+            self, "Lưu ảnh kết quả", directory, "GeoTIFF (*.tif *.tiff)"
         )
         store_dir = ""
         if file_name:
+            file_name = tif_path(file_name)
             store_dir = QFileInfo(file_name).dir().path()
             self.outputLedr.setText(file_name)
         if store_dir and store_dir != directory:
             s.setValue("SaveImage/Dir", store_dir)
 
-    def convert_color(self, layer: QgsRasterLayer, code, output: str) -> str | None:
-        """Convert the first 3 (CMYK: 4) bands of `layer` into `output`. Return why it failed, None on success."""
+    def convert_color(self, layer: QgsRasterLayer, from_text: str, to_text: str, output: str,
+                      bands: list[int] | None = None) -> str | None:
+        """Convert `bands` of `layer` (one per channel of `from_text`, default 1, 2, 3(, 4)) into `output`,
+        channels in the order of `to_text`'s name with band names. Return why it failed, None on success."""
+        code = CONVERSIONS.get((from_text, to_text))
         if layer is None or not layer.isValid():
             return "Ảnh đầu vào không hợp lệ"
         prov = layer.dataProvider()
-        n_in = code.n_in if isinstance(code, BandConversion) else 3
+        n_in = len(CHANNELS[from_text])
         if prov.bandCount() < n_in:
             return f"Ảnh {layer.name()} chỉ có {prov.bandCount()} kênh, cần ít nhất {n_in} kênh"
-        # Một byte
-        if prov.dataTypeSize(1) != 1:
-            return (
-                f"Ảnh {layer.name()} có kiểu điểm ảnh {prov.dataType(1).name} "
-                f"({prov.dataTypeSize(1) * 8}-bit), chỉ hỗ trợ ảnh 8-bit (Byte)"
-            )
+        bands = bands or list(range(1, n_in + 1))
+        if len(bands) != n_in or not all(1 <= b <= prov.bandCount() for b in bands):
+            return f"Cần chọn {n_in} kênh đầu vào"
         folder = os.path.dirname(os.path.abspath(output))
         if not os.path.isdir(folder):
             return f"Thư mục lưu kết quả không tồn tại: {folder}"
@@ -191,23 +285,37 @@ class ColorSpaceConvertionDialog(QDialog, Ui_ColorSpaceConvertionDialog):
         self.progressBar.show()
         self.progressBar.setValue(25)
         try:
-            inputs = [read_band_u8(layer, b) for b in range(1, n_in + 1)]
-            if any(b is None for b in inputs):
+            reads = [read_band(layer, b) for b in bands]
+            if any(r is None for r in reads):
                 return f"Không đọc được dữ liệu ảnh {layer.name()}"
+            wide = [b for b, (data, _) in zip(bands, reads) if data.dtype != np.uint8]
+            if wide and from_text != "RGB":
+                return (f"Ảnh {from_text} phải là 8 bit (ảnh do công cụ này tạo ra); kênh {wide[0]} của "
+                        f"{layer.name()} có kiểu {reads[bands.index(wide[0])][0].dtype}")
+            # RGB beyond 8 bit (Sentinel-2, Landsat, PlanetScope): 2-98 % stretch of each band to 0..255
+            inputs = [stretch_u8(data, mask) for data, mask in reads]
             self.progressBar.setValue(50)
             if isinstance(code, BandConversion):
-                bands = code.func(inputs)
+                result = code.func(inputs)
             else:
-                # C++: merge(band3, band2, band1) -> cvtColor -> split ghi đè lại vào block3, block2, block1
-                b1, b2, b3 = inputs
-                src = np.dstack((b3, b2, b1))
+                src = np.dstack([inputs[i] for i in CV_ORDER[from_text]])
                 dst = code(src) if callable(code) else cv2.cvtColor(src, code)
-                bands = [dst[:, :, 2], dst[:, :, 1], dst[:, :, 0]]
+                order = CV_ORDER[to_text]
+                result = [dst[:, :, order.index(i)] for i in range(3)]
             self.progressBar.setValue(75)
             gdal.ErrorReset()
-            if not write_geotiff_u8(output, bands, layer.extent(), layer.crs()) or not os.path.exists(output):
+            if not write_geotiff_u8(output, result, layer.extent(), layer.crs()) or not os.path.exists(output):
                 detail = gdal.GetLastErrorMsg()
                 return f"Không ghi được file {output}" + (f": {detail}" if detail else " (file đang mở hoặc không có quyền ghi?)")
+            ds = gdal.Open(output, gdal.GA_Update)
+            if ds is not None:
+                for i, name in enumerate(CHANNELS[to_text], start=1):
+                    ds.GetRasterBand(i).SetDescription(name)
+                ds.SetMetadataItem("VGEOINT_COLOR_SPACE", to_text)
+                ds.SetMetadataItem("VGEOINT_COLOR_SCALE", SCALES[to_text])
+                if wide:
+                    ds.SetMetadataItem("VGEOINT_INPUT_STRETCH", "2-98 % per band to 0-255")
+                ds = None
         except (cv2.error, MemoryError, OSError, RuntimeError) as e:
             log.exception("Color space conversion failed")
             return f"Lỗi khi xử lý ảnh: {e}"
@@ -223,6 +331,9 @@ class ColorSpaceConvertionDialog(QDialog, Ui_ColorSpaceConvertionDialog):
         layer = self.rasterLayerCbx.currentData()
         code = CONVERSIONS.get((from_text, to_text))
 
+        if output:
+            output = tif_path(output)  # always a GeoTIFF
+            self.outputLedr.setText(output)
         if not output:
             reason = "Chưa chọn file lưu kết quả"
         elif layer is None:
@@ -232,7 +343,7 @@ class ColorSpaceConvertionDialog(QDialog, Ui_ColorSpaceConvertionDialog):
         elif code is None:
             reason = f"Không hỗ trợ chuyển {from_text} sang {to_text} (chỉ hỗ trợ RGB ↔ HSV, HLS, IHS, Lab, CMYK)"
         else:
-            reason = self.convert_color(layer, code, output)
+            reason = self.convert_color(layer, from_text, to_text, output, self.selected_bands())
 
         if reason is None:
             log.info("Convert %s to %s succeeded", from_text, to_text)

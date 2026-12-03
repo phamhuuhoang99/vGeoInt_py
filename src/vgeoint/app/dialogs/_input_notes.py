@@ -53,7 +53,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "(ví dụ Byte + UInt16 → UInt16).",
     ],
     "ColorSpaceConvertionDialog": [
-        "1 lớp ảnh raster <b>8 bit</b>, có ít nhất 3 kênh (kênh 1-2-3 = R-G-B); CMYK → RGB cần 4 kênh.",
+        "1 lớp ảnh raster; chọn kênh cho từng thành phần (R, G, B…), tự chọn theo tên kênh B04/B03/B02, red/green/blue.",
+        "Ảnh RGB 16 bit / số thực (Sentinel-2, Landsat, PlanetScope) được kéo giãn 2–98% về 8 bit; ảnh HSV, HLS, "
+        "IHS, Lab, CMYK phải là ảnh 8 bit do công cụ này tạo ra. CMYK → RGB cần 4 kênh.",
+        "Kết quả: GeoTIFF 8 bit, kênh theo thứ tự tên (HSV → H, S, V). Thang: H của HSV/HLS 0–179 (= 0–360°), "
+        "H của IHS 0–255; Lab: L×2,55, a và b +128; CMYK 0–255 = 0–100% mực.",
     ],
     "ImageEnhancementDialog": [
         "1 lớp ảnh raster mở từ file trên máy (mọi kiểu dữ liệu); chọn các kênh cần tăng cường.",
