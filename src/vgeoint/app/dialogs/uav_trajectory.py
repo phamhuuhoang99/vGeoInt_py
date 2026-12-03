@@ -246,12 +246,20 @@ def label_speed(layer: QgsVectorLayer):
                    Qgis.LabelPlacement.Line)
 
 
+def model_description(path: str) -> str:
+    name = os.path.basename(path)
+    title = {"yolo26x.pt": "YOLO26x", "yolov8x.pt": "YOLOv8x"}.get(name.lower(), name)
+    return (f"<b>{title}</b> ({name}), huấn luyện trên bộ dữ liệu COCO: nhận dạng ô tô, xe tải, xe buýt, "
+            f"xe máy, xe đạp. Đi kèm chương trình, không cần chọn.")
+
+
 def load_settings() -> dict:
-    s = dict(DEFAULTS, model=default_model())
+    s = dict(DEFAULTS)
     try:
         s.update(json.loads(str(settings().value(SETTINGS_KEY, "") or "{}")))
     except ValueError:
         pass
+    s["model"] = default_model()  # fixed (a path saved by an older version is ignored)
     offered = {key for key, _ in CLASS_OPTIONS}
     s["classes"] = [c for c in s["classes"] if c in offered]  # e.g. "person" saved by an older version
     return s
@@ -413,8 +421,14 @@ class UavTrajectoryDialog(QDialog):
         self.edits = {
             "input_dir": self._path_row(form, "Thư mục ảnh (GeoTIFF):", "input_dir", True),
             "output_dir": self._path_row(form, "Thư mục kết quả:", "output_dir", True),
-            "model": self._path_row(form, "Model YOLO (.pt):", "model", False),
         }
+        # The model is not chosen by the user: it ships with the app (default_model), only presented here.
+        self.model_path = default_model()
+        self.model_label = QLabel(model_description(self.model_path), self)
+        self.model_label.setWordWrap(True)
+        self.model_label.setToolTip(self.model_path)
+        form.addRow(QLabel("Mô hình nhận dạng:", self))
+        form.addRow(self.model_label)
         self.count_label = QLabel(self)
         form.addRow(self.count_label)
         self.edits["input_dir"].textChanged.connect(self.count_images)
@@ -591,6 +605,7 @@ class UavTrajectoryDialog(QDialog):
 
     def current_settings(self) -> dict:
         s = {key: edit.text().strip() for key, edit in self.edits.items()}
+        s["model"] = self.model_path
         s.update({key: spin.value() for key, spin in self.spins.items()})
         s.update({key: check.isChecked() for key, check in self.switches.items()})
         s["device"] = self.device_combo.currentText()

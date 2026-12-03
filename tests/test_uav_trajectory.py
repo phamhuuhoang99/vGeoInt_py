@@ -88,7 +88,7 @@ def uav(window, tmp_path, monkeypatch):
     model = tmp_path / "yolo26x.pt"
     model.write_bytes(b"")
     dlg = UavTrajectoryDialog(window, window.map_canvas, window.layer_tree_view)
-    dlg.edits["model"].setText(str(model))
+    dlg.model_path = str(model)
     dlg.images = images
     dlg.args = lambda: json.loads(args_file.read_text())
     monkeypatch.setattr("qgis.PyQt.QtWidgets.QMessageBox.critical", lambda *a: dlg.__dict__.setdefault("errors", []).append(a[2]))
@@ -173,7 +173,7 @@ def test_run_shows_results_and_adds_tracks_to_map(uav, qtbot):
 
     args = uav.args()
     # Same command line as the Tkinter GUI built
-    assert args[:6] == ["--input-dir", str(uav.images), "--output-dir", out, "--model", uav.edits["model"].text()]
+    assert args[:6] == ["--input-dir", str(uav.images), "--output-dir", out, "--model", uav.model_path]
     assert args[args.index("--conf") + 1] == "0.3" and args[args.index("--device") + 1] == "auto"
     assert "--no-tta" in args and "--keep-static" in args and "--no-sahi" not in args
     assert args[args.index("--classes") + 1] == "truck,bus,motorcycle,bicycle"
