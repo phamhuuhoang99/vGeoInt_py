@@ -21,6 +21,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
+import numpy as np
 from osgeo import gdal, osr
 
 try:
@@ -46,6 +47,20 @@ PREVIEW_PARAMS = {
 }
 
 
+S2_BOA_OFFSET = 1000  # Sentinel-2 L2A reflectance x 10000 + 1000 since processing baseline 04.00 (Jan 2022)
+
+
+def s2_offset(item, collection) -> int:
+    """The BOA_ADD_OFFSET to remove from a Sentinel-2 L2A scene (0 for older baselines / other data)."""
+    if collection != "sentinel-2-l2a":
+        return 0
+    baseline = str(item.get("properties", {}).get("s2:processing_baseline", "0"))
+    try:
+        return S2_BOA_OFFSET if float(baseline) >= 4.0 else 0
+    except ValueError:
+        return 0
+
+
 def preview_url(item, collection):
     asset = item.get("assets", {}).get("rendered_preview")
     if asset and asset.get("href"):
@@ -56,15 +71,18 @@ def preview_url(item, collection):
     query = [("collection", collection), ("item", item["id"]), *params, ("format", "png"), ("max_size", "1024")]
     return f"{PREVIEW}?{urllib.parse.urlencode(query)}"
 
-gdal.UseExceptions()
-for key, value in {
-    "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
-    "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif,.TIF,.tiff",
-    "GDAL_HTTP_MAX_RETRY": "4",
-    "GDAL_HTTP_RETRY_DELAY": "2",
-    "VSI_CACHE": "TRUE",
-}.items():
-    gdal.SetConfigOption(key, value)
+def configure_gdal():
+    """Process-wide GDAL settings for reading cloud-optimized GeoTIFFs over HTTP. Called from main() only:
+    done at import time they also changed GDAL for whoever imported this module (sidecar files ignored)."""
+    gdal.UseExceptions()
+    for key, value in {
+        "GDAL_DISABLE_READDIR_ON_OPEN": "EMPTY_DIR",
+        "CPL_VSIL_CURL_ALLOWED_EXTENSIONS": ".tif,.TIF,.tiff",
+        "GDAL_HTTP_MAX_RETRY": "4",
+        "GDAL_HTTP_RETRY_DELAY": "2",
+        "VSI_CACHE": "TRUE",
+    }.items():
+        gdal.SetConfigOption(key, value)
 
 
 def log(level, message):
@@ -162,36 +180,48 @@ def download(args, bbox, items, label):
     os.makedirs(args.output, exist_ok=True)
     name = "".join(c if c.isalnum() or c in "-_" else "_" for c in (args.name or label))[:80]
     path = os.path.join(args.output, f"{name}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.tif")
+    offsets = [s2_offset(item, args.collection) for item in items]
+    if any(offsets):
+        log("INFO", f"Sentinel-2 processing baseline >= 04.00: removing the +{S2_BOA_OFFSET} offset "
+                    f"({sum(1 for o in offsets if o)}/{len(items)} scene(s)), comparable with older scenes")
     out = None
     for b, band in enumerate(bands, 1):
-        sources = []
-        for item in reversed(items):  # gdal.Warp paints later sources on top: best item last
+        log("INFO", f"Reading band {band} from {len(items)} file(s)...")
+        progress(100 * (b - 1) / len(bands), f"Kênh {band}")
+        data, nodata, first = None, None, None
+        for item, offset in zip(reversed(items), reversed(offsets)):  # best item last: painted on top
             asset = item["assets"].get(band)
             if asset is None:
                 raise RuntimeError(f"Band {band} not in {item['id']} (bands: {', '.join(sorted(item['assets']))})")
-            sources.append(signed(asset["href"]))
-        log("INFO", f"Reading band {band} from {len(sources)} file(s)...")
-        progress(100 * (b - 1) / len(bands), f"Kênh {band}")
-        mem = gdal.Warp(
-            "", sources, format="MEM", dstSRS=srs.ExportToWkt(), outputBounds=(x0, y0, x1, y1),
-            xRes=scale, yRes=scale, resampleAlg="bilinear" if args.collection != "cop-dem-glo-30" else "cubic",
-            multithread=True,
-        )
-        band_in = mem.GetRasterBand(1)
-        if out is None:
-            out = gdal.GetDriverByName("GTiff").Create(
-                path, mem.RasterXSize, mem.RasterYSize, len(bands), band_in.DataType,
-                options=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"],
+            mem = gdal.Warp(
+                "", [signed(asset["href"])], format="MEM", dstSRS=srs.ExportToWkt(), outputBounds=(x0, y0, x1, y1),
+                xRes=scale, yRes=scale, resampleAlg="bilinear" if args.collection != "cop-dem-glo-30" else "cubic",
+                multithread=True,
             )
-            out.SetGeoTransform(mem.GetGeoTransform())
-            out.SetProjection(mem.GetProjection())
+            band_in = mem.GetRasterBand(1)
+            a = band_in.ReadAsArray()
+            nodata = band_in.GetNoDataValue()
+            valid = np.ones(a.shape, bool) if nodata is None else a != nodata
+            if offset:  # values <= offset are dark pixels, kept just above the no-data value
+                a = np.where(valid, np.maximum(a.astype(np.int32) - offset, 1), a).astype(a.dtype)
+            data = a if data is None else np.where(valid, a, data)
+            if first is None:
+                first = (mem.RasterXSize, mem.RasterYSize, band_in.DataType, mem.GetGeoTransform(), mem.GetProjection())
+            mem = None
+        if out is None:
+            w, h, dtype, transform, projection = first
+            out = gdal.GetDriverByName("GTiff").Create(
+                path, w, h, len(bands), dtype, options=["COMPRESS=DEFLATE", "TILED=YES", "BIGTIFF=IF_SAFER"],
+            )
+            out.SetGeoTransform(transform)
+            out.SetProjection(projection)
         band_out = out.GetRasterBand(b)
-        band_out.WriteArray(band_in.ReadAsArray())
+        band_out.WriteArray(data)
         band_out.SetDescription(band)
-        nodata = band_in.GetNoDataValue()
         if nodata is not None:
             band_out.SetNoDataValue(nodata)
-        mem = None
+    if any(offsets):
+        out.SetMetadataItem("VGEOINT_S2_OFFSET_REMOVED", str(S2_BOA_OFFSET))
     out.FlushCache()
     out = None
     progress(100, "Xong")
@@ -214,6 +244,7 @@ def main():
     parser.add_argument("--name", help="Output file name prefix")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
+    configure_gdal()
 
     log("INFO", f"Planetary Computer: {args.collection}, region {args.region}")
     try:

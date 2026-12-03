@@ -20,7 +20,9 @@ DATASETS = [
         "Sentinel-2 (quang học, 10 m)", "sentinel-2-l2a", 10,
         [("Màu thật (B4, B3, B2)", "B04,B03,B02"), ("Hồng ngoại màu giả (B8, B4, B3)", "B08,B04,B03"),
          ("Nông nghiệp (B11, B8, B2)", "B11,B08,B02"), ("Như bản cũ (B3, B8, B11)", "B03,B08,B11"),
-         ("4 kênh 10 m (B2, B3, B4, B8)", "B02,B03,B04,B08")],
+         ("4 kênh 10 m (B2, B3, B4, B8)", "B02,B03,B04,B08"),
+         # input of Phát hiện biến động / Phân loại tự động (random_forest_model_s2.joblib)
+         ("10 kênh cho Phát hiện biến động (B2…B12)", "B02,B03,B04,B05,B06,B07,B08,B8A,B11,B12")],
         cloud_property=CLOUD, methods=("least_cloudy", "mosaic"),
     ),
     Dataset(

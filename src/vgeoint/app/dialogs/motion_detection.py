@@ -12,6 +12,9 @@ Ui_MotionDetectionDialog = load_ui_class("app", "MotionDetectionDialog")
 
 MODEL = "models/random_forest_model_s2.joblib"
 SCRIPT = "ai_motion_detection.py"
+# Input of the model (ai_motion_detection.MODEL_BANDS): Sentinel-2 L2A, reflectance x 10000, this band order.
+MODEL_BANDS = ["B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B11", "B12"]
+MODEL_BAND_COUNT = len(MODEL_BANDS)
 
 
 def _red(text: str) -> str:
@@ -95,6 +98,13 @@ class MotionDetectionDialog(QDialog, Ui_MotionDetectionDialog):
             return
         if before.id() == after.id():
             self.noticeLbl.setText(_red("Ảnh trước và sau phải khác nhau"))
+            return
+        wrong = [lyr.name() for lyr in (before, after) if lyr.bandCount() != MODEL_BAND_COUNT]
+        if wrong:  # not in the C++ app: the model then failed with a scikit-learn error
+            self.noticeLbl.setText(_red(
+                f"Ảnh {', '.join(wrong)} không có {MODEL_BAND_COUNT} kênh. Mô hình cần ảnh Sentinel-2 L2A "
+                f"{MODEL_BAND_COUNT} kênh ({', '.join(MODEL_BANDS)}): tải bằng Tải ảnh miễn phí > Sentinel-2 > "
+                "\"10 kênh cho Phát hiện biến động\"."))
             return
 
         output = self.outputLedr.text().strip()

@@ -284,8 +284,8 @@ result(output=a.output, colored=colored, combined=combined, statistics=stats)
 
 @pytest.fixture
 def motion_inputs(window, tmp_path):
-    a = make_raster(tmp_path / "before.tif", seed=1)
-    b = make_raster(tmp_path / "after.tif", seed=2)
+    a = make_raster(tmp_path / "before.tif", bands=10, seed=1)  # the model's 10 Sentinel-2 bands
+    b = make_raster(tmp_path / "after.tif", bands=10, seed=2)
     add_raster(window, a)
     add_raster(window, b)
     return a, b
@@ -315,6 +315,15 @@ def test_motion_detection_validation(window, motion_inputs, tmp_path, boxes, mon
     assert "Chưa chọn đường dẫn lưu kết quả" in dlg.noticeLbl.text()
 
     dlg.outputLedr.setText(str(tmp_path / "out.tif"))
+    rgb = make_raster(tmp_path / "rgb3.tif", bands=3)  # not the model's 10 bands: stopped with a clear notice
+    add_raster(window, rgb)
+    dlg.populate()
+    dlg.beforeRasterLayerCbx.setCurrentIndex(dlg.beforeRasterLayerCbx.findText("rgb3"))
+    dlg.afterRasterLayerCbx.setCurrentIndex(dlg.afterRasterLayerCbx.findText("after"))
+    dlg.aiProcessBtn.click()
+    assert "rgb3 không có 10 kênh" in dlg.noticeLbl.text() and "B8A" in dlg.noticeLbl.text()
+    dlg.beforeRasterLayerCbx.setCurrentIndex(dlg.beforeRasterLayerCbx.findText("before"))
+
     monkeypatch.setattr(motion_detection, "model_path", lambda rel: tmp_path / "missing.joblib")
     dlg.aiProcessBtn.click()
     assert "KHÔNG TÌM THẤY MÔ HÌNH! models/random_forest_model_s2.joblib" in dlg.noticeLbl.text()
@@ -976,3 +985,19 @@ def test_free_imagery_quick_look(free, qtbot, tmp_path):
 
     free._show_images([{"id": "gee", "date": "2026-08-01", "cloud": 3.0}], 1)  # source without previews
     assert table.isColumnHidden(3) and table.cellWidget(0, 3) is None
+
+
+def test_sentinel2_offset_and_10_band_preset(free):
+    """Scenes of processing baseline >= 04.00 lose the +1000 offset (comparable with older ones); the
+    Sentinel-2 presets include the 10 bands of Phát hiện biến động, in the model's order."""
+    from vgeoint.ai.scripts.free_imagery_download import S2_BOA_OFFSET, s2_offset  # no GDAL side effect
+    from vgeoint.app.dialogs.motion_detection import MODEL_BANDS
+
+    item = lambda baseline: {"properties": {"s2:processing_baseline": baseline}}  # noqa: E731
+    assert s2_offset(item("02.12"), "sentinel-2-l2a") == 0
+    assert s2_offset(item("04.00"), "sentinel-2-l2a") == S2_BOA_OFFSET == 1000
+    assert s2_offset(item("05.11"), "sentinel-2-l2a") == 1000
+    assert s2_offset(item("05.11"), "landsat-c2-l2") == 0 and s2_offset({}, "sentinel-2-l2a") == 0
+    free.dataset_combo.setCurrentIndex(0)  # Sentinel-2
+    presets = {free.preset_combo.itemText(i): free.preset_combo.itemData(i) for i in range(free.preset_combo.count())}
+    assert presets["10 kênh cho Phát hiện biến động (B2…B12)"].split(",") == MODEL_BANDS

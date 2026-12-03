@@ -86,6 +86,12 @@ except ImportError as e:
     sys.exit(1)
 
 
+# Classes of random_forest_model_s2.joblib (its labels 1-4). Input: Sentinel-2 L2A reflectance x 10000,
+# 10 bands in this order (no +1000 offset).
+CLASS_NAMES = {1: "Xây dựng", 2: "Thảm thực vật", 3: "Đất trống", 4: "Nước"}
+MODEL_BANDS = ["B02", "B03", "B04", "B05", "B06", "B07", "B08", "B8A", "B11", "B12"]
+
+
 class LandCoverChangeDetector:
     """
     Lớp phát hiện thay đổi lớp phủ mặt đất sử dụng AI/ML
@@ -114,13 +120,10 @@ class LandCoverChangeDetector:
         except Exception as e:
             raise RuntimeError(f"Không thể tải mô hình ML: {e}")
 
-        # Định nghĩa các lớp phân loại
-        self.class_names = {
-            1: "Đất trống",
-            2: "Thảm thực vật",
-            3: "Nước",
-            4: "Xây dựng"
-        }
+        # Định nghĩa các lớp phân loại = nhãn của mô hình random_forest_model_s2.joblib (như Phân loại tự
+        # động: 1 Dân cư, 2 Thực vật, 3 Giao thông, 4 Thủy hệ). Bản C++ ghi 1 Đất trống / 3 Nước / 4 Xây dựng:
+        # hồ nước ra "Xây dựng", ruộng phát quang ra "Nước" (kiểm tra trên Sentinel-2 Long Thành 2020/2025).
+        self.class_names = CLASS_NAMES
 
         # Tạo bảng chú thích biến đổi theo hệ thống ma trận
         self.change_legend = self._create_matrix_change_legend()
@@ -264,6 +267,16 @@ class LandCoverChangeDetector:
 
         return change_map
 
+    def _check_bands(self, path, image):
+        """The model needs MODEL_BANDS: stop with a clear message instead of a scikit-learn error."""
+        bands = image.shape[2] if image.ndim == 3 else 1
+        expected = getattr(self.model, "n_features_in_", len(MODEL_BANDS))
+        if bands != expected:
+            raise ValueError(
+                f"Ảnh {os.path.basename(path)} có {bands} kênh; mô hình cần {expected} kênh Sentinel-2 L2A theo thứ tự "
+                f"{', '.join(MODEL_BANDS)} (Tải ảnh miễn phí > Sentinel-2 > \"10 kênh cho Phát hiện biến động\")."
+            )
+
     def detect_changes(self, before_path, after_path):
         """
         Phát hiện thay đổi giữa hai ảnh với mã hóa ma trận
@@ -277,10 +290,12 @@ class LandCoverChangeDetector:
         """
         print(f"🔍 Đang phân loại ảnh thời điểm trước: {before_path}")
         before_data, before_meta = self.preprocess_image(before_path)
+        self._check_bands(before_path, before_data)
         before_classified = self.classify_land_cover(before_data)
 
         print(f"🔍 Đang phân loại ảnh thời điểm sau: {after_path}")
         after_data, after_meta = self.preprocess_image(after_path)
+        self._check_bands(after_path, after_data)
         after_classified = self.classify_land_cover(after_data)
 
         print("📊 Đang mã hóa bản đồ thay đổi...")
@@ -365,30 +380,30 @@ class LandCoverChangeDetector:
         color_mapping = {
             # No Data và các giá trị không đổi
             0: (0, 0, 0, 255),          # Đen - No Data
-            11: (128, 128, 128, 255),   # Xám - Không đổi Đất trống
+            11: (128, 128, 128, 255),   # Xám - Không đổi Xây dựng
             22: (128, 128, 128, 255),   # Xám - Không đổi Thực vật
-            33: (128, 128, 128, 255),   # Xám - Không đổi Nước
-            44: (128, 128, 128, 255),   # Xám - Không đổi Xây dựng
+            33: (128, 128, 128, 255),   # Xám - Không đổi Đất trống
+            44: (128, 128, 128, 255),   # Xám - Không đổi Nước
 
-            # Thay đổi từ Đất trống (1x)
-            12: (144, 238, 144, 255),   # Xanh lá nhạt - Đất trống → Thực vật
-            13: (135, 206, 235, 255),   # Xanh da trời nhạt - Đất trống → Nước
-            14: (255, 182, 193, 255),   # Hồng nhạt - Đất trống → Xây dựng
+            # Thay đổi từ Xây dựng (1x)
+            12: (144, 238, 144, 255),   # Xanh lá nhạt - Xây dựng → Thực vật
+            13: (240, 128, 128, 255),   # Đỏ nhạt - Xây dựng → Đất trống
+            14: (176, 196, 222, 255),   # Xanh thép nhạt - Xây dựng → Nước
 
             # Thay đổi từ Thực vật (2x)
-            21: (255, 218, 185, 255),   # Cam nhạt - Thực vật → Đất trống
-            23: (175, 238, 238, 255),   # Cyan nhạt - Thực vật → Nước
-            24: (255, 192, 203, 255),   # Hồng phấn - Thực vật → Xây dựng
+            21: (255, 192, 203, 255),   # Hồng phấn - Thực vật → Xây dựng
+            23: (255, 218, 185, 255),   # Cam nhạt - Thực vật → Đất trống
+            24: (175, 238, 238, 255),   # Cyan nhạt - Thực vật → Nước
 
-            # Thay đổi từ Nước (3x)
-            31: (210, 180, 140, 255),   # Nâu nhạt - Nước → Đất trống
-            32: (152, 251, 152, 255),   # Xanh lá cây nhạt - Nước → Thực vật
-            34: (173, 216, 230, 255),   # Xanh dương nhạt - Nước → Xây dựng
+            # Thay đổi từ Đất trống (3x)
+            31: (255, 182, 193, 255),   # Hồng nhạt - Đất trống → Xây dựng
+            32: (152, 251, 152, 255),   # Xanh lá cây nhạt - Đất trống → Thực vật
+            34: (135, 206, 235, 255),   # Xanh da trời nhạt - Đất trống → Nước
 
-            # Thay đổi từ Xây dựng (4x)
-            41: (240, 128, 128, 255),   # Đỏ nhạt - Xây dựng → Đất trống
-            42: (144, 238, 144, 255),   # Xanh lá nhạt - Xây dựng → Thực vật
-            43: (176, 196, 222, 255),   # Xanh thép nhạt - Xây dựng → Nước
+            # Thay đổi từ Nước (4x)
+            41: (173, 216, 230, 255),   # Xanh dương nhạt - Nước → Xây dựng
+            42: (144, 238, 144, 255),   # Xanh lá nhạt - Nước → Thực vật
+            43: (210, 180, 140, 255),   # Nâu nhạt - Nước → Đất trống
         }
 
         # Chuyển đổi từ RGBA sang hex colors cho matplotlib
@@ -444,30 +459,30 @@ class LandCoverChangeDetector:
         color_map = {
             # No Data và các giá trị không đổi
             0: (0, 0, 0, 255),          # Đen - No Data
-            11: (128, 128, 128, 255),   # Xám - Không đổi Đất trống
+            11: (128, 128, 128, 255),   # Xám - Không đổi Xây dựng
             22: (128, 128, 128, 255),   # Xám - Không đổi Thực vật
-            33: (128, 128, 128, 255),   # Xám - Không đổi Nước
-            44: (128, 128, 128, 255),   # Xám - Không đổi Xây dựng
+            33: (128, 128, 128, 255),   # Xám - Không đổi Đất trống
+            44: (128, 128, 128, 255),   # Xám - Không đổi Nước
 
-            # Thay đổi từ Đất trống (1x)
-            12: (144, 238, 144, 255),   # Xanh lá nhạt - Đất trống → Thực vật
-            13: (135, 206, 235, 255),   # Xanh da trời nhạt - Đất trống → Nước
-            14: (255, 182, 193, 255),   # Hồng nhạt - Đất trống → Xây dựng
+            # Thay đổi từ Xây dựng (1x)
+            12: (144, 238, 144, 255),   # Xanh lá nhạt - Xây dựng → Thực vật
+            13: (240, 128, 128, 255),   # Đỏ nhạt - Xây dựng → Đất trống
+            14: (176, 196, 222, 255),   # Xanh thép nhạt - Xây dựng → Nước
 
             # Thay đổi từ Thực vật (2x)
-            21: (255, 218, 185, 255),   # Cam nhạt - Thực vật → Đất trống
-            23: (175, 238, 238, 255),   # Cyan nhạt - Thực vật → Nước
-            24: (255, 192, 203, 255),   # Hồng phấn - Thực vật → Xây dựng
+            21: (255, 192, 203, 255),   # Hồng phấn - Thực vật → Xây dựng
+            23: (255, 218, 185, 255),   # Cam nhạt - Thực vật → Đất trống
+            24: (175, 238, 238, 255),   # Cyan nhạt - Thực vật → Nước
 
-            # Thay đổi từ Nước (3x)
-            31: (210, 180, 140, 255),   # Nâu nhạt - Nước → Đất trống
-            32: (152, 251, 152, 255),   # Xanh lá cây nhạt - Nước → Thực vật
-            34: (173, 216, 230, 255),   # Xanh dương nhạt - Nước → Xây dựng
+            # Thay đổi từ Đất trống (3x)
+            31: (255, 182, 193, 255),   # Hồng nhạt - Đất trống → Xây dựng
+            32: (152, 251, 152, 255),   # Xanh lá cây nhạt - Đất trống → Thực vật
+            34: (135, 206, 235, 255),   # Xanh da trời nhạt - Đất trống → Nước
 
-            # Thay đổi từ Xây dựng (4x)
-            41: (240, 128, 128, 255),   # Đỏ nhạt - Xây dựng → Đất trống
-            42: (144, 238, 144, 255),   # Xanh lá nhạt - Xây dựng → Thực vật
-            43: (176, 196, 222, 255),   # Xanh thép nhạt - Xây dựng → Nước
+            # Thay đổi từ Nước (4x)
+            41: (173, 216, 230, 255),   # Xanh dương nhạt - Nước → Xây dựng
+            42: (144, 238, 144, 255),   # Xanh lá nhạt - Nước → Thực vật
+            43: (210, 180, 140, 255),   # Nâu nhạt - Nước → Đất trống
         }
 
         # Tạo bản sao của dữ liệu thay đổi và chuyển đổi sang uint8
@@ -494,25 +509,8 @@ class LandCoverChangeDetector:
                 # Áp dụng bảng màu (colormap) cho ảnh
                 dst.write_colormap(1, color_map)
 
-                # Thêm thông tin chú thích cho các lớp thay đổi
-                dst.update_tags(
-                    change_11="Không đổi: Đất trống",
-                    change_12="Đất trống → Thực vật",
-                    change_13="Đất trống → Nước",
-                    change_14="Đất trống → Xây dựng",
-                    change_21="Thực vật → Đất trống",
-                    change_22="Không đổi: Thực vật",
-                    change_23="Thực vật → Nước",
-                    change_24="Thực vật → Xây dựng",
-                    change_31="Nước → Đất trống",
-                    change_32="Nước → Thực vật",
-                    change_33="Không đổi: Nước",
-                    change_34="Nước → Xây dựng",
-                    change_41="Xây dựng → Đất trống",
-                    change_42="Xây dựng → Thực vật",
-                    change_43="Xây dựng → Nước",
-                    change_44="Không đổi: Xây dựng"
-                )
+                # Thêm thông tin chú thích cho các lớp thay đổi (từ CLASS_NAMES)
+                dst.update_tags(**{f"change_{code}": text for code, text in self.change_legend.items() if code})
 
             print(f"✅ Bản đồ thay đổi với style unique values đã được lưu tại: {colored_output_path}")
 
@@ -915,7 +913,7 @@ Tổng quan:
         """
         matrix_data = []
         classes = [1, 2, 3, 4]
-        class_names = ["Đất trống", "Thảm thực vật", "Nước", "Xây dựng"]
+        class_names = [CLASS_NAMES[c] for c in classes]
 
         for i, from_class in enumerate(classes):
             row_data = {'Từ\\Đến': class_names[i]}
