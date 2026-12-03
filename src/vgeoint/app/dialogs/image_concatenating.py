@@ -1,9 +1,11 @@
 """Port of ImageConcatenatingDialog.cpp."""
 
 import logging
+import os
 
-from qgis.core import QgsRasterFileWriter, QgsRasterLayer
-from qgis.PyQt.QtCore import QFileInfo, Qt, pyqtSignal
+import numpy as np
+from qgis.core import Qgis, QgsRasterBlock, QgsRasterFileWriter, QgsRasterLayer
+from qgis.PyQt.QtCore import QByteArray, QFileInfo, Qt, pyqtSignal
 from qgis.PyQt.QtWidgets import QApplication, QDialog, QFileDialog, QListWidgetItem
 
 from vgeoint.app.dialogs._feedback import notify_failure, notify_success
@@ -15,6 +17,28 @@ from vgeoint.common.utils import get_icon, settings
 Ui_ImageConcatenatingDialog = load_ui_class("app", "ImageConcatenatingDialog")
 log = logging.getLogger(__name__)
 USER_ROLE = Qt.ItemDataRole.UserRole
+
+# Qgis.DataType <-> numpy, to give the result the "widest" type of its bands (Byte + UInt16 -> UInt16,
+# any Float32 -> Float32...): the C++ used the first image's type, so the other images' values were cut off
+# (UInt16 -> 0..255) or turned into garbage (Float32, or a Byte band read into a UInt16 result).
+NUMPY_TYPES = {
+    Qgis.DataType.Byte: np.uint8, Qgis.DataType.Int8: np.int8, Qgis.DataType.UInt16: np.uint16,
+    Qgis.DataType.Int16: np.int16, Qgis.DataType.UInt32: np.uint32, Qgis.DataType.Int32: np.int32,
+    Qgis.DataType.Float32: np.float32, Qgis.DataType.Float64: np.float64,
+}
+QGIS_TYPES = {np.dtype(v): k for k, v in NUMPY_TYPES.items()}
+
+
+def widest_type(types: list) -> Qgis.DataType:
+    """The data type that holds every value of all the given band types (numpy promotion rules)."""
+    dtype = np.result_type(*[NUMPY_TYPES.get(t, np.float64) for t in types])
+    return QGIS_TYPES.get(np.dtype(dtype), Qgis.DataType.Float64)
+
+
+def tif_path(path: str) -> str:
+    """The result is always a GeoTIFF: give it a .tif extension (QgsRasterFileWriter writes GTiff anyway)."""
+    root, ext = os.path.splitext(path)
+    return path if ext.lower() in (".tif", ".tiff") else root + ".tif"
 
 
 class ImageConcatenatingDialog(QDialog, Ui_ImageConcatenatingDialog):
@@ -93,9 +117,10 @@ class ImageConcatenatingDialog(QDialog, Ui_ImageConcatenatingDialog):
         s = settings()
         directory = s.value("AddRasterLayer/Dir", QApplication.applicationDirPath())
         file_name, _ = QFileDialog.getSaveFileName(
-            self, "Đặt ảnh kết quả", directory, "Rasters (*.tif *.tiff *.png *.jpg)"
+            self, "Đặt ảnh kết quả", directory, "GeoTIFF (*.tif *.tiff)"
         )
         if file_name:
+            file_name = tif_path(file_name)
             self.outputFileNameLedr.setText(file_name)
             s.setValue("AddRasterLayer/Dir", QFileInfo(file_name).dir().path())
 
@@ -115,6 +140,8 @@ class ImageConcatenatingDialog(QDialog, Ui_ImageConcatenatingDialog):
         output = self.outputFileNameLedr.text().strip()
         if not output:
             return self._fail("Chưa đặt ảnh kết quả")
+        output = tif_path(output)
+        self.outputFileNameLedr.setText(output)
 
         raster_layers = self._selected_layers()
         extent = raster_layers[0].extent()
@@ -143,7 +170,8 @@ class ImageConcatenatingDialog(QDialog, Ui_ImageConcatenatingDialog):
         width = raster_layers[0].width()
         height = raster_layers[0].height()
         crs = raster_layers[0].crs()
-        data_type = providers[0].dataType(1)
+        data_type = widest_type([p.dataType(i + 1) for p in providers for i in range(p.bandCount())])
+        dtype = NUMPY_TYPES[data_type] if data_type in NUMPY_TYPES else np.float64
         extent = raster_layers[0].extent()
 
         writer = QgsRasterFileWriter(output)
@@ -157,7 +185,17 @@ class ImageConcatenatingDialog(QDialog, Ui_ImageConcatenatingDialog):
         for provider in providers:
             for i in range(provider.bandCount()):
                 block = provider.block(i + 1, extent, width, height)
-                out_provider.writeBlock(block, band_idx)
+                if block.dataType() != data_type:
+                    # raw buffer: QgsRasterBlock.as_numpy() reads Byte as signed int8 (200 -> -56)
+                    raw = np.frombuffer(bytes(block.data()), NUMPY_TYPES[block.dataType()])
+                    values = raw.reshape(height, width).astype(dtype)
+                    block = QgsRasterBlock(data_type, width, height)
+                    block.setData(QByteArray(np.ascontiguousarray(values).tobytes()))
+                if not out_provider.writeBlock(block, band_idx):
+                    log.critical("Writing band %d failed", band_idx)
+                    del out_provider
+                    self.progressBar.hide()
+                    return False
                 band_idx += 1
                 self.progressBar.setValue((band_idx - 1) * 100 // band_count)
         del out_provider  # đóng file (delete outputDataProv)

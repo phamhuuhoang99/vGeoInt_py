@@ -187,6 +187,60 @@ def test_image_concatenating_mismatch(window, qtbot, tmp_path):
     assert "không cùng khu vực" in dlg.noticeLbl.text()
 
 
+def test_image_concatenating_mixed_types(window, qtbot, tmp_path):
+    """Byte + UInt16 + Float32 -> Float32 result keeping every value; .png name -> GeoTIFF .tif."""
+    from vgeoint.app.dialogs.image_concatenating import ImageConcatenatingDialog, widest_type
+    from qgis.core import Qgis
+
+    assert widest_type([Qgis.DataType.Byte, Qgis.DataType.UInt16]) == Qgis.DataType.UInt16
+    assert widest_type([Qgis.DataType.UInt16, Qgis.DataType.Float32]) == Qgis.DataType.Float32
+    assert widest_type([Qgis.DataType.Byte]) == Qgis.DataType.Byte
+
+    byte = make_raster(tmp_path / "byte.tif", bands=1, dtype="Byte", seed=1)
+    u16 = make_raster(tmp_path / "u16.tif", bands=1, dtype="UInt16", seed=2)
+    ds = gdal.Open(u16, 1)
+    ds.GetRasterBand(1).WriteArray((np.arange(64 * 48).reshape(48, 64) * 3).astype(np.uint16))  # up to 9213
+    ds = None
+    f32 = make_raster(tmp_path / "f32.tif", bands=1, dtype="Float32", seed=3)
+    ds = gdal.Open(f32, 1)
+    ds.GetRasterBand(1).WriteArray(np.full((48, 64), -0.37, np.float32))
+    ds = None
+    for path in (byte, u16, f32):
+        _add_raster(window, qtbot, path)
+    dlg = _std(ImageConcatenatingDialog, window)
+    names = [dlg.rasterLayerCbx.itemText(i) for i in range(dlg.rasterLayerCbx.count())]
+    for name in ("byte", "u16", "f32"):
+        dlg.rasterLayerCbx.setCurrentIndex(names.index(name))
+        dlg.addBtn.click()
+    dlg.outputFileNameLedr.setText(str(tmp_path / "mixed.png"))
+    assert dlg.apply(), dlg.noticeLbl.text()
+    out = str(tmp_path / "mixed.tif")
+    assert dlg.outputFileNameLedr.text() == out and dlg.output_files == [out]
+    assert not (tmp_path / "mixed.png").exists()
+    result = gdal.Open(out)
+    assert result.GetDriver().ShortName == "GTiff" and result.RasterCount == 3
+    assert {gdal.GetDataTypeName(result.GetRasterBand(i + 1).DataType) for i in range(3)} == {"Float32"}
+    for i, src in enumerate((byte, u16, f32)):
+        expected = gdal.Open(src).ReadAsArray().astype(np.float32)
+        assert np.array_equal(result.GetRasterBand(i + 1).ReadAsArray(), expected)
+
+
+def test_image_concatenating_tif_only_dialog(window, qtbot, tmp_path, monkeypatch):
+    from vgeoint.app.dialogs.image_concatenating import ImageConcatenatingDialog
+
+    seen = {}
+
+    def save(parent, title, directory, filters):
+        seen["filters"] = filters
+        return str(tmp_path / "x.jpg"), ""
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", save)
+    dlg = _std(ImageConcatenatingDialog, window)
+    dlg.selectFileNameBtn.click()
+    assert "png" not in seen["filters"] and "jpg" not in seen["filters"]
+    assert dlg.outputFileNameLedr.text() == str(tmp_path / "x.tif")
+
+
 def _points_layer():
     layer = QgsVectorLayer("Point?crs=EPSG:4326&field=id:integer&field=ten:string", "pts", "memory")
     f = QgsFeature(layer.fields())

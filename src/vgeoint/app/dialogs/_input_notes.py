@@ -44,8 +44,9 @@ INPUT_NOTES: dict[str, list[str]] = {
     ],
     "ImageConcatenatingDialog": [
         "Danh sách các lớp raster trên bản đồ, theo thứ tự kênh mong muốn (dùng nút lên/xuống).",
-        "Các ảnh phải <b>cùng vùng phủ và hệ tọa độ</b>, nên cùng kích thước và kiểu dữ liệu.",
-        "Kết quả: 1 ảnh nhiều kênh, kênh xếp theo thứ tự danh sách.",
+        "Các ảnh phải <b>cùng vùng phủ và hệ tọa độ</b>; ảnh khác độ phân giải được lấy mẫu lại theo ảnh đầu tiên.",
+        "Kết quả: 1 ảnh GeoTIFF (.tif) nhiều kênh theo thứ tự danh sách, kiểu dữ liệu đủ chứa mọi kênh "
+        "(ví dụ Byte + UInt16 → UInt16).",
     ],
     "ColorSpaceConvertionDialog": [
         "1 lớp ảnh raster <b>8 bit</b>, có ít nhất 3 kênh (kênh 1-2-3 = R-G-B); CMYK → RGB cần 4 kênh.",
