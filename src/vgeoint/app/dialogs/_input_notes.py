@@ -35,7 +35,8 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Kết quả: 1 ảnh GeoTIFF (.tif) số thực Float32; chia cho 0 hay vùng không dữ liệu thành nodata.",
     ],
     "BrightnessContrastDialog": [
-        "1 lớp ảnh raster trên bản đồ (mọi loại ảnh); chỉ đổi cách hiển thị, không tạo file mới.",
+        "1 lớp ảnh raster trong dự án (mọi loại ảnh, kể cả lớp đang tắt); chỉ đổi cách hiển thị, không tạo file mới.",
+        "Kéo thanh trượt để xem trước; <b>Xác nhận/Đồng ý</b> giữ thay đổi, <b>Hủy</b> trả lại như cũ.",
     ],
     # ---- Công cụ
     "ImageFilterDialog": [

@@ -202,6 +202,97 @@ def test_brightness_contrast(raster_window):
     assert dlg2.brightnessSdr.value() == 0 and dlg2.contrastSdr.value() == 0
 
 
+
+def _bc(window):
+    from vgeoint.app.dialogs.brightness_contrast import BrightnessContrastDialog
+
+    return _std(BrightnessContrastDialog, window)
+
+
+def _filter(window, name=None):
+    layers = _raster_layers(window)
+    layer = [lyr for lyr in layers if lyr.name() == name][0] if name else layers[0]
+    f = layer.brightnessFilter()
+    return f.brightness(), f.contrast(), f.gamma()
+
+
+def test_brightness_contrast_range_matches_qgis(raster_window):
+    dlg = _bc(raster_window)
+    assert (dlg.contrastSdr.minimum(), dlg.contrastSdr.maximum()) == (-100, 100)
+    assert (dlg.contrastSbx.minimum(), dlg.contrastSbx.maximum()) == (-100, 100)
+    assert (dlg.brightnessSdr.minimum(), dlg.brightnessSdr.maximum()) == (-255, 255)
+
+
+def test_brightness_contrast_preview_and_cancel(raster_window):
+    w = raster_window
+    dlg = _bc(w)
+    dlg.brightnessSdr.setValue(30)
+    dlg.contrastSdr.setValue(20)
+    assert _filter(w)[:2] == (30, 20)  # live preview, no Apply needed
+    dlg.cancelBtn.click()
+    assert _filter(w) == (0, 0, 1.0)
+
+    dlg = _bc(w)
+    dlg.brightnessSdr.setValue(40)
+    dlg.applyBtn.click()
+    dlg.brightnessSdr.setValue(-60)
+    dlg.reject()  # cancel goes back to the last applied values
+    assert _filter(w)[0] == 40
+
+    dlg = _bc(w)
+    dlg.contrastSdr.setValue(-10)
+    dlg.close()  # window X also restores
+    assert _filter(w)[1] == 0
+
+
+def test_brightness_contrast_ok_keeps_and_marks_project(raster_window):
+    w = raster_window
+    QgsProject.instance().setDirty(False)
+    layer = _raster_layers(w)[0]
+    styles = []
+    layer.styleChanged.connect(lambda: styles.append(1))
+    dlg = _bc(w)
+    dlg.contrastSdr.setValue(25)
+    assert not QgsProject.instance().isDirty()  # preview alone does not modify the project
+    dlg.okBtn.click()
+    assert _filter(w)[1] == 25 and QgsProject.instance().isDirty() and styles
+
+
+def test_brightness_contrast_gamma(raster_window):
+    from vgeoint.app.dialogs.brightness_contrast import gamma_to_slider, slider_to_gamma
+
+    w = raster_window
+    dlg = _bc(w)
+    assert dlg.gammaSbx.value() == 1.0 and dlg.gammaSdr.value() == 0
+    dlg.gammaSdr.setValue(50)
+    assert dlg.gammaSbx.value() == slider_to_gamma(50) == 3.16
+    dlg.gammaSbx.setValue(0.5)
+    assert dlg.gammaSdr.value() == gamma_to_slider(0.5)
+    dlg.applyBtn.click()
+    assert _filter(w)[2] == 0.5
+    dlg2 = _bc(w)
+    assert dlg2.gammaSbx.value() == 0.5
+    dlg2.gammaDefaultBtn.click()
+    assert dlg2.gammaSbx.value() == 1.0 and _filter(w)[2] == 1.0
+    dlg2.reject()
+    assert _filter(w)[2] == 0.5
+
+
+def test_brightness_contrast_hidden_layer_and_switch(window, qtbot, tmp_path):
+    _add_raster(window, qtbot, make_raster(tmp_path / "a.tif", seed=1))
+    _add_raster(window, qtbot, make_raster(tmp_path / "b.tif", seed=2))
+    hidden = [lyr for lyr in _raster_layers(window) if lyr.name() == "b"][0]
+    QgsProject.instance().layerTreeRoot().findLayer(hidden.id()).setItemVisibilityChecked(False)
+    window.layer_tree_map_canvas_bridge.setCanvasLayers()
+    window.layer_tree_view.setCurrentLayer(hidden)
+    dlg = _bc(window)
+    assert dlg.rasterLayerCbx.count() == 2 and dlg.rasterLayerCbx.currentData() is hidden
+    dlg.brightnessSdr.setValue(70)
+    assert _filter(window, "b")[0] == 70
+    dlg.rasterLayerCbx.setCurrentIndex(1 - dlg.rasterLayerCbx.currentIndex())  # switch: preview on "b" dropped
+    assert _filter(window, "b")[0] == 0 and dlg.brightnessSdr.value() == 0
+    assert _filter(window, "a")[0] == 0
+
 def test_image_split(raster_window, sample_raster, tmp_path, monkeypatch):
     from vgeoint.app.dialogs.image_split import ImageSplitDialog
 
