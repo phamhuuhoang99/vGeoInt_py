@@ -58,7 +58,7 @@ from vgeoint.app.maptools.cursor_tool import CursorTool
 from vgeoint.app.maptools.edit_tools import MoveFeatureTool, SelectFeatureTool, VertexEditTool
 from vgeoint.app.maptools.measure import MeasureTool
 from vgeoint.app.menu_bar import MenuBar
-from vgeoint.app.overview import OverviewSync
+from vgeoint.app.overview import OverviewSync, ViewMarker
 from vgeoint.app.plugins import load_plugins
 from vgeoint.app.status_widgets import CoordinateWidget, ScaleWidget
 from vgeoint.common.defines import CATALOG_NAME, ENGINE_NAME, SOFT_NAME, VERSION
@@ -459,6 +459,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.layer_tree_map_canvas_bridge.setOverviewCanvas(overview)
         self.overview_sync = OverviewSync(
             self.project, self.layer_tree_map_canvas_bridge, self.map_canvas, overview, self)
+        self.overview_marker = ViewMarker(overview)  # frame never vanishes when zoomed in far
         # Tạo Action cho phép đóng mở widget này
         show_overview_action = self.overview_widget.toggleViewAction()
         show_overview_action.setText("Cửa sổ tổng quan")
