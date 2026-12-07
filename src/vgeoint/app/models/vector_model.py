@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from qgis.core import Qgis, QgsProviderRegistry, QgsVectorFileWriter, QgsVectorLayer
+from qgis.core import Qgis, QgsProviderRegistry, QgsVectorLayer
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog
 
 from vgeoint.common.utils import message_timeout, settings
@@ -43,33 +43,3 @@ class VectorModel:
         view.setCurrentLayer(layer)
         view.selectedLayerNodes()[0].setCustomProperty("overview", 1)
         return True
-
-    def save_as(self, layer: QgsVectorLayer):
-        s = settings()
-        directory = s.value("SaveVector/Dir", QApplication.applicationDirPath())
-        file_name, _ = QFileDialog.getSaveFileName(
-            self.main_window, "Lưu Shapefile", directory, "ESRI Shapefile (*.shp)"
-        )
-        if not file_name:
-            return
-
-        options = QgsVectorFileWriter.SaveVectorOptions()
-        options.driverName = QgsVectorFileWriter.driverForExtension("shp")
-        options.fileEncoding = layer.dataProvider().encoding()
-        error = QgsVectorFileWriter.writeAsVectorFormatV3(layer, file_name, layer.transformContext(), options)[0]
-
-        store_dir = str(Path(file_name).parent)
-        if store_dir != directory:
-            s.setValue("SaveVector/Dir", store_dir)
-
-        if error == QgsVectorFileWriter.WriterError.NoError:
-            self.main_window.message_bar.pushMessage(
-                "Lưu vector layer", f"Đã lưu thành công: {file_name}. ", Qgis.MessageLevel.Info, message_timeout()
-            )
-        else:
-            self.main_window.message_bar.pushMessage(
-                "Lưu vector layer",
-                f"Lưu {file_name} thất bại, mã lỗi {error.value}",
-                Qgis.MessageLevel.Critical,
-                message_timeout(),
-            )

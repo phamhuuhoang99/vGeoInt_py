@@ -2,14 +2,7 @@
 
 from pathlib import Path
 
-from qgis.core import (
-    Qgis,
-    QgsCoordinateTransformContext,
-    QgsProviderRegistry,
-    QgsRasterBlockFeedback,
-    QgsRasterFileWriter,
-    QgsRasterLayer,
-)
+from qgis.core import Qgis, QgsProviderRegistry, QgsRasterLayer
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog
 
 from vgeoint.common.utils import message_timeout, settings
@@ -49,34 +42,3 @@ class RasterModel:
         view.setCurrentLayer(layer)
         view.selectedLayerNodes()[0].setCustomProperty("overview", 1)
         return True
-
-    def save_as(self, layer: QgsRasterLayer):
-        s = settings()
-        directory = s.value("SaveImage/Dir", QApplication.applicationDirPath())
-        file_name, _ = QFileDialog.getSaveFileName(
-            self.main_window, "Lưu ảnh", directory, "Rasters (*.tif *.tiff *.png *.jpg)"
-        )
-        if not file_name:
-            return
-
-        writer = QgsRasterFileWriter(file_name)
-        feedback = QgsRasterBlockFeedback()
-        result = writer.writeRaster(
-            layer.pipe(), layer.width(), layer.height(), layer.extent(), layer.crs(),
-            QgsCoordinateTransformContext(), feedback,
-        )
-        store_dir = str(Path(file_name).parent)
-        if store_dir != directory:
-            s.setValue("SaveImage/Dir", store_dir)
-
-        if result == Qgis.RasterFileWriterResult.Success:
-            self.main_window.message_bar.pushMessage(
-                "Lưu raster layer", f"Đã lưu thành công: {file_name}. ", Qgis.MessageLevel.Info, message_timeout()
-            )
-        else:
-            self.main_window.message_bar.pushMessage(
-                "Lưu raster layer",
-                f"Lưu {file_name} thất bại, mã lỗi {result.value}",
-                Qgis.MessageLevel.Critical,
-                message_timeout(),
-            )

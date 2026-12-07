@@ -122,6 +122,7 @@ class MenuBar:
         self.image_split_act = _action("SplitImage.svg", "Tách kênh ảnh", m)
         self.image_concatenating_act = _action("ConcatenateImages.svg", "Gộp kênh ảnh", m)
         self.color_space_convertion_act = _action("ColorSpace.svg", "Chuyển đổi không gian màu", m)
+        self.format_conversion_act = _action("SaveAs.svg", "Chuyển đổi định dạng dữ liệu", m)
         # not in the C++ app
         self.image_enhancement_act = _action("BrightnessContrast.svg", "Tăng cường ảnh", m)
         self.pca_act = _action("Band.svg", "Phân tích thành phần chính (PCA)", m)
@@ -136,6 +137,7 @@ class MenuBar:
         # (the old single-model tool stays connected for its callers).
         self.tank_detection_act = _action("tank_detection.svg", "Phát hiện xe tăng", m)
         self.image_blending_act = _action("ImageBlending.svg", "Trộn ảnh", m)
+        # Not in the "Công cụ" menu any more (metadata: File menu / layer panel), only connected.
         self.view_metadata_act = _action("Metadata.svg", "Xem metadata", m)
         self.auto_classification_act = _action("Classification.svg", "Phân loại tự động", m)
         # Not in the menu itself (same as C++), only connected.
@@ -146,6 +148,7 @@ class MenuBar:
             self.image_split_act,
             self.image_concatenating_act,
             self.color_space_convertion_act,
+            self.format_conversion_act,
             self.image_enhancement_act,
             self.pca_act,
             self.change_detection_act,
@@ -155,7 +158,6 @@ class MenuBar:
             self.vehicle_tracking_act,
             self.building_segmentation_act,
             self.image_blending_act,
-            self.view_metadata_act,
             self.auto_classification_act,
         ):
             m.addAction(act)

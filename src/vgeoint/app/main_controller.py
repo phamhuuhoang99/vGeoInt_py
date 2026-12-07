@@ -11,7 +11,6 @@ from qgis.core import (
     QgsCoordinateReferenceSystem,
     QgsCoordinateTransform,
     QgsProject,
-    QgsRasterLayer,
     QgsRectangle,
     QgsVectorLayer,
 )
@@ -60,11 +59,13 @@ class MainController:
         self.layer_panel_model.remove_layer()
 
     def save_as(self):
-        layer = self.main_window.active_layer()
-        if isinstance(layer, QgsRasterLayer):
-            self.raster_model.save_as(layer)
-        elif isinstance(layer, QgsVectorLayer):
-            self.vector_model.save_as(layer)
+        """File → Export / menu of a layer: the format conversion dialog on the current layer."""
+        self.format_conversion()
+
+    def format_conversion(self):
+        mw = self.main_window
+        return self._exec_dialog("format_conversion", "FormatConversionDialog", mw, mw.map_canvas,
+                                 mw.layer_tree_view, mw.active_layer())
 
     # --------------------------------------------------------------- project
     def new_project(self):

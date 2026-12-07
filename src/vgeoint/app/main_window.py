@@ -1001,7 +1001,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         if metadata_act is not None:
             file_menu.addAction(metadata_act)
             self.mainToolBar.addAction(metadata_act)
-        file_action("SaveAs.svg", "Xuất ra với tên...", mc.save_as)
+        file_action("SaveAs.svg", "Export", mc.save_as)
         file_action("ExportPdf.svg", "Xuất bản đồ (PDF, GeoTIFF...)", mc.save_map_as_pdf)
 
         file_menu.addSeparator()
@@ -1138,6 +1138,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             # Tool menu
             mb.image_filter_act: mc.image_filter,
             mb.image_split_act: mc.image_split,
+            mb.format_conversion_act: mc.format_conversion,
             mb.color_space_convertion_act: mc.color_space_convertion,
             mb.image_enhancement_act: mc.image_enhancement,
             mb.pca_act: mc.pca,

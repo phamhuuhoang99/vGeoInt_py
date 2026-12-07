@@ -88,7 +88,7 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
         rename_action.setIcon(get_icon("Rename.svg"))
         menu.addAction(rename_action)
 
-        save_as_action = QAction(get_icon("SaveAs.svg"), "Xuất ra với tên...", menu)
+        save_as_action = QAction(get_icon("SaveAs.svg"), "Export", menu)
         save_as_action.triggered.connect(self.main_controller.save_as)
         menu.addAction(save_as_action)
 

@@ -146,7 +146,7 @@ def test_pca_needs_two_bands(raster_window):
 def test_menu_items(window):
     tools = [a.text() for a in window.menu_bar_.tool_menu.actions()]
     i = tools.index("Chuyển đổi không gian màu")
-    assert tools[i + 1:i + 3] == ["Tăng cường ảnh", "Phân tích thành phần chính (PCA)"]
+    assert tools[i + 1:i + 4] == ["Chuyển đổi định dạng dữ liệu", "Tăng cường ảnh", "Phân tích thành phần chính (PCA)"]
 
 
 # ----------------------------------------------------------------- safety, memory, units, names
