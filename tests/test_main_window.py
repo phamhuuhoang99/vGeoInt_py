@@ -31,7 +31,7 @@ def test_file_menu(window):
         "vGeoEngine",
         "-",
         "Cài đặt chung",
-        "Xuất ra với tên...",
+        "Export",
         "Xuất bản đồ (PDF, GeoTIFF...)",
         "-",
         "Thoát",
@@ -173,8 +173,8 @@ def test_toggle_follows_save_button_and_auto_layer(window, monkeypatch):
     assert act.isChecked() and "Điểm" in act.toolTip()
 
     save_act = [a for a in window.menu_bar_.vector_menu.actions() if a.text() == "Lưu thay đổi"][0]
-    save_act.trigger()  # "No" -> roll back, leaves edit mode
-    assert not act.isChecked()
+    save_act.trigger()  # "No" -> discard the changes; the layer stays in edit mode
+    assert act.isChecked() and layer.isEditable()
 
 
 def test_toggle_unchecks_when_edited_layer_removed(window, qtbot):
@@ -306,11 +306,26 @@ def test_create_features_list_vietnamese_order(window):
     assert names == ["bản đồ", "Data", "Đường giao thông", "Giếng khoan", "Hồ chứa"]
 
 
+def _temporary_layer_no_drawing(monkeypatch):
+    """Answer "Tạo lớp mới" with a temporary layer without fields, without starting to draw."""
+    from vgeoint.app.dialogs.new_layer import NewLayerDialog
+
+    def fake_exec(dialog):
+        dialog.set_storage("memory")
+        dialog.start_drawing_chk.setChecked(False)
+        while dialog.table.rowCount():  # no fields: drawing asks no attributes
+            dialog.remove_selected_fields()
+        return dialog.apply()
+
+    monkeypatch.setattr(NewLayerDialog, "exec", fake_exec)
+
+
 @pytest.mark.parametrize("geom_type, name, wkb", [("Point", "Điểm", 1), ("Line", "Đường", 2), ("Polygon", "Vùng", 3)])
-def test_add_layer_button_only_adds_layer(window, geom_type, name, wkb):
-    """"Thêm đối tượng điểm/đường/vùng" only adds an empty layer: no question, no editing, no tool."""
+def test_add_layer_button_without_drawing(window, monkeypatch, geom_type, name, wkb):
+    """"Thêm đối tượng điểm/đường/vùng" -> "Tạo lớp mới"; with "Vẽ ngay" off: no editing, no tool."""
     from qgis.core import Qgis, QgsWkbTypes
 
+    _temporary_layer_no_drawing(monkeypatch)
     tool_before = window.map_canvas.mapTool()
     window.add_feature_acts[getattr(Qgis.GeometryType, geom_type)].trigger()
     layer = window.layer_tree_view.currentLayer()
@@ -323,10 +338,11 @@ def test_add_layer_button_only_adds_layer(window, geom_type, name, wkb):
     assert window.layer_tree_view.currentLayer().name() == f"{name} 2"
 
 
-def test_arcgis_workflow_add_layer_edit_create_draw(window):
+def test_arcgis_workflow_add_layer_edit_create_draw(window, monkeypatch):
     """Add layer -> Bật chỉnh sửa -> Tạo đối tượng -> pick layer -> draw."""
     from qgis.core import Qgis, QgsFeature, QgsGeometry, QgsPointXY
 
+    _temporary_layer_no_drawing(monkeypatch)
     window.add_feature_acts[Qgis.GeometryType.Point].trigger()
     layer = window.layer_tree_view.currentLayer()
     window.toggle_editing_act.trigger()

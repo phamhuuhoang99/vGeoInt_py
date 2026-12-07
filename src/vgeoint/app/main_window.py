@@ -34,7 +34,7 @@ from qgis.gui import (
 )
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QSize, Qt, QTimer
-from qgis.PyQt.QtGui import QAction, QColor, QCursor, QIcon
+from qgis.PyQt.QtGui import QAction, QColor, QCursor, QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import (
     QDockWidget,
     QGridLayout,
@@ -614,8 +614,24 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         tb.addAction(save_editing_act)
         vector_menu.addAction(save_editing_act)
 
-        # ArcGIS-like workflow (differs from the C++ app): these buttons only add a new empty layer of
-        # that geometry type; drawing starts from "Bật/tắt chỉnh sửa" -> "Tạo đối tượng" -> pick layer.
+        # Undo / redo of the edited layer (not in the C++ app): its edit buffer keeps every change.
+        self.undo_act = QAction(get_icon("mActionUndo.svg"), "Hoàn tác", tb)
+        self.undo_act.setShortcut(QKeySequence.StandardKey.Undo)
+        self.redo_act = QAction(get_icon("mActionRedo.svg"), "Làm lại", tb)
+        self.redo_act.setShortcuts([QKeySequence("Ctrl+Y"), QKeySequence("Ctrl+Shift+Z")])
+        for act, tip in ((self.undo_act, "Hoàn tác thay đổi vừa làm (Ctrl+Z)"),
+                         (self.redo_act, "Làm lại thay đổi vừa hoàn tác (Ctrl+Y)")):
+            act.setToolTip(tip)
+            act.setEnabled(False)
+            tb.addAction(act)
+            vector_menu.addAction(act)
+            self.addAction(act)  # the shortcut works wherever the focus is in the main window
+        self.undo_act.triggered.connect(lambda: self._undo_redo(undo=True))
+        self.redo_act.triggered.connect(lambda: self._undo_redo(undo=False))
+        self._undo_stack = None
+
+        # Differs from the C++ app: these buttons open "Tạo lớp mới" (name, file / temporary, CRS, fields);
+        # the new layer can be drawn on right away.
         self.add_tools = {
             Qgis.GeometryType.Point: self.tool_add_point_feature,
             Qgis.GeometryType.Line: self.tool_add_line_feature,
@@ -627,17 +643,76 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             ("AddPolygon.svg", "Thêm đối tượng vùng", Qgis.GeometryType.Polygon),
         ):
             act = QAction(get_icon(icon), text, tb)
-            act.setToolTip(f"{text}: tạo lớp mới (để vẽ: Bật chỉnh sửa → Tạo đối tượng)")
+            act.setToolTip(f"{text}: tạo lớp mới (tên, nơi lưu, hệ tọa độ, trường thuộc tính)")
             tb.addAction(act)
             vector_menu.addAction(act)
             self.add_feature_acts[geom] = act
-            act.triggered.connect(lambda _c=False, g=geom: self.add_geometry_layer(g))
+            act.triggered.connect(lambda _c=False, g=geom: self.new_geometry_layer(g))
 
         start_editing_act.triggered.connect(self._toggle_editing)
         save_editing_act.triggered.connect(self._save_editing)
         self.sync_editing_state()
         # The C++ "Chọn đối tượng" / "Xóa đối tượng" buttons were removed: selecting and deleting
         # features is done with the Chọn / Xóa tools of the "Tạo đối tượng" panel.
+
+    # ------------------------------------------------------------ undo / redo
+    def _watch_undo_stack(self, layer):
+        stack = layer.undoStack() if layer is not None else None
+        if stack is not self._undo_stack:
+            if self._undo_stack is not None:
+                try:
+                    self._undo_stack.indexChanged.disconnect(self._update_undo_actions)
+                except (TypeError, RuntimeError):
+                    pass
+            self._undo_stack = stack
+            if stack is not None:
+                stack.indexChanged.connect(self._update_undo_actions)
+        self._update_undo_actions()
+
+    def _update_undo_actions(self, *_):
+        stack = self._undo_stack
+        try:
+            can_undo, can_redo = (stack.canUndo(), stack.canRedo()) if stack is not None else (False, False)
+            undo_text, redo_text = (stack.undoText(), stack.redoText()) if stack is not None else ("", "")
+        except RuntimeError:  # layer deleted
+            self._undo_stack, can_undo, can_redo, undo_text, redo_text = None, False, False, "", ""
+        self.undo_act.setEnabled(can_undo)
+        self.redo_act.setEnabled(can_redo)
+        self.undo_act.setToolTip("Hoàn tác" + (f": {undo_text}" if undo_text else "") + " (Ctrl+Z)")
+        self.redo_act.setToolTip("Làm lại" + (f": {redo_text}" if redo_text else "") + " (Ctrl+Y)")
+
+    def _undo_redo(self, undo: bool):
+        layer = self.vector_layer_editing()
+        if layer is None:
+            return
+        stack = layer.undoStack()
+        if undo and stack.canUndo():
+            stack.undo()
+        elif not undo and stack.canRedo():
+            stack.redo()
+        layer.triggerRepaint()
+
+    # ------------------------------------------------------------ saving
+    @staticmethod
+    def commit_error_text(layer) -> str:
+        """Why commitChanges() failed, in a few words (the provider's messages, without the summary lines)."""
+        lines = [line.strip() for line in layer.commitErrors() if line.strip()]
+        detail = [line for line in lines if not line.endswith(":") and not line.startswith(("ERROR:", "SUCCESS:"))]
+        text = "; ".join(detail or lines)
+        return text[:400] + ("..." if len(text) > 400 else "")
+
+    def _commit(self, title: str, vlayer, stop_editing: bool) -> bool:
+        if vlayer.commitChanges(stop_editing):
+            text = "Đã lưu thay đổi"
+            if vlayer.providerType() == "memory":
+                # Temporary layers ("Thêm đối tượng điểm/đường/vùng") live in memory only.
+                self._push(title, f"{text} vào lớp tạm \"{vlayer.name()}\" (chỉ trong bộ nhớ, đóng phần mềm sẽ mất): "
+                           "nhấn chuột phải lên lớp → Export để lưu ra file.", Qgis.MessageLevel.Warning)
+            else:
+                self._push(title, text, Qgis.MessageLevel.Info)
+            return True
+        self._push(title, "Lưu thất bại: " + self.commit_error_text(vlayer), Qgis.MessageLevel.Critical)
+        return False
 
     def _push(self, title: str, text: str, level: Qgis.MessageLevel):
         self.message_bar.pushMessage(title, text, level, message_timeout())
@@ -667,10 +742,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             Btn.Yes | Btn.No | Btn.Cancel,
         )
         if result == Btn.Yes:
-            if vlayer.commitChanges():
-                self._push(title, "Đã lưu thay đổi", Qgis.MessageLevel.Info)
-            else:
-                self._push(title, "Lưu thất bại: " + "; ".join(vlayer.commitErrors()), Qgis.MessageLevel.Critical)
+            self._commit(title, vlayer, stop_editing=True)
         elif result == Btn.No:
             vlayer.rollBack()
 
@@ -698,6 +770,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         else:
             act.setToolTip("Bật chỉnh sửa")
         self.create_features_panel.refresh(layer)
+        if hasattr(self, "undo_act"):
+            self._watch_undo_stack(layer)
         # "Tạo đối tượng" only works inside an edit session; its tools need an edited layer.
         self.create_features_act.setEnabled(session)
         for act in getattr(self, "edit_actions", {}).values():
@@ -797,15 +871,18 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         result = QMessageBox.question(
             self, title, "Bạn có muốn lưu lại các thay đổi không?", Btn.Yes | Btn.No | Btn.Cancel
         )
+        # The layer stays in edit mode after saving or discarding (the C++ left it: drawing on needed the
+        # pencil again).
         if result == Btn.Yes:
             if not vlayer.isModified():
                 self._push(title, "Không có thay đổi nào để lưu", Qgis.MessageLevel.Info)
-            elif vlayer.commitChanges():
-                self._push(title, "Thành công", Qgis.MessageLevel.Info)
             else:
-                self._push(title, "Thất bại", Qgis.MessageLevel.Critical)
+                self._commit(title, vlayer, stop_editing=False)
         elif result == Btn.No:
-            vlayer.rollBack()
+            vlayer.rollBack(False)
+            vlayer.triggerRepaint()
+            self._push(title, "Đã bỏ các thay đổi chưa lưu", Qgis.MessageLevel.Info)
+        self._update_undo_actions()
 
     # ------------------------------------------------- create / modify features
     def create_edit_actions(self):
@@ -1276,6 +1353,24 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             if isinstance(layer, QgsVectorLayer) and layer.isEditable():
                 return layer
         return None
+
+    def new_geometry_layer(self, geometry_type: Qgis.GeometryType) -> QgsVectorLayer | None:
+        """"Thêm đối tượng điểm/đường/vùng": the "Tạo lớp mới" dialog, then (optionally) draw on the layer."""
+        from vgeoint.app.dialogs.new_layer import GEOMETRIES, NewLayerDialog
+
+        dialog = NewLayerDialog(self, geometry_type, self.project.crs(), self.project)
+        if not dialog.exec() or dialog.layer is None:
+            return None
+        layer = dialog.layer
+        self.main_controller.vector_model.add_vector_layer(layer)
+        where = "lớp tạm trong bộ nhớ" if layer.providerType() == "memory" else layer.source().split("|")[0]
+        self._push(f"Thêm {GEOMETRIES[geometry_type][0]}", f"Đã tạo lớp \"{layer.name()}\" ({where})",
+                   Qgis.MessageLevel.Info)
+        if dialog.start_drawing():
+            self.start_creating(layer)
+            if layer.isEditable():
+                self.create_features_panel.show()
+        return layer
 
     def add_geometry_layer(self, geometry_type: Qgis.GeometryType) -> QgsVectorLayer | None:
         """Add a new empty (temporary) layer of that geometry type ("Thêm đối tượng điểm/đường/vùng").

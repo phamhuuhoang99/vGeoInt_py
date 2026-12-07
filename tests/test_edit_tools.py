@@ -89,8 +89,9 @@ def test_vertex_move_insert_delete(window, editing):
     window.edit_actions["vertex"].trigger()
 
     drag(vp, px(canvas, 50, 10), px(canvas, 50, 60))  # drag the middle vertex up
-    pts = [(round(v.x()), round(v.y())) for v in next(layer.getFeatures()).geometry().vertices()]
-    assert pts[0] == (10, 10) and pts[2] == (90, 10) and abs(pts[1][0] - 50) <= 1 and abs(pts[1][1] - 60) <= 1
+    pts = [(v.x(), v.y()) for v in next(layer.getFeatures()).geometry().vertices()]
+    tol = canvas.mapUnitsPerPixel()  # mouse positions are whole pixels
+    assert pts[0] == (10, 10) and pts[2] == (90, 10) and abs(pts[1][0] - 50) <= tol and abs(pts[1][1] - 60) <= tol
 
     real_double_click(vp, px(canvas, 70, 35))  # on the segment (50,60)-(90,10): insert a vertex
     assert len(list(next(layer.getFeatures()).geometry().vertices())) == 4
