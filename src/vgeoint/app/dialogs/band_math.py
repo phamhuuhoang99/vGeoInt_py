@@ -3,9 +3,12 @@
 from qgis.analysis import QgsRasterCalcNode, QgsRasterCalculator, QgsRasterCalculatorEntry
 from qgis.core import QgsFeedback, QgsProject, QgsRasterLayer, QgsRectangle
 from qgis.PyQt.QtCore import QFileInfo, pyqtSignal
-from qgis.PyQt.QtWidgets import QApplication, QDialog, QFileDialog
+from qgis.PyQt.QtWidgets import QApplication, QComboBox, QDialog, QFileDialog, QGridLayout, QGroupBox, \
+    QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from vgeoint.app.dialogs._feedback import notify_success
+from vgeoint.app.dialogs.band_ratio_presets import PRESET_BY_KEY, PRESETS, ROLE_LABELS, build_expression, \
+    guess_roles
 from vgeoint.app.dialogs.image_concatenating import tif_path
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import get_icon, settings
@@ -101,6 +104,7 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         self.output_files: list[str] = []
         self._entries: list[QgsRasterCalculatorEntry] = []
         self._raster_layers: list[QgsRasterLayer] = []
+        self._ref_names: dict[str, str] = {}
 
         self.okBtn.clicked.connect(self.apply)
         self.cancelBtn.clicked.connect(self.close)
@@ -113,7 +117,132 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         for button_name, text in _OPERATOR_BUTTONS.items():
             getattr(self, button_name).clicked.connect(lambda _=False, t=text: self.expressionTder.insertPlainText(t))
 
+        self._build_presets()
         self.populate()
+
+    # ------------------------------------------------------------- presets
+    def _build_presets(self):
+        """"Công thức chỉ số / tỷ số ảnh có sẵn" above the expression (not in the C++ app)."""
+        box = QGroupBox("Công thức chỉ số / tỷ số ảnh có sẵn", self)
+        grid = QGridLayout(box)
+        self.presetCbx = QComboBox(box)
+        for preset in PRESETS:
+            self.presetCbx.addItem(preset.name, preset.key)
+        self.presetLayerCbx = QComboBox(box)
+        self.presetLayerCbx.setMinimumWidth(160)
+        grid.addWidget(QLabel("Công thức:", box), 0, 0)
+        grid.addWidget(self.presetCbx, 0, 1)
+        grid.addWidget(QLabel("Ảnh:", box), 0, 2)
+        grid.addWidget(self.presetLayerCbx, 0, 3)
+        roles = QWidget(box)
+        roles_layout = QGridLayout(roles)
+        roles_layout.setContentsMargins(0, 0, 0, 0)
+        self.role_boxes: dict[str, QComboBox] = {}
+        self._role_widgets: dict[str, QWidget] = {}
+        for i, (role, label) in enumerate(ROLE_LABELS.items()):
+            cell = QWidget(roles)
+            row = QHBoxLayout(cell)
+            row.setContentsMargins(0, 0, 0, 0)
+            row.addWidget(QLabel(label + ":", cell))
+            combo = QComboBox(cell)
+            row.addWidget(combo, 1)
+            roles_layout.addWidget(cell, i // 3, i % 3)
+            self.role_boxes[role] = combo
+            self._role_widgets[role] = cell
+        grid.addWidget(roles, 1, 0, 1, 4)
+        self.presetFormulaLbl = QLabel(box)
+        self.presetFormulaLbl.setWordWrap(True)
+        grid.addWidget(self.presetFormulaLbl, 2, 0, 1, 3)
+        self.insertPresetBtn = QPushButton("Đưa vào biểu thức", box)
+        grid.addWidget(self.insertPresetBtn, 2, 3)
+        grid.setColumnStretch(1, 1)
+        grid.setColumnStretch(3, 1)
+        self.presetBox = box
+
+        layout = self.gridLayout_4  # put the box between the band/operator lists and the expression
+        layout.removeWidget(self.groupBox_3)
+        column = QVBoxLayout()
+        column.addWidget(box)
+        column.addWidget(self.groupBox_3)
+        layout.addLayout(column, 1, 0, 1, 2)
+
+        self.presetCbx.currentIndexChanged.connect(self._preset_changed)
+        self.presetLayerCbx.currentIndexChanged.connect(self._preset_layer_changed)
+        self.insertPresetBtn.clicked.connect(self.insert_preset)
+
+    def _preset(self):
+        return PRESET_BY_KEY[self.presetCbx.currentData()]
+
+    def _preset_layer(self) -> QgsRasterLayer | None:
+        return QgsProject.instance().mapLayer(self.presetLayerCbx.currentData() or "")
+
+    def _fill_preset_layers(self):
+        current = self.presetLayerCbx.currentData()
+        self.presetLayerCbx.blockSignals(True)
+        self.presetLayerCbx.clear()
+        for layer in dict.fromkeys(self._raster_layers):
+            self.presetLayerCbx.addItem(self._ref_names[layer.id()], layer.id())
+        active = self.layer_tree_view.currentLayer() if self.layer_tree_view is not None else None
+        for wanted in (current, active.id() if active is not None else None):
+            index = self.presetLayerCbx.findData(wanted)
+            if index >= 0:
+                self.presetLayerCbx.setCurrentIndex(index)
+                break
+        self.presetLayerCbx.blockSignals(False)
+        self._preset_layer_changed()
+
+    @staticmethod
+    def band_descriptions(layer: QgsRasterLayer) -> list[str]:
+        """GDAL band descriptions ("B04", "NIR"...), "" where there is none."""
+        provider = layer.dataProvider()
+        result = []
+        for band in range(1, layer.bandCount() + 1):
+            text = provider.bandDescription(band) if hasattr(provider, "bandDescription") else ""
+            if not text:  # bandName(): "Band 1: B04" / "Band 1"
+                name = layer.bandName(band)
+                text = name.split(":", 1)[1].strip() if ":" in name else ""
+            result.append(text)
+        return result
+
+    def _preset_layer_changed(self, *_):
+        layer = self._preset_layer()
+        descriptions = self.band_descriptions(layer) if layer is not None else []
+        self._guessed = guess_roles(descriptions)
+        for role, combo in self.role_boxes.items():
+            combo.clear()
+            for band, text in enumerate(descriptions, start=1):
+                combo.addItem(f"k{band}" + (f" – {text}" if text else ""), band)
+            default = self._guessed.get(role, {"a": 1, "b": min(2, len(descriptions))}.get(role, 1))
+            combo.setCurrentIndex(max(0, default - 1))
+        self._preset_changed()
+
+    def _preset_changed(self, *_):
+        preset = self._preset()
+        for role, cell in self._role_widgets.items():
+            cell.setVisible(role in preset.roles)
+        text = f"<b>{preset.formula()}</b>"
+        if preset.note:
+            text += f"<br>{preset.note}"
+        unknown = [ROLE_LABELS[r] for r in preset.roles if r not in "ab" and r not in getattr(self, "_guessed", {})]
+        if unknown and self._preset_layer() is not None:
+            text += "<br>" + _red("Chưa nhận ra kênh " + ", ".join(unknown) + " từ tên kênh: hãy chọn lại cho đúng.")
+        self.presetFormulaLbl.setText(text)
+
+    def insert_preset(self) -> bool:
+        layer = self._preset_layer()
+        if layer is None:
+            self._fail("Chưa có ảnh raster trong dự án")
+            return False
+        preset = self._preset()
+        name = self._ref_names[layer.id()]
+        refs = {role: f"{name}@k{self.role_boxes[role].currentData()}" for role in preset.roles}
+        self.expressionTder.setPlainText(build_expression(preset, refs))
+        if not self.outputLedr.text().strip():
+            source = QFileInfo(layer.source().split("|")[0])
+            if source.exists():
+                self.outputLedr.setText(f"{source.absolutePath()}/{source.completeBaseName()}_{preset.key.upper()}.tif")
+        self.noticeLbl.setText(_green(f"Đã đưa công thức {preset.name.split(' – ')[0]} vào biểu thức"))
+        return True
 
     # BPluginInterface
     def name(self) -> str:
@@ -138,6 +267,7 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
                    if isinstance(layers[layer_id], QgsRasterLayer) and layers[layer_id].dataProvider()
                    and layers[layer_id].dataProvider().name() == "gdal"]
         names = unique_layer_names(rasters)
+        self._ref_names = names
         for rlayer in rasters:
             for i in range(rlayer.bandCount()):
                 entry = QgsRasterCalculatorEntry()
@@ -147,6 +277,8 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
                 self._entries.append(entry)
                 self.bandLswg.addItem(entry.ref)
                 self._raster_layers.append(rlayer)
+        if hasattr(self, "presetLayerCbx"):
+            self._fill_preset_layers()
 
     def _browse(self):
         s = settings()
