@@ -45,6 +45,7 @@ class OverviewSync(QObject):
         root.customPropertyChanged.connect(self._property_changed)
         bridge.canvasLayersChanged.connect(self.update)
         map_canvas.layersChanged.connect(self.update)
+        map_canvas.destinationCrsChanged.connect(self.refresh_extent)
 
     def _added(self, parent, first: int, last: int):
         for i in range(first, last + 1):
@@ -71,6 +72,17 @@ class OverviewSync(QObject):
         layers = self.layers()
         if [lyr.id() for lyr in self.overview_canvas.layers()] != [lyr.id() for lyr in layers]:
             self.overview_canvas.setLayers(layers)
+            self.refresh_extent()
+
+    def refresh_extent(self, *_):
+        """Recompute the overview's full extent and redraw the view frame.
+
+        QgsMapOverviewCanvas takes the new CRS when the map's CRS changes (the first layer added sets it) but
+        keeps its full extent in the old CRS: the view frame then lands at ~2^31 px and stays frozen in the
+        top-left corner whatever the zoom."""
+        self.overview_canvas.updateFullExtent()
+        self.overview_canvas.refresh()
+        self.overview_canvas.drawExtentRect()
 
 
 MIN_FRAME_PX = 10  # below this (width or height) the view is shown as a fixed-size marker

@@ -115,3 +115,39 @@ def test_view_frame_never_vanishes(window, qtbot, tmp_path):
     assert w.map_canvas.extent().center().distance(before) > 0
     kind, moved = marker.shape()
     assert kind == "marker" and moved.center().toPoint() != rect.center().toPoint()
+
+
+def _reproject(path, epsg, origin, pixel):
+    from osgeo import gdal, osr
+
+    ds = gdal.Open(path, gdal.GA_Update)
+    ds.SetGeoTransform((origin[0], pixel, 0, origin[1], 0, -pixel))
+    srs = osr.SpatialReference()
+    srs.ImportFromEPSG(epsg)
+    ds.SetProjection(srs.ExportToWkt())
+    ds = None
+    return path
+
+
+def test_view_frame_follows_zoom_after_crs_change(window, qtbot, tmp_path):
+    """The first layer sets the map CRS: the overview must recompute its extent in the new CRS, otherwise the
+    view frame is computed at ~2^31 px and stays frozen in the corner (Pseudo-Mercator image after a UTM one)."""
+    w = window
+    w.show()
+    w.resize(1400, 850)
+    w.overview_widget.show()
+    utm = make_raster(tmp_path / "utm.tif", bands=1, width=400, height=300)
+    merc = _reproject(make_raster(tmp_path / "merc.tif", bands=1, width=1600, height=1200, seed=3),
+                      3857, (12857780.6, 1109788.6), 2.45)
+    for path in (utm, merc):
+        QgsProject.instance().clear()
+        w.main_controller.add_raster(path)  # as the user does: no explicit refresh of the overview
+        qtbot.wait(1000)
+        ov = w.overview_canvas
+        sizes = []
+        for share in (0.5, 0.1):
+            _zoom(w, qtbot, share)
+            frame = w.overview_marker.panning_widget().geometry()
+            assert ov.rect().adjusted(-5, -5, 5, 5).contains(frame.center()), (path, share, frame)
+            sizes.append(frame.width())
+        assert sizes[1] < sizes[0]  # the frame shrinks when zooming in
