@@ -79,7 +79,7 @@
       <item row="1" column="0">
        <widget class="QLabel" name="modelLabel">
         <property name="text">
-         <string>Mô hình UNet:</string>
+         <string>Mô hình:</string>
         </property>
        </widget>
       </item>

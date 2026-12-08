@@ -414,8 +414,13 @@ def yolo_segment(image_path, model_path, output_path, vector_output, conf, devic
         gdf = gpd.GeoDataFrame(rows, geometry=geoms, crs=crs) if geoms else \
             gpd.GeoDataFrame({"bld_id": [], "confidence": []}, geometry=[], crs=crs)
         if len(gdf):
-            metric = gdf.to_crs(gdf.estimate_utm_crs()) if crs.is_geographic else gdf
-            gdf["area_m2"] = metric.geometry.area.round(1).values
+            # Geodesic area on the WGS 84 ellipsoid: right for any CRS (a planar area in Web Mercator, the CRS of
+            # Google/Bing downloads, is 1/cos²(latitude) too large: +9.5% at 17° N).
+            from pyproj import Geod
+
+            geod = Geod(ellps="WGS84")
+            gdf["area_m2"] = [round(abs(geod.geometry_area_perimeter(g)[0]), 1)
+                              for g in gdf.to_crs("EPSG:4326").geometry]
         gdf.to_file(vector_output, driver="ESRI Shapefile")
         vector = vector_output
         log_progress(f"Shapefile created: {vector_output} ({len(gdf)} buildings)")

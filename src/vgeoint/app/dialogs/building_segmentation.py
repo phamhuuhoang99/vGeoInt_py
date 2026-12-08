@@ -7,8 +7,15 @@ outline of each building is written to a shapefile (area, confidence) and added 
 
 import os
 
-from qgis.core import QgsFillSymbol, QgsRasterLayer, QgsSingleSymbolRenderer, QgsVectorLayer
+from qgis.core import (
+    QgsFillSymbol,
+    QgsPalettedRasterRenderer,
+    QgsRasterLayer,
+    QgsSingleSymbolRenderer,
+    QgsVectorLayer,
+)
 from qgis.PyQt.QtCore import QFileInfo
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from vgeoint.app.dialogs._yolo_detection_base import AiScriptDialog
@@ -18,6 +25,8 @@ from vgeoint.common.utils import settings
 Ui_BuildingSegmentationDialog = load_ui_class("app", "BuildingSegmentationDialog")
 
 CONFIDENCE = 0.25  # YOLO threshold used in the tests on Phú Lâm (no widget in the C++ dialog)
+BUILDING_VALUE = 255  # value of building pixels in the mask (0 = no data)
+BUILDING_COLOR = QColor(255, 200, 0)
 
 
 class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
@@ -183,6 +192,9 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
             self.add_log("❌ Mặt nạ phân đoạn không hợp lệ", "ERROR")
             return False
         self.add_log(f"✅ Mặt nạ phân đoạn hợp lệ - {layer.width()}x{layer.height()} pixels", "SUCCESS")
+        # One colour for the building pixels: the default grey stretch has min = max = 255 and draws them black.
+        layer.setRenderer(QgsPalettedRasterRenderer(layer.dataProvider(), 1, [
+            QgsPalettedRasterRenderer.Class(BUILDING_VALUE, BUILDING_COLOR, "Tòa nhà")]))
         layer.setOpacity(0.5)  # building pixels over the image (no data = transparent)
         self.add_layer_to_project(layer, layer_name)
 

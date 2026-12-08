@@ -348,6 +348,8 @@ def test_building_segmentation_success(qgis_app, qtbot, window, boxes, tmp_path,
     assert dialog.statusLabel.text() == "Xử lý hoàn tất!"
     layer_name = "city" + expected[:-4]
     assert len(_layers_named(layer_name)) == 1
+    renderer = _layers_named(layer_name)[0].renderer()  # one colour for the buildings, not a black grey stretch
+    assert renderer.type() == "paletted" and [c.value for c in renderer.classes()] == [255]
     polygons = _layers_named("city_buildings_polygons")  # mask and outlines: two distinct layers
     assert len(polygons) == 1 and polygons[0].featureCount() == 3
     assert dialog.output_files == [dialog.output_path, dialog.vector_path]
