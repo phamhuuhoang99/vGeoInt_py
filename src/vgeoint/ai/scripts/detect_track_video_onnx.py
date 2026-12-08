@@ -47,11 +47,14 @@ def draw_tracks(
     tracks: np.ndarray,
     draw_trails: bool = True,
     trail_len: int = 0,
+    min_trail: int = 5,
 ) -> np.ndarray:
     """Draw bounding boxes, IDs, and optional motion trails.
 
     Args:
         trail_len: max number of past points to keep (0 = unlimited).
+        min_trail: trails only for tracks reported in at least this many frames, so that short-lived false
+            tracks leave no dots behind.
     """
     out = frame.copy()
 
@@ -75,7 +78,7 @@ def draw_tracks(
     # Draw trajectory trails
     if draw_trails:
         for tid, hist in _TRACK_HISTORY.items():
-            if len(hist) < 2:
+            if len(hist) < max(2, min_trail):
                 continue
             color = _color_for(tid)
             for i in range(1, len(hist)):
@@ -116,7 +119,9 @@ def main() -> int:
     parser.add_argument("--video", required=True, help="Input video path")
     parser.add_argument("--model", required=True, help="Path to exported model.onnx file")
     parser.add_argument("--out", default="outputs/track_002.mp4", help="Output video path")
-    parser.add_argument("--score-thr", type=float, default=0.05)
+    # 0.3: most detections below are empty road or duplicate boxes (checked on VISO video 002), and each
+    # one starts a short false track.
+    parser.add_argument("--score-thr", type=float, default=0.3)
     parser.add_argument("--max-frames", type=int, default=0, help="0 means all frames")
     parser.add_argument("--device", default="cuda:0", help="cuda:0 or cpu")
     parser.add_argument("--max-age", type=int, default=3)
@@ -124,6 +129,8 @@ def main() -> int:
     parser.add_argument("--iou-thr", type=float, default=0.3)
     parser.add_argument("--trail-len", type=int, default=0,
                         help="Max trail length per track (0 = unlimited)")
+    parser.add_argument("--min-trail", type=int, default=5,
+                        help="Draw the trail of a track once it was reported in this many frames")
     parser.add_argument("--no-trails", action="store_true",
                         help="Disable trajectory trails")
     args = parser.parse_args()
@@ -204,7 +211,8 @@ def main() -> int:
             print("[WARN] GPU (CUDA) not usable on this machine: running on the CPU (slower).")
         print("Running on device: CPU")
 
-    tracker = SORTTracker(max_age=args.max_age, min_hits=args.min_hits, iou_threshold=args.iou_thr)
+    tracker = SORTTracker(max_age=args.max_age, min_hits=args.min_hits, iou_threshold=args.iou_thr,
+                          confirmed_only=True)
 
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -258,7 +266,8 @@ def main() -> int:
         tracks = tracker.update(dets)
         vis = draw_tracks(frame, tracks,
                           draw_trails=not args.no_trails,
-                          trail_len=args.trail_len)
+                          trail_len=args.trail_len,
+                          min_trail=args.min_trail)
         cv2.putText(
             vis,
             f"frame={frame_idx} det={len(dets)} trk={len(tracks)}",
@@ -274,7 +283,8 @@ def main() -> int:
         if frame_idx % 50 == 0:
             print(f"processed {frame_idx} frames")
             value = 100.0 * frame_idx / total_frames if total_frames > 0 else 0.0
-            emit("progress", value=round(min(value, 100.0), 1), message=f"processed {frame_idx} frames", frame=frame_idx)
+            emit("progress", value=round(min(value, 100.0), 1), message=f"processed {frame_idx} frames", frame=frame_idx,
+                 total=total_frames)
 
     cap.release()
     writer.release()

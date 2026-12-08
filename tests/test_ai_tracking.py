@@ -5,11 +5,13 @@ Fast tests run fake scripts (same CLI, outputs and events as the real ones) with
 """
 
 import json
+import os
 import shutil
 import subprocess
 import sys
 import textwrap
 import time
+from pathlib import Path
 
 import pytest
 
@@ -91,12 +93,12 @@ FAKE_ONNX = textwrap.dedent(
         time.sleep(float(os.environ["FAKE_SLEEP"]))
     print("Registering custom operators library from: x.dll")
     print("processed 50 frames")
-    emit("progress", value=50.0, message="processed 50 frames", frame=50)
+    emit("progress", value=50.0, message="processed 50 frames", frame=50, total=300)
     print("onnx warning", file=sys.stderr)
     with open(a.out, "wb") as f:
         f.write(b"video")
     print(f"Done. Output: {a.out}")
-    result(output=a.out, frames=a.max_frames)
+    result(output=a.out, frames=a.max_frames or 300)
     sys.exit(int(os.environ.get("FAKE_EXIT", "0")))
     """
 )
@@ -461,8 +463,22 @@ def test_object_run_success(window, qtbot, boxes, fake_scripts, tmp_path):
 def test_object_progress_from_event(window, qtbot):
     dlg = _object(window)
     dlg.update_ui_state(True)
-    dlg._on_event({"type": "progress", "value": 16.7, "frame": 50})
-    assert (dlg.progressBar.maximum(), dlg.progressBar.value()) == (300, 50)
+    dlg._on_event({"type": "progress", "value": 16.7, "frame": 50, "total": 326})
+    assert (dlg.progressBar.maximum(), dlg.progressBar.value()) == (326, 50)
+    dlg._on_event({"type": "result", "output": "x.mp4", "frames": 326})
+    assert (dlg.progressBar.maximum(), dlg.progressBar.value()) == (326, 326)
+
+
+def test_object_whole_video_and_threshold(window, qtbot, fake_scripts, tmp_path, monkeypatch):
+    """Whole video (no --max-frames), score threshold 0.3."""
+    dlg = _object(window)
+    started = []
+    monkeypatch.setattr(dlg._runner, "start_script", lambda script, args, **k: started.append(args))
+    dlg.videoPathLedr.setText(str(tmp_path / "clip.avi"))
+    dlg.outputDirLedr.setText(str(tmp_path))
+    dlg.startBtn.click()
+    args = started[-1]
+    assert "--max-frames" not in args and args[args.index("--score-thr") + 1] == "0.3"
 
 
 def test_object_failure_and_running_guard(window, qtbot, boxes, fake_scripts, tmp_path, monkeypatch):
@@ -584,3 +600,32 @@ def test_vehicle_tracking_skips_masks_and_previous_output(tmp_path):
     assert line == ("FILES ['DJI_20260328162927_0523_V_orthorectified.tif', "
                     "'DJI_20260328162929_0524_V_orthorectified.tif']"), out.stdout + out.stderr
     assert "Bỏ qua 2 tệp kết quả" in out.stdout
+
+
+@pytest.mark.skipif(not AI_PYTHON.exists(), reason="ai environment not installed")
+def test_sort_confirmed_only_and_short_trails():
+    """No unconfirmed boxes in the first frames; no trail for a track reported in fewer than min_trail frames."""
+    code = textwrap.dedent(
+        r"""
+        import sys, numpy as np
+        sys.path.insert(0, sys.argv[1])
+        from run_mot import SORTTracker
+        import detect_track_video_onnx as d
+        det = np.array([[10, 10, 20, 20, 0.9]], np.float32)
+        for confirmed in (False, True):
+            t = SORTTracker(min_hits=3, confirmed_only=confirmed)
+            print(confirmed, [len(t.update(det)) for _ in range(4)])
+        frame = np.zeros((40, 40, 3), np.uint8)
+        for n in (4, 5):
+            d._TRACK_HISTORY.clear()
+            for i in range(n):
+                out = d.draw_tracks(frame, np.array([[10 + i, 10, 20 + i, 20, 1]]), min_trail=5)
+            box_only = d.draw_tracks(frame, np.empty((0, 5)), min_trail=5)  # the track is gone: trail only
+            print(n, int(box_only.any()))
+        """
+    )
+    scripts = Path(__file__).resolve().parents[1] / "src" / "vgeoint" / "ai" / "scripts"
+    run = subprocess.run([str(AI_PYTHON), "-c", code, str(scripts)], capture_output=True, text=True,
+                         env={**os.environ, "PYTHONPATH": str(scripts.parents[2])})
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.split("\n")[:4] == ["False [1, 1, 1, 1]", "True [0, 0, 1, 1]", "4 0", "5 1"], run.stdout

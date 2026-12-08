@@ -14,6 +14,7 @@ Ui_ObjectTrackingDialog = load_ui_class("app", "ObjectTrackingDialog")
 
 SCRIPT = "detect_track_video_onnx.py"
 MODEL = "models/onnx_output/model.onnx"
+SCORE_THRESHOLD = 0.3  # detections below: mostly empty road or duplicate boxes, each one a short false track
 
 _PROCESS_ERRORS = {
     QProcess.ProcessError.FailedToStart: "Không thể khởi động tiến trình Python.",
@@ -46,7 +47,7 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
         self.layer_tree_view = layer_tree_view
         self.setWindowFlags(self.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
         self.output_files: list[str] = []
-        self.max_frames = 300
+        self.max_frames = 0  # 0: the whole video (the C++ dialog stopped after 300 frames)
         self._output_video_path = ""
         self._last_log_video_path = ""
         self._last_log_output_dir = ""
@@ -128,9 +129,10 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
             "--video", video_path,
             "--model", str(model),
             "--out", self._output_video_path,
-            "--score-thr", "0.05",
-            "--max-frames", str(self.max_frames),
+            "--score-thr", str(SCORE_THRESHOLD),
         ]  # fmt: skip
+        if self.max_frames > 0:
+            arguments += ["--max-frames", str(self.max_frames)]
 
         self.append_log("Bắt đầu chạy theo dõi đối tượng (ONNX Runtime)...")
         self.append_log(f"Python: {python_for(self._runner.env)}")
@@ -243,14 +245,19 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
     def _on_event(self, event: dict):
         """Replaces the "processed N frames" / "Done." text matching of the C++ dialog."""
         if event.get("type") == "progress" and "frame" in event:
-            if self.progressBar.maximum() == 0:
-                # First report: switch from indeterminate to determinate mode
-                self.progressBar.setMaximum(self.max_frames)
-                self.progressBar.setFormat("%p% (%v / %m frames)")
-            self.progressBar.setValue(min(int(event["frame"]), self.max_frames))
+            total = int(event.get("total") or self.max_frames or 0)
+            if total > 0:
+                if self.progressBar.maximum() != total:
+                    # First report: switch from indeterminate to determinate mode
+                    self.progressBar.setMaximum(total)
+                    self.progressBar.setFormat("%p% (%v / %m frames)")
+                self.progressBar.setValue(min(int(event["frame"]), total))
         elif event.get("type") == "result":
-            self.progressBar.setMaximum(self.max_frames)
-            self.progressBar.setValue(self.max_frames)
+            frames = int(event.get("frames") or self.progressBar.maximum() or 0)
+            if frames > 0:
+                self.progressBar.setMaximum(frames)
+                self.progressBar.setFormat("%p% (%v / %m frames)")
+                self.progressBar.setValue(frames)
 
     def done(self, result: int):
         # The C++ QProcess child was killed when the dialog was deleted after exec().

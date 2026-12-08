@@ -150,9 +150,12 @@ def iou_batch(bb_test: np.ndarray, bb_gt: np.ndarray) -> np.ndarray:
 
 class SORTTracker:
     def __init__(self, max_age: int = 3, min_hits: int = 3,
-                 iou_threshold: float = 0.3):
+                 iou_threshold: float = 0.3, confirmed_only: bool = False):
+        """confirmed_only: report a track only once it has min_hits matches, also during the first min_hits
+        frames (where the original SORT reports every detection, false ones included)."""
         self.max_age = max_age
         self.min_hits = min_hits
+        self.confirmed_only = confirmed_only
         self.iou_threshold = iou_threshold
         self.trackers: list[KalmanBoxTracker] = []
         self.frame_count = 0
@@ -207,7 +210,8 @@ class SORTTracker:
         for t in reversed(range(len(self.trackers))):
             trk = self.trackers[t]
             if trk.time_since_update < 1 and \
-               (trk.hit_streak >= self.min_hits or self.frame_count <= self.min_hits):
+               (trk.hit_streak >= self.min_hits or
+                (self.frame_count <= self.min_hits and not self.confirmed_only)):
                 pos = trk.get_state()
                 results.append([pos[0], pos[1], pos[2], pos[3], trk.id])
             # Remove dead trackers
