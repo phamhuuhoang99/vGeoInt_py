@@ -8,6 +8,7 @@ every other line is plain log text shown to the user as before.
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -123,6 +124,15 @@ def parse_event(line: str) -> dict | None:
         return None
 
 
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def _clean(text: str) -> str:
+    """Text of a child's output as the log shows it: no NUL characters (ONNX Runtime writes its Windows log lines
+    as UTF-16, one NUL after each ASCII character) and no ANSI colour codes."""
+    return _ANSI.sub("", text.replace("\x00", ""))
+
+
 class ScriptRunner(QObject):
     """QProcess wrapper with line-based signals.
 
@@ -202,7 +212,7 @@ class ScriptRunner(QObject):
     # --------------------------------------------------------------- reading
     @staticmethod
     def _decode(data) -> str:
-        return bytes(data).decode("utf-8", errors="replace")
+        return _clean(bytes(data).decode("utf-8", errors="replace"))
 
     def _split(self, buffer: str, chunk: str) -> tuple[list[str], str]:
         buffer += chunk.replace("\r\n", "\n").replace("\r", "\n")

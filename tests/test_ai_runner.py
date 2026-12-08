@@ -99,3 +99,24 @@ def test_missing_ai_env_is_reported(qgis_app, qtbot, monkeypatch, tmp_path):
         r.start_script("ship_detection.py", [])
     assert blocker.args == [-1, True]
     assert "Chưa cài gói AI" in errors[0]
+
+
+def test_utf16_and_ansi_stderr_is_readable(qgis_app, qtbot, tmp_path, monkeypatch):
+    """ONNX Runtime writes its Windows warnings as UTF-16 with ANSI colours: the log got "[ 0 ; 9 3 m 2 0 2 6 ..."."""
+    from vgeoint.ai import runner
+
+    (tmp_path / "ort.py").write_text(textwrap.dedent(
+        r"""
+        import sys
+        line = "\x1b[0;93m2026-12-07 [W:onnxruntime:, transformer_memcpy.cc:83] Memcpy nodes added\x1b[m\n"
+        sys.stderr.buffer.write(line.encode("utf-16-le"))
+        sys.stderr.flush()
+        """), encoding="utf-8")
+    monkeypatch.setattr(runner, "SCRIPTS_DIR", tmp_path)
+    monkeypatch.setenv("VGEOINT_AI_PYTHON", sys.executable)
+    r = runner.ScriptRunner()
+    err = []
+    r.error_line.connect(err.append)
+    with qtbot.waitSignal(r.finished, timeout=20000):
+        r.start_script("ort.py", [])
+    assert err == ["2026-12-07 [W:onnxruntime:, transformer_memcpy.cc:83] Memcpy nodes added"]

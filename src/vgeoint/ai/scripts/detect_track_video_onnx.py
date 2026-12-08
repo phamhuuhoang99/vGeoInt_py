@@ -150,6 +150,8 @@ def main() -> int:
 
     # Setup ONNX Runtime Session Options and register custom operator DLL
     session_options = ort.SessionOptions()
+    # Errors only: the warnings (e.g. "Memcpy nodes are added to the graph" on the GPU) are noise in the log.
+    session_options.log_severity_level = 3
     dll_name = 'mmdeploy_onnxruntime_ops.dll' if os.name == 'nt' else 'libmmdeploy_onnxruntime_ops.so'
     
     search_paths = [
