@@ -6,7 +6,7 @@ và chụp mọi cửa sổ/hộp thoại mới hiện ra. Hộp chọn tệp v�
 nút bấm, số widget theo loại của từng cửa sổ).
 
 Usage:
-    PYTHONPATH=src pixi run python tools/ui_snapshot.py <thư mục kết quả> [ảnh mẫu.tif]
+    PYTHONPATH=src pixi run python tools/ui_snapshot.py <thư mục kết quả> [ảnh mẫu.tif] [classic|modern]
 """
 
 import json
@@ -18,7 +18,8 @@ from collections import Counter
 from pathlib import Path
 
 OUT = Path(sys.argv[1])
-SAMPLE = sys.argv[2] if len(sys.argv) > 2 else None
+SAMPLE = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else None
+THEME = sys.argv[3] if len(sys.argv) > 3 else "classic"
 OUT.mkdir(parents=True, exist_ok=True)
 
 from vgeoint.common import utils  # noqa: E402
@@ -26,6 +27,10 @@ from vgeoint.common.bootstrap import create_app  # noqa: E402
 
 utils.SETTINGS_SCOPE = ("DMA_ui_snapshot", "vGeoInt_ui_snapshot")  # do not touch the user's settings
 app = create_app("vGeoInt_ui_snapshot")
+
+from vgeoint.common import theme  # noqa: E402
+
+theme.apply(THEME, app)
 
 from qgis.PyQt.QtCore import QPoint  # noqa: E402
 from qgis.PyQt.QtWidgets import (  # noqa: E402

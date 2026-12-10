@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>324</width>
-    <height>164</height>
+    <height>194</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -41,7 +41,7 @@
      </property>
     </widget>
    </item>
-   <item row="2" column="1">
+   <item row="3" column="1">
     <spacer name="verticalSpacer">
      <property name="orientation">
       <enum>Qt::Vertical</enum>
@@ -68,7 +68,21 @@
      </property>
     </widget>
    </item>
-   <item row="3" column="0" colspan="3">
+   <item row="2" column="0">
+    <widget class="QLabel" name="themeLbl">
+     <property name="text">
+      <string>Giao diện:</string>
+     </property>
+    </widget>
+   </item>
+   <item row="2" column="1" colspan="2">
+    <widget class="QComboBox" name="themeCbx">
+     <property name="toolTip">
+      <string>Cổ điển: giao diện như tài liệu hướng dẫn. Hiện đại: màu sắc, nút bấm, ô nhập theo phong cách mới.</string>
+     </property>
+    </widget>
+   </item>
+   <item row="4" column="0" colspan="3">
     <layout class="QHBoxLayout" name="horizontalLayout">
      <item>
       <widget class="QPushButton" name="defaultBtn">

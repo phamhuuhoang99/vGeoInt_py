@@ -1,0 +1,163 @@
+/* vGeoInt – chủ đề Hiện đại. Các chỗ đô-la + ngoặc nhọn là thông số trong vgeoint/common/theme/tokens.py; "dir" là thư mục này. */
+
+QMainWindow, QDialog { background: ${window}; }
+QLabel { background: transparent; }
+
+QToolTip {
+    background: ${tooltip}; color: ${tooltip_text}; border: none; border-radius: ${radius}; padding: 4px 8px;
+}
+
+/* ---------------------------------------------------------------- thực đơn */
+QMenuBar { background: ${surface}; border-bottom: 1px solid ${border}; padding: 2px 4px; }
+QMenuBar::item { background: transparent; padding: 5px 10px; border-radius: ${radius}; }
+QMenuBar::item:selected { background: ${surface_alt}; }
+QMenuBar::item:pressed { background: ${accent_subtle}; color: ${accent_pressed}; }
+
+QMenu { background: ${surface}; border: 1px solid ${border}; border-radius: ${radius_lg}; padding: 4px; }
+QMenu::item { padding: 6px 24px 6px 30px; border-radius: ${radius}; }
+QMenu::item:selected { background: ${accent_subtle}; color: ${text}; }
+QMenu::item:disabled { color: ${text_disabled}; }
+QMenu::icon { padding-left: 8px; }
+QMenu::separator { height: 1px; background: ${border}; margin: 4px 8px; }
+
+/* ---------------------------------------------------------------- thanh công cụ */
+QToolBar { background: ${surface}; border: none; border-bottom: 1px solid ${border}; spacing: 2px; padding: 2px 4px; }
+QToolBar::separator { width: 1px; background: ${border}; margin: 5px 4px; }
+QToolButton { background: transparent; border: 1px solid transparent; border-radius: ${radius}; padding: 3px; }
+QToolButton:hover { background: ${surface_alt}; }
+QToolButton:pressed { background: ${accent_subtle}; }
+QToolButton:checked { background: ${accent_subtle}; border-color: ${accent}; }
+
+/* ---------------------------------------------------------------- nút bấm: nút mặc định là nút chính */
+QPushButton {
+    background: ${surface}; color: ${text}; border: 1px solid ${border_strong}; border-radius: ${radius};
+    padding: 5px 14px; min-height: 18px;
+}
+QPushButton:hover { background: ${surface_alt}; }
+QPushButton:pressed { background: ${border}; }
+QPushButton:default { background: ${accent}; color: ${accent_text}; border-color: ${accent}; }
+QPushButton:default:hover { background: ${accent_hover}; border-color: ${accent_hover}; }
+QPushButton:default:pressed { background: ${accent_pressed}; border-color: ${accent_pressed}; }
+QPushButton:disabled { background: ${surface_alt}; color: ${text_disabled}; border-color: ${border}; }
+
+/* ---------------------------------------------------------------- ô nhập */
+QLineEdit, QPlainTextEdit, QTextEdit, QAbstractSpinBox, QComboBox {
+    background: ${surface}; color: ${text}; border: 1px solid ${border_strong}; border-radius: ${radius};
+    padding: 3px 6px; selection-background-color: ${accent}; selection-color: ${accent_text};
+}
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QAbstractSpinBox:focus, QComboBox:focus {
+    border-color: ${accent};
+}
+QLineEdit:disabled, QPlainTextEdit:disabled, QTextEdit:disabled, QAbstractSpinBox:disabled, QComboBox:disabled {
+    background: ${surface_alt}; color: ${text_disabled}; border-color: ${border};
+}
+QLineEdit[readOnly="true"] { background: ${surface_alt}; }
+
+QComboBox { padding-right: 24px; }
+QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 22px; border: none; }
+QComboBox::down-arrow { image: url(${dir}/chevron-down.svg); width: 12px; height: 12px; }
+QComboBox::down-arrow:disabled { image: url(${dir}/chevron-down-disabled.svg); }
+QComboBox QAbstractItemView {
+    background: ${surface}; border: 1px solid ${border}; padding: 4px; outline: 0;
+    selection-background-color: ${accent_subtle}; selection-color: ${text};
+}
+
+QAbstractSpinBox { padding-right: 20px; }
+QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
+    subcontrol-origin: border; width: 18px; border: none; background: transparent;
+}
+QAbstractSpinBox::up-button { subcontrol-position: top right; border-top-right-radius: ${radius}; }
+QAbstractSpinBox::down-button { subcontrol-position: bottom right; border-bottom-right-radius: ${radius}; }
+QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: ${surface_alt}; }
+QAbstractSpinBox::up-arrow { image: url(${dir}/chevron-up.svg); width: 10px; height: 10px; }
+QAbstractSpinBox::down-arrow { image: url(${dir}/chevron-down.svg); width: 10px; height: 10px; }
+
+QCheckBox, QRadioButton { spacing: 6px; background: transparent; }
+
+/* ---------------------------------------------------------------- nhóm, thẻ */
+QGroupBox {
+    background: ${surface}; border: 1px solid ${border}; border-radius: ${radius_lg};
+    margin-top: 14px; padding: 8px 8px 6px 8px;
+}
+QGroupBox::title {
+    subcontrol-origin: margin; subcontrol-position: top left; left: 8px; padding: 0 4px;
+    color: ${text_muted}; font-weight: 600;
+}
+
+QTabWidget::pane { background: ${surface}; border: 1px solid ${border}; border-radius: ${radius_lg}; top: -1px; }
+QTabBar::tab {
+    background: transparent; color: ${text_muted}; padding: 6px 14px; border: none;
+    border-bottom: 2px solid transparent;
+}
+QTabBar::tab:hover { color: ${text}; }
+QTabBar::tab:selected { color: ${accent}; border-bottom: 2px solid ${accent}; }
+
+/* ---------------------------------------------------------------- tiến trình, thanh trượt */
+QProgressBar {
+    background: ${surface_alt}; border: none; border-radius: 4px; text-align: center; min-height: 16px; color: ${text};
+}
+QProgressBar::chunk { background: ${accent}; border-radius: 4px; }
+
+QSlider::groove:horizontal { height: 4px; background: ${border}; border-radius: 2px; }
+QSlider::sub-page:horizontal { background: ${accent}; border-radius: 2px; }
+QSlider::handle:horizontal {
+    background: ${surface}; border: 1px solid ${border_strong}; width: 14px; height: 14px; margin: -6px 0;
+    border-radius: 7px;
+}
+QSlider::handle:horizontal:hover { border-color: ${accent}; }
+
+/* ---------------------------------------------------------------- danh sách, bảng, cây */
+QAbstractItemView {
+    background: ${surface}; alternate-background-color: ${surface_alt}; border: 1px solid ${border};
+    border-radius: ${radius}; selection-background-color: ${accent_subtle}; selection-color: ${text};
+    gridline-color: ${border};
+}
+QTreeView::item:selected, QListView::item:selected, QTableView::item:selected {
+    background: ${accent_subtle}; color: ${text};
+}
+QTreeView::item:hover, QListView::item:hover { background: ${surface_alt}; }
+QListView::item { padding: 2px 0; }
+QHeaderView::section {
+    background: ${surface_alt}; color: ${text_muted}; border: none; border-right: 1px solid ${border};
+    border-bottom: 1px solid ${border}; padding: 4px 6px; font-weight: 600;
+}
+
+QScrollBar:vertical { background: transparent; width: 10px; margin: 0; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; }
+QScrollBar::handle:vertical { background: ${border_strong}; border-radius: 3px; min-height: 24px; margin: 2px; }
+QScrollBar::handle:horizontal { background: ${border_strong}; border-radius: 3px; min-width: 24px; margin: 2px; }
+QScrollBar::handle:hover { background: ${text_muted}; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar::add-page, QScrollBar::sub-page { background: none; }
+
+/* ---------------------------------------------------------------- bảng neo, thanh trạng thái */
+QDockWidget::title {
+    background: ${surface_alt}; padding: 6px 8px; border-bottom: 1px solid ${border}; text-align: left;
+}
+QStatusBar { background: ${surface}; border-top: 1px solid ${border}; }
+QStatusBar::item { border: none; }
+QSplitter::handle { background: ${border}; }
+QSplitter::handle:horizontal { width: 1px; }
+QSplitter::handle:vertical { height: 1px; }
+
+/* ---------------------------------------------------------------- ô đánh dấu, nút chọn (cả trong danh sách/cây) */
+QCheckBox::indicator, QGroupBox::indicator, QAbstractItemView::indicator {
+    width: 14px; height: 14px; border: 1px solid ${border_strong}; border-radius: 4px; background: ${surface};
+}
+QRadioButton::indicator {
+    width: 14px; height: 14px; border: 1px solid ${border_strong}; border-radius: 8px; background: ${surface};
+}
+QCheckBox::indicator:hover, QRadioButton::indicator:hover, QGroupBox::indicator:hover,
+QAbstractItemView::indicator:hover { border-color: ${accent}; }
+QCheckBox::indicator:checked, QGroupBox::indicator:checked, QAbstractItemView::indicator:checked {
+    background: ${accent}; border-color: ${accent}; image: url(${dir}/check.svg);
+}
+QCheckBox::indicator:indeterminate, QAbstractItemView::indicator:indeterminate {
+    background: ${accent}; border-color: ${accent}; image: url(${dir}/partial.svg);
+}
+QRadioButton::indicator:checked { background: ${accent}; border-color: ${accent}; image: url(${dir}/radio-dot.svg); }
+QCheckBox::indicator:disabled, QRadioButton::indicator:disabled, QAbstractItemView::indicator:disabled {
+    background: ${surface_alt}; border-color: ${border};
+}
+QCheckBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled,
+QAbstractItemView::indicator:checked:disabled { background: ${text_disabled}; border-color: ${text_disabled}; }

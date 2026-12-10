@@ -4,6 +4,7 @@ from qgis.core import QgsCoordinateReferenceSystem, QgsProject
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QColorDialog, QDialog
 
+from vgeoint.common import theme
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import settings
 
@@ -35,6 +36,9 @@ class SettingsDialog(QDialog, Ui_SettingsDialog):
         s = settings()
         epsg_id = int(s.value("MapCanvas/EPSG", 4326))
         self.crsCbx.setCurrentIndex(self.crsCbx.findData(epsg_id))
+        for key, text in theme.THEMES.items():
+            self.themeCbx.addItem(text, key)
+        self.themeCbx.setCurrentIndex(self.themeCbx.findData(theme.current()))
         self.set_color(
             QColor(int(s.value("MapCanvas/Red", 255)), int(s.value("MapCanvas/Green", 255)), int(s.value("MapCanvas/Blue", 255)))
         )
@@ -51,6 +55,7 @@ class SettingsDialog(QDialog, Ui_SettingsDialog):
 
     def _default(self):
         self.crsCbx.setCurrentIndex(0)
+        self.themeCbx.setCurrentIndex(self.themeCbx.findData(theme.CLASSIC))
         self.set_color(QColor(255, 255, 255))
 
     def _pick_color(self):
@@ -69,4 +74,8 @@ class SettingsDialog(QDialog, Ui_SettingsDialog):
         s.setValue("MapCanvas/Red", self.color.red())
         s.setValue("MapCanvas/Green", self.color.green())
         s.setValue("MapCanvas/Blue", self.color.blue())
+
+        name = self.themeCbx.currentData()
+        theme.save_theme(name)
+        theme.apply(name)
         self.close()

@@ -61,6 +61,7 @@ from vgeoint.app.menu_bar import MenuBar
 from vgeoint.app.overview import OverviewSync, ViewMarker
 from vgeoint.app.plugins import load_plugins
 from vgeoint.app.status_widgets import CoordinateWidget, ScaleWidget
+from vgeoint.common import theme
 from vgeoint.common.defines import CATALOG_NAME, ENGINE_NAME, SOFT_NAME, VERSION
 from vgeoint.common.paths import RESOURCES_DIR
 from vgeoint.common.ui import load_ui_class
@@ -96,6 +97,8 @@ SLIDER_STYLE = (
     "QSlider::handle : horizontal : disabled{ background: #eee; border: 1px solid #aaa; border-radius: 4px; }"
 )
 LINE_EDIT_STYLE = "QLineEdit { border: 1px solid #777; border-radius: 4px; margin-left: 4px; margin-right: 4px;}"
+# The value boxes are only 18 px high: the theme's input padding would hide the text.
+MODERN_VALUE_EDIT_STYLE = "QLineEdit { margin: 0 4px; padding: 0 2px; border-radius: 4px; }"
 # Tighter than the Windows 11 style's wide menu bar items.
 MENU_BAR_STYLE = (
     "QMenuBar::item { padding: 4px 8px; margin: 0px; border-radius: 4px; }"
@@ -122,7 +125,7 @@ def _slider_style(color: str) -> str:
 def _value_edit(text: str, tooltip: str, size: QSize, parent) -> QLineEdit:
     edit = QLineEdit(text, parent)
     edit.setToolTip(tooltip)
-    edit.setStyleSheet(LINE_EDIT_STYLE)
+    theme.bind(edit, LINE_EDIT_STYLE, MODERN_VALUE_EDIT_STYLE)
     edit.setSizePolicy(Fixed, Fixed)
     edit.setFixedSize(size)
     edit.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -183,7 +186,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         for tool in vars(self).values():
             if isinstance(tool, QgsMapTool) and tool.action() is not None:
                 tool.action().setCheckable(True)
-        self.setStyleSheet(TOOL_BUTTON_STYLE + MENU_BAR_STYLE)
+        theme.bind(self, TOOL_BUTTON_STYLE + MENU_BAR_STYLE)  # Hiện đại: stylesheet chung của chủ đề
 
         # Thiết lập map tool mặc định
         self.map_canvas.setMapTool(self.tool_identify_feature)
@@ -397,7 +400,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.layer_tree_view.setModel(model)
         # The Qt 6 Windows style barely shows the selected row (none once the tree loses focus):
         # always highlight the selected layer in blue.
-        self.layer_tree_view.setStyleSheet(LAYER_TREE_STYLE)
+        theme.bind(self.layer_tree_view, LAYER_TREE_STYLE)
         self.layer_panel_menu = LayerPanelMenu(self.layer_tree_view, self.map_canvas, self.main_controller)
         self.layer_tree_view.setMenuProvider(self.layer_panel_menu)
 
@@ -999,7 +1002,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
 
         self.brightness_sdr = QSlider(Qt.Orientation.Horizontal, tb)
         self.brightness_sdr.setToolTip("Điều chỉnh độ sáng")
-        self.brightness_sdr.setStyleSheet(_slider_style("#FBD362"))
+        theme.bind(self.brightness_sdr, _slider_style("#FBD362"), theme.modern_slider("#F5B700"))
         self.brightness_sdr.setSizePolicy(Fixed, Fixed)
         self.brightness_sdr.setRange(-255, 255)
         self.brightness_sdr.setValue(0)
@@ -1008,13 +1011,13 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.contrast_sdr = QSlider(Qt.Orientation.Horizontal, tb)
         self.contrast_sdr.setToolTip("Điều chỉnh độ tương phản")
         # The C++ code sets #54BCE9 then overrides it with #86BF65; keep the effective color.
-        self.contrast_sdr.setStyleSheet(_slider_style("#86BF65"))
+        theme.bind(self.contrast_sdr, _slider_style("#86BF65"), theme.modern_slider("#16A34A"))
         self.contrast_sdr.setSizePolicy(Fixed, Fixed)
         self.contrast_sdr.setRange(-100, 100)  # QgsBrightnessContrastFilter clamps contrast to ±100
         self.contrast_sdr.setValue(0)
         self.contrast_ledr = _value_edit("0", "Độ tương phản", size, tb)
 
-        self.transparent_sdr.setStyleSheet(_slider_style("#54BCE9"))
+        theme.bind(self.transparent_sdr, _slider_style("#54BCE9"), theme.modern_slider("#2563EB"))
 
         def on_brightness(value: int):
             self.brightness_ledr.setText(str(value))

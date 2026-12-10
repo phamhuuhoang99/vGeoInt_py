@@ -38,7 +38,16 @@ def mouse_precision_decimal_places(is_geographic: bool = True) -> int:
 
 
 def get_icon(name: str) -> QIcon:
-    """Icon lookup order from the C++ app: :/myicon/<name>, then the QGIS default theme."""
+    """Icon lookup order from the C++ app: :/myicon/<name>, then the QGIS default theme.
+
+    With the Modern theme active, resources/themes/modern/icons/<name> comes first when it exists.
+    """
+    from vgeoint.common import theme
+
+    if theme.is_modern():
+        modern = theme.MODERN_DIR / "icons" / name
+        if modern.is_file():
+            return QIcon(str(modern))
     for path in (f":/myicon/{name}", f":/images/themes/default/{name}"):
         if QFile.exists(path):
             return QIcon(path)
