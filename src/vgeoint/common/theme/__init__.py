@@ -151,6 +151,18 @@ def _restyle(widget: QWidget) -> None:
     widget.setStyleSheet(str(widget.property(prop) or ""))
 
 
+# Log colours of the AI tools. Classic: the light colours made for their black log box (unchanged);
+# Modern: the log box is light, so the token colours.
+_CLASSIC_LOG_COLORS = {"error": "#ff6b6b", "ok": "#7ee787", "warn": "#f0c674"}
+
+
+def log_colors() -> dict[str, str]:
+    if _current != MODERN:
+        return dict(_CLASSIC_LOG_COLORS)
+    t = tokens()
+    return {"error": t["danger"], "ok": t["success"], "warn": t["warning"]}
+
+
 def modern_slider(color: str) -> str:
     """Flat slider whose filled part keeps the tool's own color (brightness, contrast, opacity)."""
     t = tokens()

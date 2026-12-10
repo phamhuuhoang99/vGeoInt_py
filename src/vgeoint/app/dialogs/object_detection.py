@@ -58,6 +58,7 @@ from qgis.PyQt.QtWidgets import (
 
 from vgeoint.ai.runner import ScriptRunner
 from vgeoint.app.dialogs.uav_trajectory import ImageView, ScrollInsteadOfWheel, _set_label
+from vgeoint.common import theme
 from vgeoint.common.paths import MODELS_DIR
 from vgeoint.common.utils import get_icon, settings
 
@@ -361,11 +362,11 @@ class ObjectDetectionDialog(QDialog):
     def log(self, line: str):
         color = ""
         if "[ERROR]" in line or "Traceback" in line or "Error" in line:
-            color = "#ff6b6b"
+            color = theme.log_colors()["error"]
         elif "[OK]" in line:
-            color = "#7ee787"
+            color = theme.log_colors()["ok"]
         elif "[WARN]" in line:
-            color = "#f0c674"
+            color = theme.log_colors()["warn"]
         cursor = self.log_edit.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
         html = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

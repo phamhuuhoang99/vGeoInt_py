@@ -133,6 +133,9 @@ class ModernLayout(QObject):
         for signal in (project.layersAdded, project.layersRemoved, project.cleared, project.readProject):
             signal.connect(self.update_start_screen)
         theme.notifier().changed.connect(self._theme_changed)  # bound method: disconnected with this object
+        from vgeoint.app.modern import dialogs
+
+        dialogs.install()  # hộp thoại: một lần cho cả ứng dụng
         self.modern = False
         if theme.is_modern():
             self.apply(True)
