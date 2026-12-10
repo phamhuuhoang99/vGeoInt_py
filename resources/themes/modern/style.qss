@@ -116,7 +116,6 @@ QTreeView::item:selected, QListView::item:selected, QTableView::item:selected {
     background: ${accent_subtle}; color: ${text};
 }
 QTreeView::item:hover, QListView::item:hover { background: ${surface_alt}; }
-QListView::item { padding: 2px 0; }
 QHeaderView::section {
     background: ${surface_alt}; color: ${text_muted}; border: none; border-right: 1px solid ${border};
     border-bottom: 1px solid ${border}; padding: 4px 6px; font-weight: 600;
@@ -161,3 +160,56 @@ QCheckBox::indicator:disabled, QRadioButton::indicator:disabled, QAbstractItemVi
 }
 QCheckBox::indicator:checked:disabled, QRadioButton::indicator:checked:disabled,
 QAbstractItemView::indicator:checked:disabled { background: ${text_disabled}; border-color: ${text_disabled}; }
+
+/* ---------------------------------------------------------------- ribbon */
+QToolBar#RibbonToolBar { padding: 0; border: none; border-bottom: 1px solid ${border}; background: ${surface}; }
+QWidget#Ribbon, QWidget#RibbonHeader, QStackedWidget#RibbonStack, QWidget#RibbonPage { background: ${surface}; }
+QToolButton#RibbonFileButton {
+    background: ${accent}; color: ${accent_text}; border: none; border-radius: ${radius};
+    padding: 4px 14px; font-weight: 600;
+}
+QToolButton#RibbonFileButton:hover { background: ${accent_hover}; }
+QToolButton#RibbonFileButton::menu-indicator { image: none; width: 0; }
+QTabBar#RibbonTabs::tab { padding: 6px 12px; margin: 0 1px; }
+QPushButton#RibbonSearch {
+    background: ${surface_alt}; color: ${text_muted}; border: 1px solid ${border}; border-radius: ${radius};
+    padding: 4px 12px; min-width: 220px; text-align: left;
+}
+QPushButton#RibbonSearch:hover { border-color: ${accent}; color: ${text}; }
+QFrame#RibbonGroup { background: transparent; border: none; }
+QLabel#RibbonGroupTitle { color: ${text_muted}; font-size: 8pt; padding: 1px 0 3px 0; }
+QFrame#RibbonSeparator { color: ${border}; background: ${border}; max-width: 1px; margin: 6px 2px 8px 2px; }
+QToolButton#RibbonLargeButton { padding: 3px 6px; border-radius: ${radius}; }
+QToolButton#RibbonSmallButton { padding: 2px 6px; border-radius: ${radius}; text-align: left; }
+QToolButton#RibbonLargeButton::menu-indicator, QToolButton#RibbonSmallButton::menu-indicator { image: none; width: 0; }
+QToolButton#RibbonLargeButton:checked, QToolButton#RibbonSmallButton:checked {
+    background: ${accent_subtle}; border: 1px solid ${accent};
+}
+QLabel#RibbonSliderLabel { color: ${text_muted}; }
+
+/* ---------------------------------------------------------------- bảng lệnh Ctrl+K */
+QDialog#CommandPalette { background: ${surface}; border: 1px solid ${border_strong}; border-radius: ${radius_lg}; }
+QLineEdit#CommandPaletteEdit { padding: 7px 10px; font-size: 11pt; }
+QListWidget#CommandPaletteList { border: none; }
+QListWidget#CommandPaletteList::item { padding: 6px 6px; border-radius: ${radius}; }
+QListWidget#CommandPaletteList::item:selected { background: ${accent_subtle}; color: ${text}; }
+QLabel#CommandPaletteHint { color: ${text_muted}; font-size: 8pt; }
+
+/* ---------------------------------------------------------------- màn hình bắt đầu */
+QFrame#StartScreen { background: ${surface}; border: 1px solid ${border}; border-radius: 12px; }
+QLabel#StartTitle { font-size: 16pt; font-weight: 600; color: ${text}; }
+QLabel#StartSubtitle { color: ${text_muted}; }
+QLabel#StartSection { color: ${text_muted}; font-weight: 600; padding-top: 8px; }
+QToolButton#StartCard {
+    background: ${surface_alt}; border: 1px solid ${border}; border-radius: ${radius_lg}; padding: 10px 8px;
+}
+QToolButton#StartCard:hover { background: ${accent_subtle}; border-color: ${accent}; }
+QPushButton#StartChip { border-radius: 14px; padding: 4px 12px; }
+QPushButton#StartRecent { border: none; background: transparent; text-align: left; padding: 5px 4px; color: ${text}; }
+QPushButton#StartRecent:hover { background: ${surface_alt}; }
+
+/* ---------------------------------------------------------------- toast, trạng thái */
+QFrame#Toast { background: ${surface}; border: 1px solid ${border_strong}; border-radius: ${radius_lg}; }
+QLabel#ToastTitle { font-weight: 600; }
+QLabel#ToastText { color: ${text_muted}; }
+QLabel#StatusDevice, QLabel#StatusTask { color: ${text_muted}; }

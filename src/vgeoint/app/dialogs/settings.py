@@ -1,6 +1,6 @@
 """Port of SettingsDialog.cpp."""
 
-from qgis.core import QgsCoordinateReferenceSystem, QgsProject
+from qgis.core import Qgis, QgsCoordinateReferenceSystem, QgsProject
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QColorDialog, QDialog
 
@@ -76,6 +76,15 @@ class SettingsDialog(QDialog, Ui_SettingsDialog):
         s.setValue("MapCanvas/Blue", self.color.blue())
 
         name = self.themeCbx.currentData()
-        theme.save_theme(name)
-        theme.apply(name)
+        if name != theme.current():
+            theme.save_theme(name)
+            theme.apply(name)
+            window = _main_window()
+            if window is not None:
+                window._push(
+                    "Giao diện",
+                    f"Đã chuyển sang giao diện {theme.THEMES[name]}. Khởi động lại phần mềm để giao diện "
+                    "hiển thị đầy đủ và chính xác.",
+                    Qgis.MessageLevel.Info,
+                )
         self.close()

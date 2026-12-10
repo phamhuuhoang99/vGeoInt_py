@@ -71,8 +71,8 @@ class MainController:
     def new_project(self):
         self.project_model.new_project()
 
-    def open_project(self):
-        self.project_model.open_project()
+    def open_project(self, file_name: str | None = None):
+        self.project_model.open_project(file_name)
 
     def save_project(self) -> bool:
         return self.project_model.save_project()

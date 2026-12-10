@@ -1,0 +1,177 @@
+"""Bố cục cửa sổ chính của chủ đề Hiện đại: ribbon, bảng lệnh Ctrl+K, màn hình bắt đầu, toast, ô trạng thái.
+
+Mọi thành phần được tạo sẵn nhưng ẩn ở chủ đề Cổ điển. Khi khởi động ở Cổ điển, lớp này không đụng tới
+thanh công cụ hay thực đơn nào, nên giao diện giữ nguyên như báo cáo. Khi đổi chủ đề lúc đang chạy:
+Hiện đại ẩn thực đơn và các thanh công cụ cũ, hiện ribbon; Cổ điển làm ngược lại.
+"""
+
+from qgis.core import QgsProject
+from qgis.PyQt.QtCore import QEvent, QObject, Qt
+from qgis.PyQt.QtGui import QAction, QKeySequence, QShortcut
+from qgis.PyQt.QtWidgets import QLabel, QSlider, QToolBar, QVBoxLayout, QWidget
+
+from vgeoint.app.modern import icons, ribbon
+from vgeoint.app.modern.command_palette import CommandPalette, collect
+from vgeoint.app.modern.start_screen import StartScreen
+from vgeoint.app.modern.status import StatusExtras
+from vgeoint.app.modern.toast import ToastManager
+from vgeoint.common import theme
+
+RIBBON_TOOLBAR = "RibbonToolBar"
+
+
+class _EnabledMirror(QObject):
+    """Keeps `target` enabled/disabled like `source`."""
+
+    def __init__(self, source, target):
+        super().__init__(target)
+        self.target = target
+        source.installEventFilter(self)
+        target.setEnabled(source.isEnabled())
+
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.Type.EnabledChange:
+            self.target.setEnabled(obj.isEnabled())
+        return False
+
+
+def mirror_slider(source: QSlider, caption: str, color: str, suffix: str = "") -> QWidget:
+    """A ribbon copy of a toolbar slider: both always show the same value; moving either one acts."""
+    box = QWidget()
+    v = QVBoxLayout(box)
+    v.setContentsMargins(6, 6, 6, 0)
+    v.setSpacing(2)
+    label = QLabel(box)
+    label.setObjectName("RibbonSliderLabel")
+    copy = QSlider(Qt.Orientation.Horizontal, box)
+    copy.setObjectName("RibbonSlider")
+    copy.setRange(source.minimum(), source.maximum())
+    copy.setFixedWidth(150)
+    copy.setStyleSheet(theme.modern_slider(color))
+    copy.setToolTip(source.toolTip())
+
+    def show(value: int):
+        label.setText(f"{caption}: {value}{suffix}")
+        if copy.value() != value:
+            copy.blockSignals(True)
+            copy.setValue(value)
+            copy.blockSignals(False)
+
+    copy.valueChanged.connect(source.setValue)
+    source.valueChanged.connect(show)
+    show(source.value())
+    v.addWidget(label)
+    v.addWidget(copy)
+    v.addStretch(1)
+    box._mirror = _EnabledMirror(source, copy)  # noqa: SLF001
+    box.slider = copy
+    return box
+
+
+class ModernLayout(QObject):
+    def __init__(self, window):
+        super().__init__(window)
+        self.w = window
+        mb = window.menu_bar_
+
+        self.ribbon = ribbon.Ribbon(mb.file_menu)
+        self.leftover = ribbon.build(window, self.ribbon)
+        window._ribbon_opacity_group.widget(mirror_slider(window.transparent_sdr, "Độ trong suốt", "#2563EB", "%"))
+        adjust = window._ribbon_adjust_group
+        adjust.widget(mirror_slider(window.brightness_sdr, "Độ sáng", "#F5B700"))
+        adjust.widget(mirror_slider(window.contrast_sdr, "Độ tương phản", "#16A34A"))
+
+        self.toolbar = QToolBar("Ribbon", window)
+        self.toolbar.setObjectName(RIBBON_TOOLBAR)
+        self.toolbar.setMovable(False)
+        self.toolbar.setFloatable(False)
+        self.toolbar.addWidget(self.ribbon)
+        self.toolbar.toggleViewAction().setVisible(False)
+        self.toolbar.hide()
+        first = next((t for t in window.findChildren(QToolBar) if t.parent() is window and t is not self.toolbar
+                      and window.toolBarArea(t) == Qt.ToolBarArea.TopToolBarArea), None)
+        if first is not None:
+            window.insertToolBar(first, self.toolbar)
+            window.insertToolBarBreak(first)
+        else:
+            window.addToolBar(Qt.ToolBarArea.TopToolBarArea, self.toolbar)
+
+        self.palette = CommandPalette(window)
+        self.ribbon.search_requested.connect(self.palette.open_palette)
+        self.shortcut = QShortcut(QKeySequence("Ctrl+K"), window)
+        self.shortcut.activated.connect(self.palette.open_palette)
+        self.shortcut.setEnabled(False)
+
+        self.toasts = ToastManager(window)
+
+        by_text = {path.split(" › ")[-1]: a for path, a in collect(window.menuBar())}
+        self.start_screen = StartScreen(
+            window,
+            {
+                "Mở ảnh raster": by_text.get("Mở file raster"),
+                "Mở dữ liệu vector": by_text.get("Mở file vector"),
+                "Mở dự án": by_text.get("Mở dự án"),
+                "Tải ảnh vệ tinh": by_text.get("Tải ảnh miễn phí (không cần tài khoản)"),
+            },
+            [
+                ("Phát hiện tàu thuyền", by_text.get("Tàu thuyền")),
+                ("Theo dõi đối tượng", by_text.get("Theo dõi đối tượng")),
+                ("Phân đoạn tòa nhà", by_text.get("Phân đoạn tòa nhà")),
+                ("Phát hiện thay đổi", by_text.get("Phát hiện thay đổi")),
+                ("Đo diện tích", by_text.get("Đo diện tích")),
+            ],
+            window.main_controller.project_model.get_recent_projects,
+            window.main_controller.open_project,
+        )
+        self.start_screen.hide()
+
+        self.status = StatusExtras(window.mainStatusBar)
+        window.mainStatusBar.addWidget(self.status)
+        self.status.hide()
+
+        project = QgsProject.instance()
+        for signal in (project.layersAdded, project.layersRemoved, project.cleared, project.readProject):
+            signal.connect(self.update_start_screen)
+        theme.notifier().changed.connect(self._theme_changed)  # bound method: disconnected with this object
+        self.modern = False
+        if theme.is_modern():
+            self.apply(True)
+
+    # ------------------------------------------------------------------ switching
+    def classic_toolbars(self) -> list[QToolBar]:
+        return [t for t in self.w.findChildren(QToolBar) if t.parent() is self.w and t is not self.toolbar]
+
+    def apply(self, modern: bool):
+        w = self.w
+        if modern == self.modern:
+            return
+        self.modern = modern
+        for t in self.classic_toolbars():
+            if modern:
+                t.hide()
+            elif any(not a.isSeparator() for a in t.actions()):
+                t.show()
+        w.menuBar().setVisible(not modern)
+        self.toolbar.setVisible(modern)
+        self.status.setVisible(modern)
+        self.shortcut.setEnabled(modern)
+        if not modern:
+            self.toasts.clear()
+            self.palette.hide()
+        icons.apply_icons(w.findChildren(QAction), modern)
+        for b in self.ribbon.buttons():
+            b.sync()
+        self.update_start_screen()
+
+    def _theme_changed(self, name: str):
+        self.apply(name == theme.MODERN)
+
+    def update_start_screen(self, *_):
+        show = self.modern and not QgsProject.instance().mapLayers()
+        if show:
+            self.start_screen.refresh_recent()
+            self.start_screen.raise_()
+        self.start_screen.setVisible(show)
+
+    def toast(self, title: str, text: str, kind: str = "info", msecs: int = 4000):
+        return self.toasts.show(title, text, kind, msecs)

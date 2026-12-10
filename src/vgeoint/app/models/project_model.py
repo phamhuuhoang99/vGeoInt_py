@@ -169,13 +169,15 @@ class ProjectModel:
             "Dự án mới", "Đã tạo dự án mới", Qgis.MessageLevel.Info, message_timeout()
         )
 
-    def open_project(self) -> bool:
+    def open_project(self, file_name: str | None = None) -> bool:
+        """Open `file_name`, or ask for a project file when it is None (recent projects pass the path)."""
         s = settings()
         directory = self._start_dir("Project/OpenDir")
 
-        file_name, _ = QFileDialog.getOpenFileName(
-            self.main_window, "Mở dự án", directory, "QGIS Project Files (*.qgz *.qgs);;All Files (*)"
-        )
+        if not file_name:
+            file_name, _ = QFileDialog.getOpenFileName(
+                self.main_window, "Mở dự án", directory, "QGIS Project Files (*.qgz *.qgs);;All Files (*)"
+            )
         if not file_name:
             return False
 

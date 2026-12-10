@@ -118,6 +118,11 @@ LAYER_TREE_STYLE = (
 )
 
 
+def _window_state_key() -> str:
+    """Each theme keeps its own window layout: Modern hides the classic toolbars, Classic must not inherit that."""
+    return "WindowStateModern" if theme.is_modern() else "WindowState"
+
+
 def _slider_style(color: str) -> str:
     return SLIDER_STYLE.replace("%1", color)
 
@@ -196,6 +201,17 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         srs = QgsCoordinateReferenceSystem.fromEpsgId(epsg_id)
         self.project.setCrs(srs)
         self.project.setEllipsoid(srs.ellipsoidAcronym())
+
+        # Modern theme layout (ribbon, Ctrl+K, start screen, toasts); hidden and inactive in the Classic theme.
+        from vgeoint.app.modern.layout import ModernLayout
+
+        self.modern_layout = ModernLayout(self)
+
+    def createPopupMenu(self):
+        # Modern theme: no toolbar list on right click (the classic toolbars are replaced by the ribbon).
+        if theme.is_modern():
+            return None
+        return super().createPopupMenu()
 
     # ------------------------------------------------------------- accessors
     @classmethod
@@ -718,6 +734,12 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         return False
 
     def _push(self, title: str, text: str, level: Qgis.MessageLevel):
+        layout = getattr(self, "modern_layout", None)
+        if layout is not None and layout.modern:
+            kind = {Qgis.MessageLevel.Success: "success", Qgis.MessageLevel.Warning: "warning",
+                    Qgis.MessageLevel.Critical: "error"}.get(level, "info")
+            layout.toast(title, text, kind, message_timeout() * 1000 if message_timeout() > 0 else 4000)
+            return
         self.message_bar.pushMessage(title, text, level, message_timeout())
 
     def _toggle_editing(self, checked: bool):
@@ -1413,7 +1435,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         s = settings()
         # Layout first, then the window geometry: the other way round, a saved layout made Qt crash in show().
         for key, restore in (
-            ("WindowState", lambda state: self.restoreState(state, WINDOW_STATE_VERSION)),
+            (_window_state_key(), lambda state: self.restoreState(state, WINDOW_STATE_VERSION)),
             ("Geometry", self.restoreGeometry),
             ("LayerPanelWidget/geometry", self.layer_panel_widget.restoreGeometry),
             ("OverviewWidget/geometry", self.overview_widget.restoreGeometry),
@@ -1421,7 +1443,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             value = s.value(key)
             if value is not None:
                 restore(value)
-        if s.value("WindowState") is None:  # first start: give the overview a usable height
+        if s.value(_window_state_key()) is None:  # first start: give the overview a usable height
             docks = [self.layer_panel_widget, self.overview_widget]
             self.resizeDocks(docks, [DOCK_DEFAULT_WIDTH] * 2, Qt.Orientation.Horizontal)
             self.resizeDocks(docks, [500, OVERVIEW_DEFAULT_HEIGHT], Qt.Orientation.Vertical)
@@ -1442,6 +1464,6 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     def save_settings(self):
         s = settings()
         s.setValue("Geometry", self.saveGeometry())
-        s.setValue("WindowState", self.saveState(WINDOW_STATE_VERSION))
+        s.setValue(_window_state_key(), self.saveState(WINDOW_STATE_VERSION))
         s.setValue("LayerPanelWidget/geometry", self.layer_panel_widget.saveGeometry())
         s.setValue("OverviewWidget/geometry", self.overview_widget.saveGeometry())

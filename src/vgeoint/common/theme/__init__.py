@@ -2,7 +2,9 @@
 
 - Cổ điển: không đặt kiểu ứng dụng, bảng màu hay stylesheet chung; các widget giữ đúng stylesheet riêng
   như trước. Ứng dụng khởi động ở chủ đề này trông y hệt bản trước khi có chủ đề.
-- Hiện đại: kiểu Fusion + bảng màu + stylesheet chung sinh từ tokens.py và resources/themes/modern/style.qss.
+- Hiện đại: bảng màu + phông + stylesheet chung sinh từ tokens.py và resources/themes/modern/style.qss.
+  Kiểu vẽ (QStyle) của hệ thống được giữ nguyên: thay QStyle khi đang chạy làm hỏng các widget còn giữ kiểu
+  cũ (QgsProxyStyle...) và gây crash khi đặt stylesheet sau đó.
 
 Widget có stylesheet riêng đặt qua bind(widget, classic, modern): chủ đề nào thì dùng chuỗi đó, và được đặt
 lại khi đổi chủ đề. Đổi chủ đề khi đang chạy áp dụng ngay cho màu và kiểu; biểu tượng và bố cục (thực đơn,
@@ -28,7 +30,7 @@ _PROP_CLASSIC = "_vgeointClassicQss"
 _PROP_MODERN = "_vgeointModernQss"
 
 _current = CLASSIC
-_original: dict | None = None  # style name, palette and font before the first switch to Modern
+_original: dict | None = None  # palette and font before the first switch to Modern
 
 
 class _Notifier(QObject):
@@ -120,15 +122,13 @@ def apply(name: str, app: QApplication | None = None) -> None:
         return
     if name == MODERN:
         if _original is None:
-            _original = {"style": app.style().name(), "palette": QPalette(app.palette()), "font": QFont(app.font())}
-        app.setStyle("Fusion")
+            _original = {"palette": QPalette(app.palette()), "font": QFont(app.font())}
         app.setPalette(modern_palette())
         app.setFont(modern_font())
         app.setStyleSheet(modern_stylesheet())
     else:
         app.setStyleSheet("")
         if _original is not None:
-            app.setStyle(_original["style"])
             app.setPalette(_original["palette"])
             app.setFont(_original["font"])
     _current = name

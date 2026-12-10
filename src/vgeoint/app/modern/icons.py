@@ -1,0 +1,125 @@
+"""Biểu tượng Fluent UI (MIT, resources/themes/modern/icons/fluent) cho chủ đề Hiện đại.
+
+Lệnh được nhận theo chữ hiển thị (duy nhất trong thực đơn). Khi bật Hiện đại, biểu tượng của lệnh được thay
+bằng biểu tượng Fluent; khi về Cổ điển, biểu tượng cũ được trả lại nguyên vẹn.
+"""
+
+from qgis.PyQt.QtGui import QAction, QIcon
+
+from vgeoint.common import theme
+
+ICON_BY_TEXT = {
+    # Tệp
+    "Dự án mới": "document_add",
+    "Mở dự án...": "folder_open",
+    "Lưu dự án": "save",
+    "Lưu dự án với tên...": "save_edit",
+    "Mở file vector...": "shapes",
+    "Mở file raster...": "image_add",
+    "vGeoCatalog": "library",
+    "vGeoEngine": "database",
+    "Cài đặt chung": "settings",
+    "Export": "export",
+    "Xuất bản đồ (PDF, GeoTIFF...)": "document_pdf",
+    "Thoát": "power",
+    # Xem
+    "Chọn đối tượng": "cursor",
+    "Kéo / Dịch": "hand",
+    "Phóng to": "zoom_in",
+    "Thu nhỏ": "zoom_out",
+    "Xem toàn bộ": "zoom_fit",
+    "Bảng điều khiển layer": "layer",
+    "Cửa sổ tổng quan": "map",
+    "Công cụ vẽ đối tượng": "pen",
+    # Layer
+    "Thêm vector": "shapes",
+    "Thêm raster": "image_add",
+    "Gỡ bỏ layer": "delete",
+    "Add Group": "folder_add",
+    "Expand All": "expand",
+    "Collapse All": "collapse",
+    # Vector
+    "Bật/tắt chỉnh sửa": "edit",
+    "Tạo đối tượng": "draw_shape",
+    "Lưu thay đổi": "save_check",
+    "Hoàn tác": "undo",
+    "Làm lại": "redo",
+    "Thêm đối tượng điểm": "point",
+    "Thêm đối tượng đường": "line",
+    "Thêm đối tượng vùng": "polygon",
+    # Raster
+    "Lũy tích cục bộ": "histogram",
+    "Lũy tích toàn bộ": "histogram",
+    "Độ lệch chuẩn cục bộ": "bar",
+    "Độ lệch chuẩn toàn bộ": "bar",
+    "Lược đồ mức xám cục bộ": "area",
+    "Lược đồ mức xám toàn bộ": "area",
+    "Tính toán trên ảnh": "calculator",
+    "Tổ hợp màu": "color",
+    "Độ sáng/ Độ tương phản": "brightness",
+    # Công cụ
+    "Lọc ảnh": "filter",
+    "Tách kênh ảnh": "split",
+    "Gộp kênh ảnh": "stack",
+    "Chuyển đổi không gian màu": "color_fill",
+    "Chuyển đổi định dạng dữ liệu": "swap",
+    "Tăng cường ảnh": "image_edit",
+    "Phân tích thành phần chính (PCA)": "chart_multiple",
+    "Phát hiện thay đổi": "compare",
+    "Phát hiện biến động": "earth",
+    "Theo dõi đối tượng": "video",
+    "Theo dõi tàu thuyền": "ship",
+    "Theo dõi phương tiện": "car",
+    "Phân đoạn tòa nhà": "building",
+    "Trộn ảnh": "image_multiple",
+    "Phân loại tự động": "grid",
+    "Chèn ghi chú văn bản": "note_add",
+    "Chèn Tag đếm đối tượng": "number_square",
+    "Cấu hình Tag đếm đối tượng": "options",
+    "Xóa ghi chú": "note_dismiss",
+    "Quản lý ghi chú": "notebook",
+    "Đo độ dài": "ruler",
+    "Đo diện tích": "resize",
+    # Phát hiện đối tượng, quỹ đạo, ảnh vệ tinh
+    "Xe tăng...": "truck",
+    "Máy bay...": "airplane",
+    "Tàu thuyền...": "ship",
+    "Phát hiện quỹ đạo trên ảnh UAV...": "takeoff",
+    "Phát hiện quỹ đạo bằng ảnh vệ tinh...": "satellite",
+    "Tải ảnh miễn phí (không cần tài khoản)...": "cloud_down",
+    "Tải ảnh từ Google Earth Engine...": "globe_down",
+    # Trợ giúp
+    "Thông tin chương trình": "info",
+    "Liên hệ": "call",
+    "Trợ giúp": "question",
+}
+
+FLUENT_DIR = theme.MODERN_DIR / "icons" / "fluent"
+_cache: dict[str, QIcon] = {}
+_classic: dict[QAction, QIcon] = {}  # icons replaced by apply_icons(), to give back in the Classic theme
+
+
+def fluent(key: str) -> QIcon:
+    if key not in _cache:
+        path = FLUENT_DIR / f"{key}.svg"
+        _cache[key] = QIcon(str(path)) if path.is_file() else QIcon()
+    return _cache[key]
+
+
+def icon_for(action: QAction) -> QIcon:
+    """Modern icon of `action` (its own icon when it has no Fluent counterpart)."""
+    key = ICON_BY_TEXT.get(action.text().replace("&", ""))
+    return fluent(key) if key else action.icon()
+
+
+def apply_icons(actions, modern: bool) -> None:
+    for act in actions:
+        # Menu titles (e.g. the "Trợ giúp" menu) share texts with commands but keep their look.
+        key = None if act.menu() is not None else ICON_BY_TEXT.get(act.text().replace("&", ""))
+        if key is None:
+            continue
+        if modern:
+            _classic.setdefault(act, act.icon())
+            act.setIcon(fluent(key))
+        elif act in _classic:
+            act.setIcon(_classic.pop(act))

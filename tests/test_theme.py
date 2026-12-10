@@ -21,7 +21,6 @@ def test_classic_by_default_changes_nothing(qgis_app):
     assert theme.saved_theme() == theme.CLASSIC
     assert theme.current() == theme.CLASSIC
     assert qgis_app.styleSheet() == ""
-    assert qgis_app.style().name().lower() != "fusion"
 
 
 def test_modern_stylesheet_is_complete(theme):

@@ -133,6 +133,37 @@ def _clean(text: str) -> str:
     return _ANSI.sub("", text.replace("\x00", ""))
 
 
+class _TaskMonitor(QObject):
+    """Scripts running right now (shown in the status bar of the Modern theme)."""
+
+    changed = pyqtSignal(list)
+
+    def __init__(self):
+        super().__init__()
+        self._running: dict[int, str] = {}
+
+    def names(self) -> list[str]:
+        return list(self._running.values())
+
+    def add(self, key: int, name: str):
+        self._running[key] = name
+        self.changed.emit(self.names())
+
+    def remove(self, key: int):
+        if self._running.pop(key, None) is not None:
+            self.changed.emit(self.names())
+
+
+_task_monitor: _TaskMonitor | None = None
+
+
+def task_monitor() -> _TaskMonitor:
+    global _task_monitor
+    if _task_monitor is None:
+        _task_monitor = _TaskMonitor()
+    return _task_monitor
+
+
 class ScriptRunner(QObject):
     """QProcess wrapper with line-based signals.
 
@@ -160,6 +191,19 @@ class ScriptRunner(QObject):
         self.process.finished.connect(self._finished)
         self.process.started.connect(self.started.emit)
         self.process.errorOccurred.connect(self._error)
+        self._script = ""
+        self.started.connect(lambda: task_monitor().add(id(self), self.task_name()))
+        self.finished.connect(lambda *_: task_monitor().remove(id(self)))
+        key = id(self)  # not self: the wrapper may be gone when destroyed fires
+        self.destroyed.connect(lambda *_: task_monitor().remove(key))  # dialog closed while running
+
+    def task_name(self) -> str:
+        """Title of the dialog that runs the script, else the script name."""
+        parent = self.parent()
+        while parent is not None and not (hasattr(parent, "isWindow") and parent.isWindow()):
+            parent = parent.parent()
+        title = parent.windowTitle() if parent is not None and hasattr(parent, "windowTitle") else ""
+        return title or Path(self._script).stem or "Tác vụ"
 
     # ---------------------------------------------------------------- control
     def start_script(self, script: str, args: list[str], working_dir: str | None = None, program: str | None = None):
@@ -180,6 +224,7 @@ class ScriptRunner(QObject):
         self.process.setWorkingDirectory(working_dir or str(ROOT))
 
         self._stdout_buffer = self._stderr_buffer = ""
+        self._script = script or (program or "")
         if program is None and not env_available(self.env):
             # Installed copy without the AI add-on: report it instead of an ImportError from the script.
             QTimer.singleShot(0, self._missing_env)

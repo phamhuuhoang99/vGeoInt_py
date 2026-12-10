@@ -40,6 +40,9 @@ def window(qgis_app, qtbot, monkeypatch):
     w.close()
     QgsProject.instance().clear()
     MainWindow._instance = None
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent
+    w.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 @pytest.fixture

@@ -2,6 +2,7 @@
 
 from qgis.core import QgsFillSymbol, QgsProject, QgsTextAnnotation
 from qgis.gui import QgsGui, QgsMapCanvasAnnotationItem
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QEvent, QSize, QSizeF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QGuiApplication, QIcon, QPainter, QPen, QPixmap, QTextCursor
 from qgis.PyQt.QtWidgets import QColorDialog, QDialog
@@ -89,6 +90,10 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
             doc = annotation.document()
             self.text_document = doc.clone(self) if doc is not None else None
             if self.text_document is not None:
+                # clone() returns a Python-owned copy: once this dialog's Python object is collected (the C++
+                # dialog waits for deleteLater) the copy was deleted under mTextEdit, and the next restyle of
+                # the application (theme switch) crashed in mTextEdit. Let the dialog own it.
+                sip.transferto(self.text_document, self)
                 self.mTextEdit.setDocument(self.text_document)
             self.set_bg_color_label(annotation.fillSymbol().color())
             self.backgroundTranspSbx.setValue(int(annotation.fillSymbol().opacity() * 100))
