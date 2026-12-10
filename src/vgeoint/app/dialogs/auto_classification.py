@@ -6,6 +6,7 @@ from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QDialog, QFileDialog, QMessageBox
 
 from vgeoint.ai.runner import ScriptRunner, model_path
+from vgeoint.common import theme
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import get_icon
 
@@ -164,7 +165,7 @@ class AutoClassificationDialog(QDialog, Ui_AutoClassificationDialog):
 
     def add_log(self, message: str, log_type: str = "INFO"):
         prefix, color = _LOG_STYLES.get(log_type, ("[THÔNG TIN]", QColor(0, 0, 0)))
-        self.logTextEdit.setTextColor(color)
+        self.logTextEdit.setTextColor(theme.readable_log_color(color))
         self.logTextEdit.append(f"{prefix} {message}")
         bar = self.logTextEdit.verticalScrollBar()
         bar.setValue(bar.maximum())

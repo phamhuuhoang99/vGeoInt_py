@@ -230,6 +230,7 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
                              (act("Công cụ vẽ đối tượng"), "Công cụ vẽ"))
     home.group("Xuất & cài đặt").large(act("Xuất bản đồ (PDF, GeoTIFF...)"), "Xuất\nbản đồ").small(
         (act("Export"), "Xuất dữ liệu"), act("Cài đặt chung"))
+    window._ribbon_view_group = home.group("Giao diện")  # nút bật/tắt giao diện: ModernLayout thêm vào
 
     vec = ribbon.page("Vector")
     vec.group("Chỉnh sửa").large(act("Bật/tắt chỉnh sửa"), "Chỉnh\nsửa").large(act("Tạo đối tượng"), "Tạo\nđối tượng").small(

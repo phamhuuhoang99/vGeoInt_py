@@ -7,8 +7,8 @@ Hiện đại ẩn thực đơn và các thanh công cụ cũ, hiện ribbon; C�
 
 from qgis.core import QgsProject
 from qgis.PyQt.QtCore import QEvent, QObject, Qt
-from qgis.PyQt.QtGui import QAction, QKeySequence, QShortcut
-from qgis.PyQt.QtWidgets import QLabel, QSlider, QToolBar, QVBoxLayout, QWidget
+from qgis.PyQt.QtGui import QAction, QActionGroup, QKeySequence, QShortcut
+from qgis.PyQt.QtWidgets import QLabel, QMenu, QSlider, QToolBar, QToolButton, QVBoxLayout, QWidget
 
 from vgeoint.app.modern import icons, ribbon
 from vgeoint.app.modern.command_palette import CommandPalette, collect
@@ -47,7 +47,7 @@ def mirror_slider(source: QSlider, caption: str, color: str, suffix: str = "") -
     copy.setObjectName("RibbonSlider")
     copy.setRange(source.minimum(), source.maximum())
     copy.setFixedWidth(150)
-    copy.setStyleSheet(theme.modern_slider(color))
+    theme.bind(copy, "", theme.modern_slider(color))
     copy.setToolTip(source.toolTip())
 
     def show(value: int):
@@ -132,6 +132,7 @@ class ModernLayout(QObject):
         project = QgsProject.instance()
         for signal in (project.layersAdded, project.layersRemoved, project.cleared, project.readProject):
             signal.connect(self.update_start_screen)
+        self._build_theme_toggle()
         theme.notifier().changed.connect(self._theme_changed)  # bound method: disconnected with this object
         from vgeoint.app.modern import dialogs
 
@@ -166,8 +167,100 @@ class ModernLayout(QObject):
             b.sync()
         self.update_start_screen()
 
+    # ------------------------------------------------------------------ bật/tắt giao diện
+    TOGGLE_SHORTCUT = "Ctrl+Shift+T"
+    LAST_MODERN_KEY = "UI/LastModernTheme"
+
+    def _build_theme_toggle(self):
+        """Nút "Giao diện hiện đại" trên thẻ Trang chủ (bấm: về Cổ điển; mũi tên: chọn chủ đề), nút cùng tên ở
+        góc phải thanh thực đơn của Cổ điển (bấm: sang Hiện đại) và phím tắt Ctrl+Shift+T ở cả hai giao diện.
+        Nút ở góc thực đơn không đẩy lệch thanh công cụ nào: Cổ điển chỉ khác báo cáo đúng chỗ nút này."""
+        w = self.w
+        self.toggle_action = QAction("Giao diện hiện đại", w)
+        self.toggle_action.setCheckable(True)
+        self.toggle_action.setChecked(theme.is_modern())
+        self.toggle_action.setShortcut(QKeySequence(self.TOGGLE_SHORTCUT))
+        self.toggle_action.setShortcutContext(Qt.ShortcutContext.ApplicationShortcut)
+        self.toggle_action.setToolTip("Bật/tắt giao diện hiện đại (tắt: về giao diện Cổ điển)")
+        self.toggle_action.triggered.connect(self.toggle_theme)
+        w.addAction(self.toggle_action)  # phím tắt chạy cả khi thực đơn / ribbon bị ẩn
+
+        bar = w.menuBar()
+        self.classic_toggle = QToolButton(bar)
+        self.classic_toggle.setObjectName("ClassicThemeToggle")
+        self.classic_toggle.setText("Giao diện hiện đại")
+        self.classic_toggle.setIcon(icons.fluent("dark_theme"))
+        self.classic_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.classic_toggle.setAutoRaise(True)
+        self.classic_toggle.setToolTip(f"Chuyển sang giao diện hiện đại ({self.TOGGLE_SHORTCUT})")
+        self.classic_toggle.clicked.connect(self.toggle_theme)
+        bar.setCornerWidget(self.classic_toggle, Qt.Corner.TopRightCorner)  # ẩn cùng thực đơn ở Hiện đại
+
+        self.theme_menu = QMenu(w)
+        self.theme_group = QActionGroup(self.theme_menu)
+        self.theme_actions = {}
+        for name, title in theme.THEMES.items():
+            a = self.theme_menu.addAction(title)
+            a.setCheckable(True)
+            a.setData(name)
+            self.theme_group.addAction(a)
+            self.theme_actions[name] = a
+            a.triggered.connect(lambda _c=False, n=name: self.switch_theme(n))
+        self._sync_theme_actions()
+
+        group = getattr(w, "_ribbon_view_group", None)
+        if group is not None:
+            group.large(self.toggle_action, "Giao diện\nhiện đại")
+            button = group.buttons[-1]
+            button.setMenu(self.theme_menu)
+            button.setPopupMode(QToolButton.ToolButtonPopupMode.MenuButtonPopup)
+            self.toggle_button = button
+
+    def _sync_theme_actions(self):
+        self.toggle_action.setChecked(theme.is_modern())
+        for name, a in self.theme_actions.items():
+            a.setChecked(name == theme.current())  # biểu tượng: apply_icons() theo ICON_BY_TEXT
+
+    def toggle_theme(self, *_):
+        from vgeoint.common.utils import settings
+
+        if theme.is_modern():
+            self.switch_theme(theme.CLASSIC)
+        else:
+            last = str(settings().value(self.LAST_MODERN_KEY, theme.MODERN))
+            self.switch_theme(last if last in theme.MODERN_THEMES else theme.MODERN)
+
+    def switch_theme(self, name: str):
+        """Đổi và lưu chủ đề ngay (không cần vào Cài đặt chung)."""
+        from qgis.core import Qgis
+
+        from vgeoint.common.utils import settings
+
+        if name not in theme.THEMES:
+            return
+        if name in theme.MODERN_THEMES:
+            settings().setValue(self.LAST_MODERN_KEY, name)
+        if name != theme.current():
+            to_classic = name == theme.CLASSIC
+            theme.save_theme(name)
+            theme.apply(name)
+            if to_classic:  # Cổ điển chính xác từng điểm ảnh chỉ khi khởi động lại
+                self.w._push("Giao diện", "Đã chuyển sang giao diện Cổ điển (Ctrl+Shift+T để bật lại Hiện đại). "
+                             "Khởi động lại phần mềm để giao diện hiển thị chính xác như ban đầu.",
+                             Qgis.MessageLevel.Info)
+        self._sync_theme_actions()
+
     def _theme_changed(self, name: str):
-        self.apply(name == theme.MODERN)
+        modern = name in theme.MODERN_THEMES
+        if modern and self.modern:  # sáng <-> tối: tô lại biểu tượng
+            icons.apply_icons(self.w.findChildren(QAction), True)
+            for b in self.ribbon.buttons():
+                b.sync()
+            self.status.refresh_icons()
+            self.start_screen.refresh_icons()
+        else:
+            self.apply(modern)
+        self._sync_theme_actions()
 
     def update_start_screen(self, *_):
         show = self.modern and not QgsProject.instance().mapLayers()

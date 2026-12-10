@@ -194,6 +194,8 @@ def polish(dialog: QWidget) -> _Undo:
             undo.style(b)  # nút xanh lá / in đậm viết cứng: để chủ đề tô
         if name == "Dừng":
             undo.role(b, "danger")
+        elif b is not primary and b.maximumWidth() <= 60:  # nút nhỏ (toán tử, ±...): lề gọn, không cắt chữ
+            undo.role(b, "compact")
         if _is_ellipsis(raw):
             undo.text(b, "")
             undo.icon(b, fluent("folder_open"), "Chọn…")
@@ -333,7 +335,7 @@ class DialogPolisher(QObject):
         self._theme_changed(theme.current())
 
     def _theme_changed(self, name: str):
-        modern = name == theme.MODERN
+        modern = name in theme.MODERN_THEMES
         if modern and not self.installed:
             self.app.installEventFilter(self)
         elif not modern and self.installed:

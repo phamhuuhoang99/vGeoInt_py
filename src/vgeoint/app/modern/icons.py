@@ -4,7 +4,9 @@ Lệnh được nhận theo chữ hiển thị (duy nhất trong thực đơn). 
 bằng biểu tượng Fluent; khi về Cổ điển, biểu tượng cũ được trả lại nguyên vẹn.
 """
 
-from qgis.PyQt.QtGui import QAction, QIcon
+from qgis.PyQt.QtCore import QByteArray, Qt
+from qgis.PyQt.QtGui import QAction, QIcon, QPainter, QPixmap
+from qgis.PyQt.QtSvg import QSvgRenderer
 
 from vgeoint.common import theme
 
@@ -19,6 +21,9 @@ ICON_BY_TEXT = {
     "vGeoCatalog": "library",
     "vGeoEngine": "database",
     "Cài đặt chung": "settings",
+    "Giao diện hiện đại": "dark_theme",
+    "Hiện đại": "sunny",
+    "Hiện đại (tối)": "moon",
     "Export": "export",
     "Xuất bản đồ (PDF, GeoTIFF...)": "document_pdf",
     "Thoát": "power",
@@ -95,15 +100,37 @@ ICON_BY_TEXT = {
 }
 
 FLUENT_DIR = theme.MODERN_DIR / "icons" / "fluent"
-_cache: dict[str, QIcon] = {}
+FILE_COLOR = "#3B4250"  # màu nét vẽ trong các tệp SVG (chế độ sáng)
+_cache: dict[tuple[str, str], QIcon] = {}
 _classic: dict[QAction, QIcon] = {}  # icons replaced by apply_icons(), to give back in the Classic theme
 
 
+def _svg_icon(data: bytes) -> QIcon:
+    renderer = QSvgRenderer(QByteArray(data))
+    icon = QIcon()
+    for size in (16, 20, 24, 32, 48):
+        pixmap = QPixmap(size, size)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        renderer.render(painter)
+        painter.end()
+        icon.addPixmap(pixmap)
+    return icon
+
+
 def fluent(key: str) -> QIcon:
-    if key not in _cache:
+    """Biểu tượng Fluent, tô theo chế độ sáng/tối đang dùng."""
+    color = theme.icon_color()
+    if (key, color) not in _cache:
         path = FLUENT_DIR / f"{key}.svg"
-        _cache[key] = QIcon(str(path)) if path.is_file() else QIcon()
-    return _cache[key]
+        if not path.is_file():
+            icon = QIcon()
+        elif color.upper() == FILE_COLOR:
+            icon = QIcon(str(path))
+        else:
+            icon = _svg_icon(path.read_text(encoding="utf-8").replace(FILE_COLOR, color).encode("utf-8"))
+        _cache[(key, color)] = icon
+    return _cache[(key, color)]
 
 
 def icon_for(action: QAction) -> QIcon:

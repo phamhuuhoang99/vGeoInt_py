@@ -6,7 +6,7 @@ và chụp mọi cửa sổ/hộp thoại mới hiện ra. Hộp chọn tệp v�
 nút bấm, số widget theo loại của từng cửa sổ).
 
 Usage:
-    PYTHONPATH=src pixi run python tools/ui_snapshot.py <thư mục kết quả> [ảnh mẫu.tif] [classic|modern]
+    PYTHONPATH=src pixi run python tools/ui_snapshot.py <thư mục kết quả> [ảnh mẫu.tif] [classic|modern|modern_dark]
 """
 
 import json

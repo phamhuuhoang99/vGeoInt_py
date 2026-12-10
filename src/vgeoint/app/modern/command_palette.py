@@ -3,7 +3,7 @@
 import unicodedata
 
 from qgis.PyQt.QtCore import QEvent, Qt
-from qgis.PyQt.QtGui import QAction
+from qgis.PyQt.QtGui import QAction, QKeySequence
 from qgis.PyQt.QtWidgets import QDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout
 
 from vgeoint.app.modern.icons import icon_for
@@ -84,8 +84,11 @@ class CommandPalette(QDialog):
         for path, action in self.entries:
             if not action.isVisible() or not matches(query, path):
                 continue
-            item = QListWidgetItem(icon_for(action), path)
+            shortcut = action.shortcut().toString(QKeySequence.SequenceFormat.NativeText)
+            item = QListWidgetItem(icon_for(action), f"{path}    ({shortcut})" if shortcut else path)
             item.setData(Qt.ItemDataRole.UserRole, action)
+            if action.toolTip() and action.toolTip() != action.text().replace("&", ""):
+                item.setToolTip(action.toolTip())
             if not action.isEnabled():
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
             self.list.addItem(item)

@@ -17,7 +17,7 @@ class StatusExtras(QWidget):
         h.setContentsMargins(0, 0, 8, 0)
         h.setSpacing(6)
         self.task_icon = QLabel(self)
-        self.task_icon.setPixmap(fluent("flash").pixmap(14, 14))
+        self.task_icon.setPixmap(fluent("flash").pixmap(14, 14))  # refresh_icons() khi đổi sáng/tối
         self.task_label = QLabel(self)
         self.task_label.setObjectName("StatusTask")
         h.addWidget(self.task_icon)
@@ -32,6 +32,10 @@ class StatusExtras(QWidget):
         monitor.changed.connect(self._tasks_changed)
         self._tasks_changed(monitor.names())
         self._detect_gpu()
+
+    def refresh_icons(self):
+        self.task_icon.setPixmap(fluent("flash").pixmap(14, 14))
+        self.device_icon.setPixmap(fluent("gpu").pixmap(14, 14))
 
     def _tasks_changed(self, names: list):
         busy = bool(names)

@@ -97,7 +97,7 @@ def test_settings_dialog_theme(theme, window):
     from vgeoint.app.dialogs.settings import SettingsDialog
 
     dlg = SettingsDialog(window)
-    assert [dlg.themeCbx.itemData(i) for i in range(dlg.themeCbx.count())] == [theme.CLASSIC, theme.MODERN]
+    assert [dlg.themeCbx.itemData(i) for i in range(dlg.themeCbx.count())] == [theme.CLASSIC, theme.MODERN, theme.DARK]
     assert dlg.themeCbx.currentData() == theme.CLASSIC
     dlg.themeCbx.setCurrentIndex(1)
     dlg.okBtn.click()
@@ -107,3 +107,26 @@ def test_settings_dialog_theme(theme, window):
     assert dlg2.themeCbx.currentData() == theme.MODERN
     dlg2.defaultBtn.click()
     assert dlg2.themeCbx.currentData() == theme.CLASSIC
+
+
+def test_dark_variant(theme, window, qgis_app):
+    import vgeoint.app.main_window as mw
+    from vgeoint.app.modern.icons import fluent
+
+    light_icon = fluent("save").pixmap(24, 24).toImage()
+    theme.apply(theme.DARK)
+    assert theme.is_modern() and theme.is_dark() and window.modern_layout.modern
+    t = theme.tokens()
+    assert t["window"] != theme.tokens(theme.MODERN)["window"]
+    assert qgis_app.palette().window().color().name().upper() == t["window"]
+    assert qgis_app.styleSheet() == theme.modern_stylesheet()
+    assert "/dark/chevron-down.svg" in qgis_app.styleSheet() and "${" not in qgis_app.styleSheet()
+    assert t["surface"] in window.brightness_sdr.styleSheet() and "${" not in window.brightness_sdr.styleSheet()
+    assert fluent("save").pixmap(24, 24).toImage() != light_icon  # icons redrawn in a light colour
+    assert theme.log_colors()["error"] == t["danger"]
+
+    theme.apply(theme.MODERN)  # dark -> light keeps the Modern layout
+    assert window.modern_layout.modern and not theme.is_dark()
+    assert theme.tokens()["surface"] in window.brightness_sdr.styleSheet()
+    theme.apply(theme.CLASSIC)
+    assert qgis_app.styleSheet() == "" and window.brightness_sdr.styleSheet() == mw._slider_style("#FBD362")

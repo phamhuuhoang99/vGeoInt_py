@@ -34,6 +34,7 @@ class StartScreen(QFrame):
             b.setObjectName("StartCard")
             b.setText(label)
             b.setIcon(icon_for(action))
+            b.setProperty("_vgAction", action)  # refresh_icons()
             b.setIconSize(QSize(28, 28))
             b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             b.setMinimumSize(132, 84)
@@ -50,6 +51,7 @@ class StartScreen(QFrame):
             if action is None:
                 continue
             b = QPushButton(icon_for(action), label, self)
+            b.setProperty("_vgAction", action)
             b.setObjectName("StartChip")
             b.setAutoDefault(False)
             b.clicked.connect(lambda _c=False, a=action: a.trigger())
@@ -76,6 +78,14 @@ class StartScreen(QFrame):
 
         self._f = F(self)
         return self._f
+
+    def refresh_icons(self):
+        """Tô lại biểu tượng sau khi đổi sáng/tối."""
+        for b in self.findChildren((QToolButton, QPushButton)):
+            action = b.property("_vgAction")
+            if action is not None:
+                b.setIcon(icon_for(action))
+        self.refresh_recent()
 
     def refresh_recent(self):
         while self.recent_box.count():

@@ -55,8 +55,8 @@ QLineEdit[readOnly="true"] { background: ${surface_alt}; }
 
 QComboBox { padding-right: 24px; }
 QComboBox::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 22px; border: none; }
-QComboBox::down-arrow { image: url(${dir}/chevron-down.svg); width: 12px; height: 12px; }
-QComboBox::down-arrow:disabled { image: url(${dir}/chevron-down-disabled.svg); }
+QComboBox::down-arrow { image: url(${assets}/chevron-down.svg); width: 12px; height: 12px; }
+QComboBox::down-arrow:disabled { image: url(${assets}/chevron-down-disabled.svg); }
 QComboBox QAbstractItemView {
     background: ${surface}; border: 1px solid ${border}; padding: 4px; outline: 0;
     selection-background-color: ${accent_subtle}; selection-color: ${text};
@@ -69,8 +69,8 @@ QAbstractSpinBox::up-button, QAbstractSpinBox::down-button {
 QAbstractSpinBox::up-button { subcontrol-position: top right; border-top-right-radius: ${radius}; }
 QAbstractSpinBox::down-button { subcontrol-position: bottom right; border-bottom-right-radius: ${radius}; }
 QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: ${surface_alt}; }
-QAbstractSpinBox::up-arrow { image: url(${dir}/chevron-up.svg); width: 10px; height: 10px; }
-QAbstractSpinBox::down-arrow { image: url(${dir}/chevron-down.svg); width: 10px; height: 10px; }
+QAbstractSpinBox::up-arrow { image: url(${assets}/chevron-up.svg); width: 10px; height: 10px; }
+QAbstractSpinBox::down-arrow { image: url(${assets}/chevron-down.svg); width: 10px; height: 10px; }
 
 QCheckBox, QRadioButton { spacing: 6px; background: transparent; }
 
@@ -233,3 +233,8 @@ QLabel[vgRole="info"] {
 QWidget#PreviewEmpty { background: ${surface}; border: 1px dashed ${border_strong}; border-radius: ${radius_lg}; }
 QLabel#PreviewEmptyTitle { color: ${text}; font-size: 12pt; font-weight: 600; }
 QLabel#PreviewEmptyText { color: ${text_muted}; }
+QPushButton[vgRole="compact"] { padding: 3px 2px; }
+QToolButton#RibbonLargeButton[popupMode="1"] { padding-right: 14px; }
+QToolButton#RibbonLargeButton::menu-button { border: none; width: 14px; border-top-right-radius: ${radius}; border-bottom-right-radius: ${radius}; }
+QToolButton#RibbonLargeButton::menu-button:hover { background: ${surface_alt}; }
+QToolButton#RibbonLargeButton::menu-arrow { image: url(${assets}/chevron-down.svg); width: 10px; height: 10px; }

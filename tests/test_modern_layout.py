@@ -224,3 +224,36 @@ def test_ribbon_toolbar_not_in_classic_toolbars(window):
     layout = window.modern_layout
     assert layout.toolbar not in layout.classic_toolbars()
     assert all(isinstance(t, QToolBar) for t in layout.classic_toolbars())
+
+
+def test_theme_toggle_button_and_shortcut(window, qtbot):
+    from qgis.PyQt.QtWidgets import QToolButton
+
+    from vgeoint.common import theme
+
+    layout = window.modern_layout
+    try:
+        assert layout.toggle_action.shortcut().toString() == "Ctrl+Shift+T"
+        assert not layout.toggle_action.isChecked()
+        assert layout.toggle_action in window.actions()
+        corner = window.menuBar().cornerWidget()  # Classic: one button, right of the menus
+        assert corner is layout.classic_toggle and corner.text() == "Giao diện hiện đại"
+
+        corner.click()  # Classic -> Modern
+        assert theme.current() == theme.MODERN and theme.saved_theme() == theme.MODERN and layout.modern
+        button = layout.toggle_button
+        assert button in window._ribbon_view_group.buttons and button.isChecked()
+        assert button.popupMode() == QToolButton.ToolButtonPopupMode.MenuButtonPopup
+        assert [a.data() for a in layout.theme_menu.actions()] == [theme.CLASSIC, theme.MODERN, theme.DARK]
+
+        layout.theme_actions[theme.DARK].trigger()  # menu: dark
+        assert theme.current() == theme.DARK and layout.modern and layout.theme_actions[theme.DARK].isChecked()
+
+        button.click()  # toggle off: back to Classic
+        assert theme.current() == theme.CLASSIC and not layout.modern and theme.saved_theme() == theme.CLASSIC
+        assert not layout.toggle_action.isChecked()
+        layout.toggle_action.trigger()  # on again: the last Modern variant (dark)
+        assert theme.current() == theme.DARK
+    finally:
+        theme.apply(theme.CLASSIC)
+        theme.save_theme(theme.CLASSIC)
