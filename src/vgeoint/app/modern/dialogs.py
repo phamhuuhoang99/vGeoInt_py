@@ -188,7 +188,7 @@ def polish(dialog: QWidget) -> _Undo:
         if b is primary:
             undo.default(b, True, True)
             undo.role(b, "primary")
-        else:
+        elif primary is not None:  # không có nút chạy: giữ nút mặc định cũ (Enter vẫn dùng được)
             undo.default(b, False, False)
         if b.styleSheet() and (b is primary or "#4CAF50" in b.styleSheet() or "bold" in b.styleSheet()):
             undo.style(b)  # nút xanh lá / in đậm viết cứng: để chủ đề tô
@@ -325,36 +325,77 @@ def unpolish(dialog: QWidget):
 
 
 class DialogPolisher(QObject):
-    """Cài bộ lọc sự kiện lên QApplication khi bật Hiện đại; chỉnh mỗi hộp thoại của vGeoInt lúc hiện ra."""
+    """Chỉnh mỗi hộp thoại của vGeoInt trước khi nó hiện ra (chỉ ở Hiện đại).
+
+    Không lọc mọi sự kiện của ứng dụng: chỉ nghe ChildPolished trên các cửa sổ đã đăng ký (cửa sổ chính, các
+    hộp thoại đã chỉnh — cho hộp thoại con), tức lúc Qt chuẩn bị hiện một hộp thoại con. Hộp thoại không có
+    cha được bắt khi nhận focus (focusWindowChanged). Ở Cổ điển các bộ lọc được gỡ, không làm gì cả.
+    """
 
     def __init__(self, app: QApplication):
         super().__init__(app)
         self.app = app
-        self.installed = False
+        self.modern = False
+        self.name = theme.CLASSIC
+        self.watched: list = []  # cửa sổ có bộ lọc ChildPolished
+        app.focusWindowChanged.connect(self._focus_changed)
         theme.notifier().changed.connect(self._theme_changed)
         self._theme_changed(theme.current())
 
+    # ---------------------------------------------------------------- đăng ký
+    def watch(self, widget: QWidget):
+        """Nghe các hộp thoại con của `widget` (gọi cho cửa sổ chính)."""
+        self.watched = [w for w in self.watched if not sip.isdeleted(w)]
+        if widget not in self.watched:
+            self.watched.append(widget)
+            if self.modern:
+                widget.installEventFilter(self)
+
+    def _set_filters(self, on: bool):
+        self.watched = [w for w in self.watched if not sip.isdeleted(w)]
+        for w in self.watched:
+            w.removeEventFilter(self)
+            if on:
+                w.installEventFilter(self)
+
+    def _dialogs(self) -> list[QDialog]:
+        return [w for w in self.app.topLevelWidgets() if isinstance(w, QDialog) and not sip.isdeleted(w)]
+
+    # ---------------------------------------------------------------- theo chủ đề
     def _theme_changed(self, name: str):
         modern = name in theme.MODERN_THEMES
-        if modern and not self.installed:
-            self.app.installEventFilter(self)
-        elif not modern and self.installed:
-            self.app.removeEventFilter(self)
-        self.installed = modern
-        for w in self.app.topLevelWidgets():
-            if not isinstance(w, QDialog) or sip.isdeleted(w):
-                continue
-            if modern and w.isVisible():
+        variant_changed = modern and self.modern and name != self.name  # sáng <-> tối
+        self.modern, self.name = modern, name
+        self._set_filters(modern)
+        for w in self._dialogs():
+            if not modern or variant_changed:
+                unpolish(w)  # về Cổ điển; hoặc đổi sáng/tối: chỉnh lại để biểu tượng đúng màu
+            if modern and (w.isVisible() or variant_changed):
                 self._polish(w)
-            elif not modern:
-                unpolish(w)
 
     def _polish(self, dialog: QDialog):
         if getattr(dialog, _DONE, None) is None and _is_ours(dialog):
             setattr(dialog, _DONE, polish(dialog))
+            self.watch(dialog)  # hộp thoại con của nó
+
+    def _focus_changed(self, *_):
+        if not self.modern:
+            return
+        for w in (QApplication.activeModalWidget(), QApplication.activeWindow()):
+            if isinstance(w, QDialog):
+                self._polish(w)
 
     def eventFilter(self, obj, event):
-        if event.type() == QEvent.Type.Show and isinstance(obj, QDialog):
+        if not self.modern:
+            return False
+        kind = event.type()
+        if kind == QEvent.Type.ChildPolished:
+            # Qt chuẩn bị một hộp thoại con (có thể còn đang dựng): đợi đến lúc nó hiện mới chỉnh
+            child = event.child()
+            if isinstance(child, QDialog) and not child.property("_vgShowHook"):
+                child.setProperty("_vgShowHook", True)
+                child.installEventFilter(self)
+        elif kind == QEvent.Type.Show and isinstance(obj, QDialog):
             self._polish(obj)
         return False
 

@@ -738,7 +738,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         if layout is not None and layout.modern:
             kind = {Qgis.MessageLevel.Success: "success", Qgis.MessageLevel.Warning: "warning",
                     Qgis.MessageLevel.Critical: "error"}.get(level, "info")
-            layout.toast(title, text, kind, message_timeout() * 1000 if message_timeout() > 0 else 4000)
+            layout.toast(title, text, kind, max(0, message_timeout()) * 1000)  # 0: giữ đến khi đóng, như thanh thông báo
             return
         self.message_bar.pushMessage(title, text, level, message_timeout())
 

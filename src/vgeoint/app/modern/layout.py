@@ -136,10 +136,15 @@ class ModernLayout(QObject):
         theme.notifier().changed.connect(self._theme_changed)  # bound method: disconnected with this object
         from vgeoint.app.modern import dialogs
 
-        dialogs.install()  # hộp thoại: một lần cho cả ứng dụng
+        polisher = dialogs.install()  # hộp thoại: một lần cho cả ứng dụng
+        if polisher is not None:
+            polisher.watch(window)
         self.modern = False
+        self._started = False  # apply() lúc dựng cửa sổ: trạng thái thanh công cụ Cổ điển chưa có nghĩa
+        self._classic_visible: set[str] | None = None
         if theme.is_modern():
             self.apply(True)
+        self._started = True
 
     # ------------------------------------------------------------------ switching
     def classic_toolbars(self) -> list[QToolBar]:
@@ -150,11 +155,20 @@ class ModernLayout(QObject):
         if modern == self.modern:
             return
         self.modern = modern
-        for t in self.classic_toolbars():
-            if modern:
+        toolbars = self.classic_toolbars()
+        if modern:
+            # thanh nào đang hiện thì nhớ lại để về Cổ điển chỉ hiện đúng các thanh đó (thanh người dùng đã ẩn
+            # vẫn ẩn). Khởi động ở Hiện đại: chưa biết, hiện mọi thanh có lệnh.
+            self._classic_visible = {t.objectName() for t in toolbars if not t.isHidden()} if self._started else None
+            for t in toolbars:
                 t.hide()
-            elif any(not a.isSeparator() for a in t.actions()):
-                t.show()
+        else:
+            remembered = self._classic_visible
+            for t in toolbars:
+                if remembered is not None:
+                    t.setVisible(t.objectName() in remembered)
+                elif any(not a.isSeparator() for a in t.actions()):
+                    t.show()
         w.menuBar().setVisible(not modern)
         self.toolbar.setVisible(modern)
         self.status.setVisible(modern)
@@ -260,6 +274,7 @@ class ModernLayout(QObject):
             self.start_screen.refresh_icons()
         else:
             self.apply(modern)
+        self.classic_toggle.setIcon(icons.fluent("dark_theme"))  # màu theo chế độ vừa chọn
         self._sync_theme_actions()
 
     def update_start_screen(self, *_):

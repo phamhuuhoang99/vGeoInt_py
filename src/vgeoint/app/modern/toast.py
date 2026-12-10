@@ -14,6 +14,7 @@ KINDS = {  # kind -> (token of the accent bar, Fluent icon)
     "error": ("danger", "error_circle"),
 }
 MARGIN = 16
+MAX_TOASTS = 4  # cũ nhất bị đóng khi có thêm: cột thông báo không tràn khỏi cửa sổ
 
 
 class Toast(QFrame):
@@ -80,6 +81,12 @@ class ToastManager(QObject):
         t = Toast(self.host, title, text, kind, msecs)
         t.destroyed.connect(lambda *_: self._forget(t))
         self.toasts.append(t)
+        while len(self.toasts) > MAX_TOASTS:
+            old = self.toasts.pop(0)
+            try:
+                old.close()
+            except RuntimeError:  # đã bị xóa
+                pass
         t.adjustSize()
         t.show()
         t.raise_()

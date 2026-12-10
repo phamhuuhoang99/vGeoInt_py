@@ -128,3 +128,67 @@ def test_preview_empty_state_and_left_panel(theme, window, qtbot):
     qtbot.waitUntil(lambda: dlg.findChild(PreviewEmptyState) is None)
     assert scroll.minimumWidth() == old_min
     dlg.close()
+
+
+def test_dialog_without_run_button_keeps_default(theme, window, qtbot):
+    """No recognised run button: the dialog's own default button stays (Enter still works)."""
+    from qgis.PyQt.QtWidgets import QDialog, QPushButton, QVBoxLayout
+
+    theme.apply(theme.MODERN)
+
+    class NotesDialog(QDialog):  # a vgeoint dialog: module path decides _is_ours
+        pass
+
+    NotesDialog.__module__ = "vgeoint.app.dialogs.fake_notes"
+    dlg = NotesDialog(window)
+    v = QVBoxLayout(dlg)
+    go, close = QPushButton("Đi tới", dlg), QPushButton("Thoát", dlg)
+    v.addWidget(go)
+    v.addWidget(close)
+    go.setDefault(True)
+    dlg.show()
+    qtbot.waitExposed(dlg)
+    assert go.isDefault()
+    assert close.text() == "Đóng"  # still polished
+    dlg.close()
+
+
+def test_child_dialog_polished_on_show(theme, window, qtbot):
+    """Dialogs are caught through their parent (no app-wide event filter)."""
+    theme.apply(theme.MODERN)
+    dlg = _tracking(window)
+    dlg.show()
+    qtbot.waitExposed(dlg)
+    assert dlg.startBtn.property("vgRole") == "primary"
+    child = _tracking(dlg)  # dialog of a dialog: caught through the polished parent
+    child.show()
+    qtbot.waitExposed(child)
+    assert child.startBtn.property("vgRole") == "primary"
+    child.close()
+    dlg.close()
+
+
+def test_dark_switch_repolishes_open_dialog(theme, window, qtbot):
+    from qgis.PyQt.QtWidgets import QDialog, QPushButton, QVBoxLayout
+
+    from vgeoint.app.modern.icons import fluent
+
+    class PickDialog(QDialog):
+        pass
+
+    PickDialog.__module__ = "vgeoint.app.dialogs.fake_pick"
+    theme.apply(theme.MODERN)
+    dlg = PickDialog(window)
+    v = QVBoxLayout(dlg)
+    pick, run = QPushButton("...", dlg), QPushButton("Chạy", dlg)
+    v.addWidget(pick)
+    v.addWidget(run)
+    dlg.show()
+    qtbot.waitExposed(dlg)
+    light = pick.icon().cacheKey()
+    assert light == fluent("folder_open").cacheKey()
+    theme.apply(theme.DARK)
+    assert pick.icon().cacheKey() == fluent("folder_open").cacheKey() != light  # icon in the dark colour
+    theme.apply(theme.CLASSIC)
+    assert pick.text() == "..." and pick.icon().isNull()
+    dlg.close()

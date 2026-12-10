@@ -257,3 +257,60 @@ def test_theme_toggle_button_and_shortcut(window, qtbot):
     finally:
         theme.apply(theme.CLASSIC)
         theme.save_theme(theme.CLASSIC)
+
+
+def test_toasts_keep_timeout_zero_and_are_capped(theme, window, monkeypatch):
+    from vgeoint.app.modern import toast as toast_mod
+    from vgeoint.common.utils import settings
+
+    layout = window.modern_layout
+    theme.apply(theme.MODERN)
+    shown = []
+    real = layout.toasts.show
+    monkeypatch.setattr(layout.toasts, "show", lambda *a: shown.append(a) or real(*a))
+    old = settings().value("MessageTimeout")
+    settings().setValue("MessageTimeout", 0)
+    try:
+        window._push("Lỗi", "Giữ đến khi đóng", Qgis.MessageLevel.Critical)
+    finally:
+        settings().setValue("MessageTimeout", 4 if old is None else old)
+    assert shown[-1][-1] == 0  # msecs 0: no auto-hide, like the message bar
+    for i in range(toast_mod.MAX_TOASTS + 3):
+        window._push("Tin", str(i), Qgis.MessageLevel.Info)
+    window.show()
+    from qgis.PyQt.QtCore import QCoreApplication, QEvent
+
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    assert len(layout.toasts.toasts) == toast_mod.MAX_TOASTS
+
+
+def test_back_to_classic_keeps_hidden_toolbars(theme, window):
+    window.show()
+    help_bar = window.findChild(QToolBar, "HelpToolBar")
+    help_bar.hide()
+    theme.apply(theme.MODERN)
+    assert help_bar.isHidden()
+    theme.apply(theme.CLASSIC)
+    assert help_bar.isHidden()  # the user's choice is kept
+    assert window.findChild(QToolBar, "mainToolBar").isVisible()
+
+
+def test_gpu_detected_only_when_status_shown(theme, window, monkeypatch):
+    from vgeoint.app.modern import status as status_mod
+
+    calls = []
+    monkeypatch.setattr(status_mod, "_gpu_cache", [])
+    monkeypatch.setattr(status_mod.StatusExtras, "_detect_gpu", lambda self: calls.append(self))
+    window.show()  # Classic: the status is hidden, nothing is run
+    assert calls == []
+    theme.apply(theme.MODERN)
+    assert len(calls) == 1
+
+
+def test_classic_toggle_icon_follows_variant(theme, window):
+    from vgeoint.app.modern.icons import fluent
+
+    layout = window.modern_layout
+    theme.apply(theme.DARK)
+    theme.apply(theme.CLASSIC)
+    assert layout.classic_toggle.icon().cacheKey() == fluent("dark_theme").cacheKey()  # light colour again

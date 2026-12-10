@@ -13,3 +13,6 @@ data/
 build/
 dist/
 /*.aux.xml
+
+# QGIS tạo khi chạy (thư viện ký hiệu)
+symbology-style.db

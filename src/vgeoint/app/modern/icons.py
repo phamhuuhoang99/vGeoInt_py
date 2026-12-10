@@ -102,7 +102,7 @@ ICON_BY_TEXT = {
 FLUENT_DIR = theme.MODERN_DIR / "icons" / "fluent"
 FILE_COLOR = "#3B4250"  # màu nét vẽ trong các tệp SVG (chế độ sáng)
 _cache: dict[tuple[str, str], QIcon] = {}
-_classic: dict[QAction, QIcon] = {}  # icons replaced by apply_icons(), to give back in the Classic theme
+_CLASSIC_ICON = "_vgClassicIcon"  # thuộc tính động trên QAction: biểu tượng gốc, trả lại khi về Cổ điển
 
 
 def _svg_icon(data: bytes) -> QIcon:
@@ -146,7 +146,9 @@ def apply_icons(actions, modern: bool) -> None:
         if key is None:
             continue
         if modern:
-            _classic.setdefault(act, act.icon())
+            if act.property(_CLASSIC_ICON) is None:
+                act.setProperty(_CLASSIC_ICON, act.icon())
             act.setIcon(fluent(key))
-        elif act in _classic:
-            act.setIcon(_classic.pop(act))
+        elif act.property(_CLASSIC_ICON) is not None:
+            act.setIcon(act.property(_CLASSIC_ICON))
+            act.setProperty(_CLASSIC_ICON, None)
