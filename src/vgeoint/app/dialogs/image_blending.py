@@ -320,17 +320,17 @@ class ImageBlendingDialog(QDialog):
 
     _IMAGE_FILTER = "Tệp ảnh (*.tif *.tiff *.jp2 *.jpg *.png *.img *.hdr)"
 
-    def on_input_pan_browse(self):
+    def on_input_pan_browse(self, *_):
         file_name, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh toàn sắc", "", self._IMAGE_FILTER)
         if file_name:
             self.pan_image_edit.setText(file_name)
 
-    def on_input_multispectral_browse(self):
+    def on_input_multispectral_browse(self, *_):
         file_name, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh đa phổ", "", self._IMAGE_FILTER)
         if file_name:
             self.multispectral_image_edit.setText(file_name)
 
-    def on_output_browse(self):
+    def on_output_browse(self, *_):
         file_name, _ = QFileDialog.getSaveFileName(
             self, "Chọn tệp đầu ra", self.output_path_edit.text(), "Tệp ảnh (*.tif *.tiff)"
         )
@@ -403,7 +403,7 @@ class ImageBlendingDialog(QDialog):
             return False
         return True
 
-    def on_process_clicked(self):
+    def on_process_clicked(self, *_):
         if not self.validate_inputs():
             return
         self.process_btn.setEnabled(False)
@@ -412,7 +412,7 @@ class ImageBlendingDialog(QDialog):
         self.log_message("Bắt đầu quá trình trộn ảnh...")
         self.run_pansharpening_process()
 
-    def on_reset_clicked(self):
+    def on_reset_clicked(self, *_):
         self.reset_parameters()
         self.log_output.clear()
         self.log_message("Đã đặt lại tham số về giá trị mặc định.")

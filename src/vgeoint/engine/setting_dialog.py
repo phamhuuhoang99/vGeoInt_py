@@ -16,7 +16,7 @@ class SettingDialog(QDialog, Ui_SettingDialog):
         self.setupUi(self)
         self.okBtn.clicked.connect(self._ok)
 
-    def _ok(self):
+    def _ok(self, *_):
         DriveSearching.set_disk_label(self.driveCbx.currentText())
         self.close()
 

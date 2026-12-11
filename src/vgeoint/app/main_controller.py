@@ -52,13 +52,13 @@ class MainController:
         else:
             self.raster_model.add_raster_dialog()
 
-    def update_crs(self):
+    def update_crs(self, *_):
         self.project_model.update_crs()
 
-    def remove_layer(self):
+    def remove_layer(self, *_):
         self.layer_panel_model.remove_layer()
 
-    def save_as(self):
+    def save_as(self, *_):
         """File → Export / menu of a layer: the format conversion dialog on the current layer."""
         self.format_conversion()
 
@@ -191,7 +191,7 @@ class MainController:
     def image_concatenating(self):
         self._std_dialog("image_concatenating", "ImageConcatenatingDialog")
 
-    def view_metadata(self):
+    def view_metadata(self, *_):
         self._std_dialog("metadata_viewer", "MetadataViewerDialog")
 
     def annotation_manager(self):

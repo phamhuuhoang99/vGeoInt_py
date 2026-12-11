@@ -214,7 +214,7 @@ class MapSaveDialog(QDialog, Ui_QgsMapSaveDialog):
         context.appendScope(QgsExpressionContextUtils.mapSettingsScope(ms))
         ms.setExpressionContext(context)
 
-    def _export_and_close(self):
+    def _export_and_close(self, *_):
         if self.export_map() is not None:
             self.close()  # like the C++ dialog (accept); the export goes on in the background
 

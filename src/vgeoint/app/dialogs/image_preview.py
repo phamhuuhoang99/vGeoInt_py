@@ -34,7 +34,7 @@ class ImagePreviewDialog(QDialog):
         self.fetcher.finished.connect(self._loaded)
         self.fetcher.fetchContent(QUrl(url))
 
-    def _loaded(self):
+    def _loaded(self, *_):
         reply = self.fetcher.reply()
         data = reply.readAll() if reply is not None else b""
         # (PyQt6 enums are always truthy: compare with NoError explicitly)

@@ -116,7 +116,7 @@ class AutoClassificationDialog(QDialog, Ui_AutoClassificationDialog):
             self.add_log(f"Đã tìm thấy {len(self._raster_layers)} layer ảnh")
             self.inputLayerComboBox.setCurrentIndex(0)
 
-    def apply(self):
+    def apply(self, *_):
         index = self.inputLayerComboBox.currentIndex()
         if index < 0 or index >= len(self._raster_layers):
             QMessageBox.warning(self, "Cảnh báo", "Vui lòng chọn một layer ảnh để phân loại")
@@ -129,7 +129,7 @@ class AutoClassificationDialog(QDialog, Ui_AutoClassificationDialog):
             return
         self.start_process()
 
-    def browse_output(self):
+    def browse_output(self, *_):
         default_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
         if self.output_path:
             default_dir = QFileInfo(self.output_path).absolutePath()
@@ -142,11 +142,11 @@ class AutoClassificationDialog(QDialog, Ui_AutoClassificationDialog):
             self.outputPathLineEdit.setText(self.output_path)
             self.add_log(f"Đã chọn đường dẫn lưu kết quả: {self.output_path}")
 
-    def clear_log(self):
+    def clear_log(self, *_):
         self.logTextEdit.clear()
         self.add_log("Đã xóa log", "SYSTEM")
 
-    def save_log(self):
+    def save_log(self, *_):
         default_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
         timestamp = QDateTime.currentDateTime().toString("yyyyMMdd_hhmmss")
         file_path, _ = QFileDialog.getSaveFileName(

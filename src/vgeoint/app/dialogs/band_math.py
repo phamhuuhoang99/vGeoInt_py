@@ -111,7 +111,7 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         self.clearExpressionBtn.clicked.connect(self.expressionTder.clear)
         self.checkExpressionBtn.clicked.connect(self._check_expression_clicked)
         self.bandLswg.itemDoubleClicked.connect(
-            lambda item: self.expressionTder.insertPlainText(self.quote_band_entry(item.text()))
+            lambda item, *_: self.expressionTder.insertPlainText(self.quote_band_entry(item.text()))
         )
         self.browseBtn.clicked.connect(self._browse)
         for button_name, text in _OPERATOR_BUTTONS.items():
@@ -228,7 +228,7 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
             text += "<br>" + _red("Chưa nhận ra kênh " + ", ".join(unknown) + " từ tên kênh: hãy chọn lại cho đúng.")
         self.presetFormulaLbl.setText(text)
 
-    def insert_preset(self) -> bool:
+    def insert_preset(self, *_) -> bool:
         layer = self._preset_layer()
         if layer is None:
             self._fail("Chưa có ảnh raster trong dự án")
@@ -280,7 +280,7 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         if hasattr(self, "presetLayerCbx"):
             self._fill_preset_layers()
 
-    def _browse(self):
+    def _browse(self, *_):
         s = settings()
         default_dir = QApplication.applicationDirPath()
         dir_ = s.value("SaveImage/Dir", default_dir)
@@ -295,7 +295,7 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         if store_dir and store_dir != dir_:
             s.setValue("SaveImage/Dir", store_dir)
 
-    def _check_expression_clicked(self):
+    def _check_expression_clicked(self, *_):
         if self.check_expression():
             self.noticeLbl.setText(_green("Biểu thức hợp lệ"))
         else:
@@ -312,7 +312,7 @@ class BandMathDialog(QDialog, Ui_BandMathDialog):
         self.noticeLbl.setText(_red(text))
         QApplication.beep()
 
-    def apply(self):
+    def apply(self, *_):
         output = self.outputLedr.text().strip()
         if output == "":
             return self._fail("Chưa đặt file kết quả")

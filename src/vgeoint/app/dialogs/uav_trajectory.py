@@ -408,7 +408,7 @@ class UavTrajectoryDialog(QDialog):
         edit = QLineEdit(str(self.s[key]), self)
         button = QToolButton(self)
         button.setText("...")
-        button.clicked.connect(lambda: self.browse(key, folder))
+        button.clicked.connect(lambda *_: self.browse(key, folder))
         row = QHBoxLayout()
         row.addWidget(edit, 1)
         row.addWidget(button)
@@ -447,9 +447,9 @@ class UavTrajectoryDialog(QDialog):
             grid.addWidget(check, i // 2, i % 2)
         row = QHBoxLayout()
         all_vehicles = QPushButton("Tất cả xe", self)
-        all_vehicles.clicked.connect(lambda: self.set_classes([k for k, _ in CLASS_OPTIONS]))
+        all_vehicles.clicked.connect(lambda *_: self.set_classes([k for k, _ in CLASS_OPTIONS]))
         none = QPushButton("Bỏ chọn", self)
-        none.clicked.connect(lambda: self.set_classes([]))
+        none.clicked.connect(lambda *_: self.set_classes([]))
         row.addWidget(all_vehicles)
         row.addWidget(none)
         row.addStretch()
@@ -532,9 +532,9 @@ class UavTrajectoryDialog(QDialog):
         side.addWidget(self.image_list)
         nav = QHBoxLayout()
         prev_btn = QPushButton("◀ Trước", self)
-        prev_btn.clicked.connect(lambda: self.step_image(-1))
+        prev_btn.clicked.connect(lambda *_: self.step_image(-1))
         next_btn = QPushButton("Sau ▶", self)
-        next_btn.clicked.connect(lambda: self.step_image(1))
+        next_btn.clicked.connect(lambda *_: self.step_image(1))
         nav.addWidget(prev_btn)
         nav.addWidget(next_btn)
         side.addLayout(nav)
@@ -596,7 +596,7 @@ class UavTrajectoryDialog(QDialog):
         for key, check in self.class_checks.items():
             check.setChecked(key in keys)
 
-    def reset_defaults(self):
+    def reset_defaults(self, *_):
         for key, spin in self.spins.items():
             spin.setValue(type(spin.value())(DEFAULTS[key]))
         for key, check in self.switches.items():
@@ -650,7 +650,7 @@ class UavTrajectoryDialog(QDialog):
         self.log_edit.ensureCursorVisible()
 
     # ---------------------------------------------------------------- run
-    def run(self):
+    def run(self, *_):
         s = self.current_settings()
         problem = ""
         if not os.path.isdir(s["input_dir"]):
@@ -714,7 +714,7 @@ class UavTrajectoryDialog(QDialog):
         else:
             self.set_running(False, "Đã dừng" if self._stopped else f"Lỗi (mã {code}) - xem tab Nhật ký")
 
-    def stop(self):
+    def stop(self, *_):
         if self.process is not None and self.process.is_running():
             self._stopped = True
             self.process.kill()
@@ -790,7 +790,7 @@ class UavTrajectoryDialog(QDialog):
             row = max(0, min(len(self.result_files) - 1, self.image_list.currentRow() + delta))
             self.image_list.setCurrentRow(row)
 
-    def open_current_image(self):
+    def open_current_image(self, *_):
         row = self.image_list.currentRow()
         if 0 <= row < len(self.result_files):
             QDesktopServices.openUrl(QUrl.fromLocalFile(self.result_files[row][1]))

@@ -78,7 +78,7 @@ class MeasureDialog(QDialog, Ui_QgsMeasureBase):
     def _select_unit(self, unit):
         self.mUnitsCombo.setCurrentIndex(self.mUnitsCombo.findData(unit))
 
-    def _pick_color(self):
+    def _pick_color(self, *_):
         color = QColorDialog.getColor(measure_color(), self, "Chọn màu cho thước")
         if color.isValid():
             s = settings()
@@ -122,7 +122,7 @@ class MeasureDialog(QDialog, Ui_QgsMeasureBase):
             self.add_point()
             self.mouse_move(self.last_mouse_point)
 
-    def restart(self):
+    def restart(self, *_):
         self.tool.restart()
         self.mTable.clear()
         self.total = 0.0
@@ -339,7 +339,7 @@ class MeasureDialog(QDialog, Ui_QgsMeasureBase):
     def convert_area(self, area: float, to_unit) -> float:
         return self.da.convertAreaMeasurement(area, to_unit)
 
-    def reject(self):
+    def reject(self, *_):
         self.save_window_location()
         self.restart()
         self.close()

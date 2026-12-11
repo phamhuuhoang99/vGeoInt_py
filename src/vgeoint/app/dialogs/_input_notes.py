@@ -289,7 +289,7 @@ def add_input_note(dialog: QDialog) -> QToolButton | None:
     button.setAutoRaise(True)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
     button.setToolTip("Dữ liệu đầu vào: bấm để xem")
-    button.clicked.connect(lambda: show_note(button, html))
+    button.clicked.connect(lambda *_: show_note(button, html))
     anchor = find_input(dialog)
     if anchor is not None and _place_after(anchor, button):
         return button

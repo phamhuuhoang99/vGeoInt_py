@@ -45,7 +45,7 @@ class ShipDetectionDialog(YoloDetectionDialog, Ui_ShipDetectionDialog):
         self.browseInputButton.clicked.connect(self.browse_input)
         self.inputLayout.addWidget(self.browseInputButton, 0, 3)
 
-    def browse_input(self):
+    def browse_input(self, *_):
         s = settings()
         start = s.value("ShipDetection/InputDir", "")
         path, _ = QFileDialog.getOpenFileName(self, "Chọn ảnh đầu vào", start, IMAGE_FILTER)

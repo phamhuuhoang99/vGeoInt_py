@@ -68,7 +68,7 @@ class CommandPalette(QDialog):
         self.list.itemActivated.connect(self._run)
         self.list.itemClicked.connect(self._run)
 
-    def open_palette(self):
+    def open_palette(self, *_):
         self.entries = collect(self.window_.menuBar())
         self.edit.clear()
         self.refresh("")
@@ -110,7 +110,7 @@ class CommandPalette(QDialog):
                 return True
         return super().eventFilter(obj, event)
 
-    def _run(self, item: QListWidgetItem):
+    def _run(self, item: QListWidgetItem, *_):
         action = item.data(Qt.ItemDataRole.UserRole)
         if action is None or not action.isEnabled():
             return

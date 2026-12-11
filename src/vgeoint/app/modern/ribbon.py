@@ -53,12 +53,12 @@ class RibbonButton(QToolButton):
         action.changed.connect(self.sync)
         self.sync()
 
-    def _trigger(self):
+    def _trigger(self, *_):
         # QAction.trigger() flips a checkable action itself; sync() then overrides the button's own toggle.
         self.action_.trigger()
         self.sync()
 
-    def sync(self):
+    def sync(self, *_):
         a = self.action_
         self.setText(self.label)
         self.setIcon(icon_for(a))

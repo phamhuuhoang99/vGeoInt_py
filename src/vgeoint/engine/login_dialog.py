@@ -16,7 +16,7 @@ class LoginDialog(QDialog, Ui_LoginDialog):
         self.setupUi(self)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         self.cancelBtn.clicked.connect(self.close)
-        self.loginBtn.clicked.connect(lambda: self.login.emit(self.accountLed.text(), self.passwordLed.text()))
+        self.loginBtn.clicked.connect(lambda *_: self.login.emit(self.accountLed.text(), self.passwordLed.text()))
 
     def set_notice(self, notice: str):
         self.noticeLbl.setText(notice)

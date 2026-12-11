@@ -107,9 +107,9 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
         self.mFontSizeSpinBox.valueChanged.connect(self.change_current_format)
         self.mBoldPushButton.toggled.connect(self.change_current_format)
         self.mItalicsPushButton.toggled.connect(self.change_current_format)
-        self.mAlignLeftPushButton.clicked.connect(lambda: self._align(AF.AlignLeft))
-        self.mAlignCenterPushButton.clicked.connect(lambda: self._align(AF.AlignHCenter))
-        self.mAlignRightPushButton.clicked.connect(lambda: self._align(AF.AlignRight))
+        self.mAlignLeftPushButton.clicked.connect(lambda *_: self._align(AF.AlignLeft))
+        self.mAlignCenterPushButton.clicked.connect(lambda *_: self._align(AF.AlignHCenter))
+        self.mAlignRightPushButton.clicked.connect(lambda *_: self._align(AF.AlignRight))
         self.mTextEdit.cursorPositionChanged.connect(self._cursor_moved)
 
         # Not in the C++ dialog: click the colour swatch itself (the "Chọn" buttons are hidden).
@@ -125,7 +125,7 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
         self.okBtn.clicked.connect(self._ok)
         self.cancelBtn.clicked.connect(self.close)
 
-    def _ok(self):
+    def _ok(self, *_):
         self.apply_text_to_item()
         self.accept()
 
@@ -133,7 +133,7 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
         self.mTextEdit.setAlignment(alignment)
         self.set_current_alignment_to_gui()
 
-    def _cursor_moved(self):
+    def _cursor_moved(self, *_):
         self.set_current_font_properties_to_gui()
         self.set_current_alignment_to_gui()
 
@@ -169,7 +169,7 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
         if color.isValid():
             self.set_bg_color_label(color)
 
-    def apply_text_to_item(self):
+    def apply_text_to_item(self, *_):
         if self.item is None or self.text_document is None or self.item.annotation() is None:
             return
         annotation = self.item.annotation()
@@ -251,7 +251,7 @@ class TextAnnotationDialog(QDialog, Ui_TextAnnotationDialog):
             self.mAlignLeftPushButton.setChecked(True)
         self.block_all_signals(False)
 
-    def remove_item(self):
+    def remove_item(self, *_):
         if self.item is not None and self.item.annotation() is not None:
             QgsProject.instance().annotationManager().removeAnnotation(self.item.annotation())
             self.item = None

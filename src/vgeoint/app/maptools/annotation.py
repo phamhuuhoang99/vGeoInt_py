@@ -165,15 +165,15 @@ class MapToolAnnotation(QgsMapTool):
                 item_at_click.setSelected(True)
 
             pin_menu = menu.addMenu(get_icon("TextAnnotation/Pin.svg"), "Gắn vào")
-            pin_menu.addAction(get_icon("TextAnnotation/PinTop.svg"), "Trên", lambda: self.pin(PinnedEdge.TOP))
-            pin_menu.addAction(get_icon("TextAnnotation/PinBottom.svg"), "Dưới", lambda: self.pin(PinnedEdge.BOTTOM))
-            pin_menu.addAction(get_icon("TextAnnotation/PinLeft.svg"), "Trái", lambda: self.pin(PinnedEdge.LEFT))
-            pin_menu.addAction(get_icon("TextAnnotation/PinRight.svg"), "Phải", lambda: self.pin(PinnedEdge.RIGHT))
+            pin_menu.addAction(get_icon("TextAnnotation/PinTop.svg"), "Trên", lambda *_: self.pin(PinnedEdge.TOP))
+            pin_menu.addAction(get_icon("TextAnnotation/PinBottom.svg"), "Dưới", lambda *_: self.pin(PinnedEdge.BOTTOM))
+            pin_menu.addAction(get_icon("TextAnnotation/PinLeft.svg"), "Trái", lambda *_: self.pin(PinnedEdge.LEFT))
+            pin_menu.addAction(get_icon("TextAnnotation/PinRight.svg"), "Phải", lambda *_: self.pin(PinnedEdge.RIGHT))
             pin_menu.addSeparator()
             menu.addAction(get_icon("TextAnnotation/Unpin.svg"), "Bỏ gắn", self.unpin)
 
             target = item_at_click if item_at_click is not None else annotations[0]
-            menu.addAction(get_icon("TextAnnotation/Clear.svg"), "Bỏ chọn", lambda: target.setSelected(False))
+            menu.addAction(get_icon("TextAnnotation/Clear.svg"), "Bỏ chọn", lambda *_: target.setSelected(False))
             menu.addAction(get_icon("TextAnnotation/Remove.svg"), "Xóa", self.remove_selected_item)
         elif len(annotations) > 1:
             menu.addAction(
@@ -356,7 +356,7 @@ class MapToolAnnotation(QgsMapTool):
         annotation.setHasFixedMapPosition(False)
         self.pinned_edges[_key(annotation)] = edge
 
-    def unpin(self):
+    def unpin(self, *_):
         items = self.selected_items()
         if len(items) != 1 or items[0].annotation() is None:
             return
@@ -376,12 +376,12 @@ class MapToolAnnotation(QgsMapTool):
         self.pinned_edges.pop(key, None)
 
     # -------------------------------------------------------- show/remove
-    def toggle_item_visibilities(self):
+    def toggle_item_visibilities(self, *_):
         self.item_visibilities = not self.item_visibilities
         for ann in _annotations():
             ann.setVisible(self.item_visibilities)
 
-    def remove_selected_item(self):
+    def remove_selected_item(self, *_):
         items = self.selected_items()
         if not items:
             return
@@ -393,7 +393,7 @@ class MapToolAnnotation(QgsMapTool):
                 QgsProject.instance().annotationManager().removeAnnotation(item.annotation())
             self.canvas().setCursor(QCursor(Qt.CursorShape.ArrowCursor))
 
-    def remove_all_items(self):
+    def remove_all_items(self, *_):
         if not _annotations():
             return
         result = QMessageBox.question(

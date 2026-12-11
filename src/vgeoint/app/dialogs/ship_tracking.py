@@ -127,7 +127,7 @@ class ShipTrackingDialog(TrackingProcessMixin, QDialog, Ui_ShipTrackingDialog):
             self._output_dir = self._input_dir + "/output"
             self.outputDirLineEdit.setText(self._output_dir)
 
-    def browse_input_dir(self):
+    def browse_input_dir(self, *_):
         s = settings()
         default_dir = s.value("ShipTracking/InputDir", QApplication.applicationDirPath())
         dir_ = QFileDialog.getExistingDirectory(
@@ -146,7 +146,7 @@ class ShipTrackingDialog(TrackingProcessMixin, QDialog, Ui_ShipTrackingDialog):
                 self.outputDirLineEdit.setText(self._output_dir)
                 self.add_log(f"Tự động đặt thư mục đầu ra: {self._output_dir}")
 
-    def browse_output_dir(self):
+    def browse_output_dir(self, *_):
         s = settings()
         default_dir = s.value(
             "ShipTracking/OutputDir", self._input_dir if self._input_dir else QApplication.applicationDirPath()
@@ -193,7 +193,7 @@ class ShipTrackingDialog(TrackingProcessMixin, QDialog, Ui_ShipTrackingDialog):
 
         self.add_log("✓ Tất cả tham số đầu vào hợp lệ")
 
-    def apply(self):
+    def apply(self, *_):
         try:
             self.add_log_with_timestamp("=== BẮT ĐẦU QUÁ TRÌNH THEO DÕI TÀU THUYỀN ===", "SYSTEM")
             self.validate_inputs()
@@ -345,11 +345,11 @@ class ShipTrackingDialog(TrackingProcessMixin, QDialog, Ui_ShipTrackingDialog):
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         self.add_log(f"[{timestamp}] {message}", log_type)
 
-    def clear_log(self):
+    def clear_log(self, *_):
         self.logTextEdit.clear()
         self.add_log("Log đã được xóa", "SYSTEM")
 
-    def save_log(self):
+    def save_log(self, *_):
         s = settings()
         default_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
         dir_ = s.value("ShipTracking/LogDir", default_dir)

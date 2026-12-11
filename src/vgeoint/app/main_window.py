@@ -649,8 +649,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             tb.addAction(act)
             vector_menu.addAction(act)
             self.addAction(act)  # the shortcut works wherever the focus is in the main window
-        self.undo_act.triggered.connect(lambda: self._undo_redo(undo=True))
-        self.redo_act.triggered.connect(lambda: self._undo_redo(undo=False))
+        self.undo_act.triggered.connect(lambda *_: self._undo_redo(undo=True))
+        self.redo_act.triggered.connect(lambda *_: self._undo_redo(undo=False))
         self._undo_stack = None
 
         # Differs from the C++ app: these buttons open "Tạo lớp mới" (name, file / temporary, CRS, fields);
@@ -775,7 +775,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         elif result == Btn.No:
             vlayer.rollBack()
 
-    def sync_editing_state(self):
+    def sync_editing_state(self, *_):
         """Reflect on the toggle button whether a vector layer is in edit mode, and which one."""
         act = getattr(self, "toggle_editing_act", None)
         if act is None:
@@ -890,7 +890,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.create_features_panel.show()
         self._push(title, "Chọn lớp cần sửa trong bảng Tạo đối tượng", Qgis.MessageLevel.Info)
 
-    def _save_editing(self):
+    def _save_editing(self, *_):
         title = "Lưu thay đổi"
         vlayer = self.vector_layer_editing()
         if vlayer is None:
@@ -1182,9 +1182,9 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.addToolBar(measure_tb)
 
         measure_distance_act = QAction(get_icon("MeasureDistance.svg"), "Đo độ dài", measure_tb)
-        measure_distance_act.triggered.connect(lambda: self.map_canvas.setMapTool(self.tool_measure_dist))
+        measure_distance_act.triggered.connect(lambda *_: self.map_canvas.setMapTool(self.tool_measure_dist))
         measure_area_act = QAction(get_icon("MeasureArea.svg"), "Đo diện tích", measure_tb)
-        measure_area_act.triggered.connect(lambda: self.map_canvas.setMapTool(self.tool_measure_area))
+        measure_area_act.triggered.connect(lambda *_: self.map_canvas.setMapTool(self.tool_measure_area))
         tool_menu.addSeparator()
         tool_menu.addAction(measure_distance_act)
         tool_menu.addAction(measure_area_act)

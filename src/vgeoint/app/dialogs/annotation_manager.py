@@ -48,16 +48,16 @@ class AnnotationManagerDialog(QDialog, Ui_AnnotationManagerDialog):
                 item = QListWidgetItem(text if text.strip() else "<trống>", widget)
                 item.setData(USER_ROLE, anno.mapPosition())
 
-    def _go_to(self, item: QListWidgetItem):
+    def _go_to(self, item: QListWidgetItem, *_):
         self.map_canvas.setCenter(item.data(USER_ROLE))
 
-    def _go_to_current(self):
+    def _go_to_current(self, *_):
         widget = self.textAnnoLswg if self.tabWidget.currentIndex() == 0 else self.tagAnnoLswg
         item = widget.currentItem()
         if item is not None:
             self._go_to(item)
 
-    def _clear(self):
+    def _clear(self, *_):
         texts, tags = _split_annotations()
         manager = QgsProject.instance().annotationManager()
         if self.tabWidget.currentIndex() == 0 and texts:

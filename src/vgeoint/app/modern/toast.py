@@ -58,7 +58,7 @@ class Toast(QFrame):
         if msecs > 0:
             QTimer.singleShot(msecs, self.fade_out)
 
-    def fade_out(self):
+    def fade_out(self, *_):
         anim = QPropertyAnimation(self.opacity, b"opacity", self)
         anim.setDuration(250)
         anim.setStartValue(self.opacity.opacity())
@@ -93,7 +93,7 @@ class ToastManager(QObject):
         self._place()
         return t
 
-    def clear(self):
+    def clear(self, *_):
         for t in list(self.toasts):
             t.close()
         self.toasts = []

@@ -109,7 +109,7 @@ class VehicleTrackingDialog(TrackingProcessMixin, QDialog, Ui_VehicleTrackingDia
         self.clearLogButton.clicked.connect(self.clear_log)
         self.saveLogButton.clicked.connect(self.save_log)
 
-    def browse_input_dir(self):
+    def browse_input_dir(self, *_):
         start = self.inputDirLineEdit.text() or QDir.currentPath()
         dir_ = QFileDialog.getExistingDirectory(
             self,
@@ -126,7 +126,7 @@ class VehicleTrackingDialog(TrackingProcessMixin, QDialog, Ui_VehicleTrackingDia
                 self._output_dir = dir_ + "/tracking_output"
                 self.outputDirLineEdit.setText(self._output_dir)
 
-    def browse_model(self):
+    def browse_model(self, *_):
         file, _ = QFileDialog.getOpenFileName(
             self, "Chọn tệp mô hình YOLO (.pt)", QDir.currentPath(), "Mô hình YOLO (*.pt);;Tất cả tệp (*.*)"
         )
@@ -136,7 +136,7 @@ class VehicleTrackingDialog(TrackingProcessMixin, QDialog, Ui_VehicleTrackingDia
             self._model_path = file
             self.add_log(f"Đã chọn mô hình: {file}")
 
-    def browse_output_dir(self):
+    def browse_output_dir(self, *_):
         start = self.outputDirLineEdit.text() or QDir.currentPath()
         dir_ = QFileDialog.getExistingDirectory(
             self,
@@ -168,7 +168,7 @@ class VehicleTrackingDialog(TrackingProcessMixin, QDialog, Ui_VehicleTrackingDia
 
         self.add_log("✓ Tất cả tham số đầu vào hợp lệ")
 
-    def apply(self):
+    def apply(self, *_):
         try:
             self.add_log("=== BẮT ĐẦU QUÁ TRÌNH THEO DÕI PHƯƠNG TIỆN ===", "SYSTEM")
             self.validate_inputs()
@@ -331,11 +331,11 @@ class VehicleTrackingDialog(TrackingProcessMixin, QDialog, Ui_VehicleTrackingDia
     def add_log(self, message: str, log_type: str = "INFO"):
         self.logTextEdit.append(self.format_log_message(message, log_type))
 
-    def clear_log(self):
+    def clear_log(self, *_):
         self.logTextEdit.clear()
         self.add_log("Đã xóa log", "INFO")
 
-    def save_log(self):
+    def save_log(self, *_):
         default_name = f"VehicleTracking_Log_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
         file_name, _ = QFileDialog.getSaveFileName(
             self,

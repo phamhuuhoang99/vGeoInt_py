@@ -12,7 +12,7 @@ class LayerPanelModel:
     def __init__(self, main_window):
         self.main_window = main_window
 
-    def remove_layer(self):
+    def remove_layer(self, *_):
         title = "Gỡ bỏ layer hoặc group"
         selected_nodes = self.main_window.layer_tree_view.selectedNodes(True)
         if not selected_nodes:

@@ -264,7 +264,7 @@ class ImageFilterDialog(QDialog, Ui_ImageFilterDialog):
             self.stackedWidget.setFixedSize(widget.sizeHint())
         self.adjustSize()
 
-    def _browse(self):
+    def _browse(self, *_):
         s = settings()
         directory = s.value("AddRasterLayer/Dir", QCoreApplication.applicationDirPath())
         file_name, _ = QFileDialog.getSaveFileName(
@@ -441,12 +441,12 @@ class ImageFilterDialog(QDialog, Ui_ImageFilterDialog):
             self._filter_error = f"Lỗi khi lọc ảnh (OpenCV): {str(e).strip().splitlines()[-1]}"
         return None
 
-    def view(self):
+    def view(self, *_):
         if self._src_image is not None:
             result = self.run_filter(self._src_image.copy(), self._src_mask)
             self.dstImageLbl.setPixmap(gray_pixmap(None if result is None else stretch_u8(result)))
 
-    def _ok(self):
+    def _ok(self, *_):
         # The C++ closed the dialog whatever happened, hiding the result; keep it open on failure.
         if self.apply():
             self.close()

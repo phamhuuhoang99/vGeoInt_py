@@ -70,11 +70,11 @@ class AttributeTableDialog(QDialog):
         for act in (self.zoom_act, self.pan_act):
             act.setEnabled(selected > 0 and self.map_canvas is not None)
 
-    def zoom_to_selected(self):
+    def zoom_to_selected(self, *_):
         if self.map_canvas is not None:
             self.map_canvas.zoomToSelected(self.layer)
 
-    def pan_to_selected(self):
+    def pan_to_selected(self, *_):
         if self.map_canvas is not None:
             self.map_canvas.panToSelected(self.layer)
 

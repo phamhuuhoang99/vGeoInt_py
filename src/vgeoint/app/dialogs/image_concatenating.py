@@ -83,37 +83,37 @@ class ImageConcatenatingDialog(QDialog, Ui_ImageConcatenatingDialog):
         """BPluginInterface::show() of the C++ dialog: list the canvas raster layers."""
         self.raster_layers = fill_raster_layer_combo(self.rasterLayerCbx, self.map_canvas, self.layer_tree_view)
 
-    def _ok(self):
+    def _ok(self, *_):
         # The C++ closed the dialog whatever happened, hiding the result; keep it open on failure.
         if self.apply():
             self.close()
 
-    def _add(self):
+    def _add(self, *_):
         raster_layer = self.rasterLayerCbx.currentData()
         if raster_layer and raster_layer.isValid():
             item = QListWidgetItem(get_icon("Raster.svg"), raster_layer.name(), self.bandLswg)
             item.setData(USER_ROLE, self.raster_layers.index(raster_layer))
 
-    def _remove(self):
+    def _remove(self, *_):
         item = self.bandLswg.currentItem()
         if item:
             self.bandLswg.takeItem(self.bandLswg.row(item))
 
-    def _up(self):
+    def _up(self, *_):
         idx = self.bandLswg.currentRow()
         if 0 < idx < self.bandLswg.count():
             item = self.bandLswg.takeItem(idx)
             self.bandLswg.insertItem(idx - 1, item)
             self.bandLswg.setCurrentRow(idx - 1)
 
-    def _down(self):
+    def _down(self, *_):
         idx = self.bandLswg.currentRow()
         if 0 <= idx < self.bandLswg.count() - 1:
             item = self.bandLswg.takeItem(idx)
             self.bandLswg.insertItem(idx + 1, item)
             self.bandLswg.setCurrentRow(idx + 1)
 
-    def _select_file_name(self):
+    def _select_file_name(self, *_):
         s = settings()
         directory = s.value("AddRasterLayer/Dir", QApplication.applicationDirPath())
         file_name, _ = QFileDialog.getSaveFileName(

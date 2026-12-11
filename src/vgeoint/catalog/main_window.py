@@ -42,11 +42,11 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             event.ignore()
 
     def create_connections(self):
-        self.mainPageBtn.clicked.connect(lambda: self.stackedWidget.setCurrentWidget(self.mainWidget))
-        self.libraryPageBtn.clicked.connect(lambda: self.stackedWidget.setCurrentWidget(self.libraryWidget))
-        self.stackedWidget.currentChanged.connect(lambda idx: idx == 0 and self.mainWidget.refresh())
+        self.mainPageBtn.clicked.connect(lambda *_: self.stackedWidget.setCurrentWidget(self.mainWidget))
+        self.libraryPageBtn.clicked.connect(lambda *_: self.stackedWidget.setCurrentWidget(self.libraryWidget))
+        self.stackedWidget.currentChanged.connect(lambda idx, *_: idx == 0 and self.mainWidget.refresh())
         self.infoBtn.clicked.connect(
-            lambda: QMessageBox.information(
+            lambda *_: QMessageBox.information(
                 self,
                 "Thông tin phần mềm",
                 f"Phần mềm vGeoCatalog phiên bản {VERSION} (2026)\n"

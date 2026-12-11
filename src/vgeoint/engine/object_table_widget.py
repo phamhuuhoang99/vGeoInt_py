@@ -24,7 +24,7 @@ class ObjectTableWidget(QWidget, Ui_ObjectTableWidget):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.viewBtn.clicked.connect(lambda: self._show_detail(self.table.currentRow()))
+        self.viewBtn.clicked.connect(lambda *_: self._show_detail(self.table.currentRow()))
         self.table.cellDoubleClicked.connect(lambda row, _col: self._show_detail(row))
 
     def _show_detail(self, row: int):

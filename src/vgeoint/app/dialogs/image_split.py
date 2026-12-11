@@ -100,12 +100,12 @@ class ImageSplitDialog(QDialog, Ui_ImageSplitDialog):
         """BPluginInterface::show() of the C++ dialog: list the canvas raster layers."""
         self.raster_layers = fill_raster_layer_combo(self.rasterLayerCbx, self.map_canvas, self.layer_tree_view)
 
-    def _ok(self):
+    def _ok(self, *_):
         # The C++ closed the dialog whatever happened, hiding the result; keep it open on failure.
         if self.apply():
             self.close()
 
-    def _select_folder(self):
+    def _select_folder(self, *_):
         s = settings()
         directory = s.value("SaveImage/Dir", QApplication.applicationDirPath())
         folder = QFileDialog.getExistingDirectory(self, "Folder chứa ảnh kết quả", directory)
@@ -114,12 +114,12 @@ class ImageSplitDialog(QDialog, Ui_ImageSplitDialog):
             if folder != directory:
                 s.setValue("SaveImage/Dir", folder)
 
-    def _edit_band_name(self):
+    def _edit_band_name(self, *_):
         item = self.bandLswg.currentItem()
         if item:
             self.bandLswg.editItem(item)
 
-    def _default_band_names(self):
+    def _default_band_names(self, *_):
         layer = self.rasterLayerCbx.currentData()
         if not (layer and layer.isValid()):
             return

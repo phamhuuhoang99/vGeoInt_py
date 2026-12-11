@@ -53,18 +53,18 @@ class SettingsDialog(QDialog, Ui_SettingsDialog):
         self.color = QColor(color)
         self.colorLbl.setStyleSheet(f"background-color: rgb({color.red()}, {color.green()}, {color.blue()})")
 
-    def _default(self):
+    def _default(self, *_):
         self.crsCbx.setCurrentIndex(0)
         self.themeCbx.setCurrentIndex(self.themeCbx.findData(theme.CLASSIC))
         self.set_color(QColor(255, 255, 255))
 
-    def _pick_color(self):
+    def _pick_color(self, *_):
         init_color = _main_window().map_canvas.canvasColor()
         color = QColorDialog.getColor(init_color, self, "Chọn màu nền")
         if color.isValid():
             self.set_color(color)
 
-    def _ok(self):
+    def _ok(self, *_):
         epsg_id = int(self.crsCbx.currentData())
         QgsProject.instance().setCrs(QgsCoordinateReferenceSystem.fromEpsgId(epsg_id))
         _main_window().map_canvas.setCanvasColor(self.color)

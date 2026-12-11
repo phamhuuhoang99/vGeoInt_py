@@ -196,7 +196,7 @@ class SatelliteTrajectoryDialog(QDialog):
         edit = QLineEdit(str(self.s[key]), self)
         button = QToolButton(self)
         button.setText("...")
-        button.clicked.connect(lambda: self.browse(key, folder))
+        button.clicked.connect(lambda *_: self.browse(key, folder))
         row = QHBoxLayout()
         row.addWidget(edit, 1)
         row.addWidget(button)
@@ -389,7 +389,7 @@ class SatelliteTrajectoryDialog(QDialog):
         self.log_edit.ensureCursorVisible()
 
     # ---------------------------------------------------------------- run
-    def run(self):
+    def run(self, *_):
         s = self.current_settings()
         problem = ""
         if not os.path.isdir(s["input_dir"]):
@@ -443,7 +443,7 @@ class SatelliteTrajectoryDialog(QDialog):
         else:
             self.set_running(False, "Đã dừng" if self._stopped else f"Lỗi (mã {code}) - xem tab Nhật ký")
 
-    def stop(self):
+    def stop(self, *_):
         if self.process is not None and self.process.is_running():
             self._stopped = True
             self.process.kill()

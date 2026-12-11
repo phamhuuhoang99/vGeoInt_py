@@ -375,7 +375,7 @@ class ObjectDetectionDialog(QDialog):
         self.log_edit.ensureCursorVisible()
 
     # ---------------------------------------------------------------- run
-    def run(self):
+    def run(self, *_):
         s = self.current_settings()
         problem = ""
         if not self.source_files():
@@ -432,7 +432,7 @@ class ObjectDetectionDialog(QDialog):
         else:
             self.set_running(False, "Đã dừng" if self._stopped else f"Lỗi (mã {code}) - xem tab Nhật ký")
 
-    def stop(self):
+    def stop(self, *_):
         if self.process is not None and self.process.is_running():
             self._stopped = True
             self.process.kill()

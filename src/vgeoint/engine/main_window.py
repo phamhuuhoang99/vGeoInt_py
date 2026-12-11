@@ -69,10 +69,10 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         super().closeEvent(event)
 
     # ------------------------------------------------------------------------------------------ pages
-    def open_database_page(self):
+    def open_database_page(self, *_):
         self.stackedWidget.setCurrentWidget(self.databasePage)
 
-    def open_account_page(self):
+    def open_account_page(self, *_):
         if self.permission == ADMIN:
             self.stackedWidget.setCurrentWidget(self.accountPage)
         else:
@@ -86,19 +86,19 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.searchingWidget.set_group_name(group_name)
         self.objectTable.set_code(code)
 
-    def open_aircraft_searching_page(self):
+    def open_aircraft_searching_page(self, *_):
         self._open_searching_page("Máy bay", "MBA")
 
-    def open_tank_searching_page(self):
+    def open_tank_searching_page(self, *_):
         self._open_searching_page("Xe tăng", "XET")
 
-    def open_rocket_searching_page(self):
+    def open_rocket_searching_page(self, *_):
         self._open_searching_page("Trận địa tên lửa", "TTL")
 
-    def open_ship_searching_page(self):
+    def open_ship_searching_page(self, *_):
         self._open_searching_page("Tàu thuyền", "TAU")
 
-    def show_info(self):
+    def show_info(self, *_):
         QMessageBox.information(self, "Thông tin", INFO_TEXT)
 
     # --------------------------------------------------------------------------------------- settings

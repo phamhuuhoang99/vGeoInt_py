@@ -96,7 +96,7 @@ class SearchingWidget(QWidget, Ui_SearchingWidget):
             for t in types:
                 self.typeCbx.addItem(QIcon(":/myicon/Attachment.svg"), t.name(), t.ido())
 
-    def search(self):
+    def search(self, *_):
         widget = self.stackedWidget.currentWidget()
         if widget is self.aircraftSearchingPage:
             self.search_aircraft()
@@ -107,16 +107,16 @@ class SearchingWidget(QWidget, Ui_SearchingWidget):
         elif widget is self.shipSearchingPage:
             self.search_ship()
 
-    def view_group(self):
+    def view_group(self, *_):
         if self.m_ido_group:
             self.view_ido.emit(self.m_ido_group)
 
-    def view_class(self):
+    def view_class(self, *_):
         ido = self.classCbx.currentData() or ""
         if ido:
             self.view_ido.emit(ido)
 
-    def view_type(self):
+    def view_type(self, *_):
         ido = self.typeCbx.currentData() or ""
         if ido:
             self.view_ido.emit(ido)

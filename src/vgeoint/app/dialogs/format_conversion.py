@@ -676,7 +676,7 @@ class FormatConversionDialog(QDialog):
         self.type_combo.setEnabled(not rendered)
         self.rescale_check.setEnabled(not rendered and bool(self.type_combo.currentData()))
 
-    def _browse(self):
+    def _browse(self, *_):
         raster = self.is_raster()
         key = "SaveImage/Dir" if raster else "SaveVector/Dir"
         s = settings()
@@ -705,7 +705,7 @@ class FormatConversionDialog(QDialog):
             raise ConversionError("Vùng đang xem trên bản đồ không giao với lớp dữ liệu")
         return rect
 
-    def apply(self) -> bool:
+    def apply(self, *_) -> bool:
         layer = self.layer()
         if layer is None:
             return self._fail("Chưa chọn lớp dữ liệu")

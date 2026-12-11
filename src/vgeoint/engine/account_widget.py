@@ -42,7 +42,7 @@ class AccountWidget(QWidget, Ui_AccountWidget):
         permission_name = self.tableWidget.item(row, 1).text()
         self.adminPermissionCbx.setCurrentIndex(0 if permission_name == USER_NAME else 1)
 
-    def add(self):
+    def add(self, *_):
         self.action = self.ADD
         self.adminNoticeLbl.setText(green("Nhập thông tin tài khoản mới"))
         self.adminAccountLed.clear()
@@ -51,7 +51,7 @@ class AccountWidget(QWidget, Ui_AccountWidget):
         self.adminPasswordChbx.setVisible(False)
         self.set_password_visible(True)
 
-    def edit(self):
+    def edit(self, *_):
         row = self.tableWidget.currentRow()
         if row < 0:
             return
@@ -65,7 +65,7 @@ class AccountWidget(QWidget, Ui_AccountWidget):
         self.adminPasswordChbx.setChecked(False)
         self.set_password_visible(False)
 
-    def remove(self):
+    def remove(self, *_):
         row = self.tableWidget.currentRow()
         if row < 0:
             return
@@ -75,7 +75,7 @@ class AccountWidget(QWidget, Ui_AccountWidget):
             exec_query(context.database(), "select * from func_xoa_taikhoan(?::varchar)", account)
             self.tableWidget.removeRow(row)
 
-    def admin_apply(self):
+    def admin_apply(self, *_):
         account = self.adminAccountLed.text().strip()
         permission = ADMIN if self.adminPermissionCbx.currentText() == ADMIN_NAME else USER
         password = self.adminPasswordLed.text()
@@ -126,7 +126,7 @@ class AccountWidget(QWidget, Ui_AccountWidget):
         self.set_password_visible(False)
         QTimer.singleShot(3000, self.adminNoticeLbl.clear)
 
-    def admin_cancel(self):
+    def admin_cancel(self, *_):
         self.action = self.NONE
         self.adminNoticeLbl.setText("")
         self.adminAccountLed.clear()

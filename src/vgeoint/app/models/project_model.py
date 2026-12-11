@@ -123,7 +123,7 @@ class ProjectModel:
                 return value
         return default_project_dir()
 
-    def update_crs(self):
+    def update_crs(self, *_):
         crs = self.project.crs()
         self.main_window.map_canvas.setDestinationCrs(crs)
 

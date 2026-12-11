@@ -65,13 +65,13 @@ class ChangeDetectionDialog(QDialog, Ui_ChangeDetectionDialog):
 
         self.browseBtn.clicked.connect(self._browse)
         self.spreadColorPickerBtn.clicked.connect(
-            lambda: self._pick_color(self.spreadColorLbl, self.spreadAlphaSbx, self.set_spread_color_label)
+            lambda *_: self._pick_color(self.spreadColorLbl, self.spreadAlphaSbx, self.set_spread_color_label)
         )
         self.nochangeColorPickerBtn.clicked.connect(
-            lambda: self._pick_color(self.nochangeColorLbl, self.nochangeAlphaSbx, self.set_nochange_color_label)
+            lambda *_: self._pick_color(self.nochangeColorLbl, self.nochangeAlphaSbx, self.set_nochange_color_label)
         )
         self.lossColorPickerBtn.clicked.connect(
-            lambda: self._pick_color(self.lossColorLbl, self.lossAlphaSbx, self.set_loss_color_label)
+            lambda *_: self._pick_color(self.lossColorLbl, self.lossAlphaSbx, self.set_loss_color_label)
         )
         self.defaultBtn.clicked.connect(self._default)
         self.okBtn.clicked.connect(self.apply)
@@ -102,7 +102,7 @@ class ChangeDetectionDialog(QDialog, Ui_ChangeDetectionDialog):
                 self.afterRasterLayerCbx.addItem(get_icon("Raster.svg"), layer.name(), layer)
 
     # ---------------------------------------------------------------- colors
-    def _default(self):
+    def _default(self, *_):
         # Như bản C++: chỉ đổi màu nhãn, không lưu cài đặt / không đổi ô alpha
         self.spreadColorLbl.setStyleSheet("background-color: rgba(0, 200, 0, 255)")
         self.nochangeColorLbl.setStyleSheet("background-color: rgba(200, 200, 200, 0)")
@@ -153,7 +153,7 @@ class ChangeDetectionDialog(QDialog, Ui_ChangeDetectionDialog):
         return self._label_color(self.lossColorLbl)
 
     # ------------------------------------------------------------------ run
-    def _browse(self):
+    def _browse(self, *_):
         s = settings()
         default_dir = QApplication.applicationDirPath()
         dir_ = s.value("SaveImage/Dir", default_dir)
@@ -180,7 +180,7 @@ class ChangeDetectionDialog(QDialog, Ui_ChangeDetectionDialog):
             self.progressBar.show()
         self.progressBar.setValue(0)
 
-    def apply(self):
+    def apply(self, *_):
         before = self.beforeRasterLayerCbx.currentData()
         after = self.afterRasterLayerCbx.currentData()
         if not (before and before.isValid() and after and after.isValid()):

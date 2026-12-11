@@ -329,13 +329,13 @@ class DatabaseWidget(QWidget, Ui_DatabaseWidget):
         self._load_from_folder(self.add_object, self.oLwg)
 
     # ------------------------------------------------------------------------------------------- view
-    def item_double_clicked(self, item: QListWidgetItem | None):
+    def item_double_clicked(self, item: QListWidgetItem | None, *_):
         """g/c/t/oItemDoubleClicked: show the media of the item."""
         if item is None:
             return
         self.mediaInput.view_media(item.data(USER_ROLE))
 
-    def view(self):
+    def view(self, *_):
         lwg = {self.groupTab: self.gLwg, self.classTab: self.cLwg, self.typeTab: self.tLwg, self.objectTab: self.oLwg}
         current = self.tabWidget.currentWidget()
         for tab, widget in lwg.items():

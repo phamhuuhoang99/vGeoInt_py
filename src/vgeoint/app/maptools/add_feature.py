@@ -102,7 +102,7 @@ class EditAttributeDialog(QDialog):
             result.append(value)
         return result
 
-    def _accept(self):
+    def _accept(self, *_):
         try:
             values = self.values()
         except ValueError as e:

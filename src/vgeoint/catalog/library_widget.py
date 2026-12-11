@@ -33,7 +33,7 @@ def _green(text: str) -> str:
     return f"<font color='green'>{text}</font>"
 
 
-def _toggle(item: QListWidgetItem):
+def _toggle(item: QListWidgetItem, *_):
     item.setCheckState(UNCHECKED if item.checkState() == CHECKED else CHECKED)
 
 
@@ -96,8 +96,8 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         self.removeDirBtn.clicked.connect(self.remove_dir)
         self.showDirInExplorerBtn.clicked.connect(self.show_dir_in_explorer)
         self.dirLwg.itemDoubleClicked.connect(_toggle)
-        self.selectAllEnabledDirBtn.clicked.connect(lambda: self._set_all_dirs(CHECKED))
-        self.clearEnabledDirBtn.clicked.connect(lambda: self._set_all_dirs(UNCHECKED))
+        self.selectAllEnabledDirBtn.clicked.connect(lambda *_: self._set_all_dirs(CHECKED))
+        self.clearEnabledDirBtn.clicked.connect(lambda *_: self._set_all_dirs(UNCHECKED))
         self.saveDirBtn.clicked.connect(self.update_directory_from_gui)
         self.showRecInExplorerBtn.clicked.connect(self.show_rec_in_explorer)
         self.copyRecContentBtn.clicked.connect(self.copy_rec_content)
@@ -105,7 +105,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
 
         self.report_dlg.stop.connect(self.scanner_thread.stop)
         self.report_dlg.stop.connect(lambda: self.load_geo_data_from_lib(self.scanner_thread.library))
-        self.scanner_thread.finished.connect(lambda: self.scanLibBtn.setEnabled(True))
+        self.scanner_thread.finished.connect(lambda *_: self.scanLibBtn.setEnabled(True))
         self.scanner_thread.report.connect(self.report_dlg.report)
         self.scanner_thread.finished_scanning.connect(self.report_dlg.finished)
 
@@ -129,7 +129,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         for lib in self.libraries:
             self._library_item(lib.name)
 
-    def scan_lib(self):
+    def scan_lib(self, *_):
         idx = self.librariesLwg.currentRow()
         if idx < 0:
             return
@@ -139,7 +139,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         self.scanner_thread.set_library(self.libraries[idx])
         self.scanner_thread.start()
 
-    def add_lib(self):
+    def add_lib(self, *_):
         count = 1
         name = f"Thư viện {count}"
         while self.is_exists_lib(name):
@@ -150,13 +150,13 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         self.librariesLwg.setCurrentItem(item)
         self.librariesLwg.editItem(item)
 
-    def remove_lib(self):
+    def remove_lib(self, *_):
         item = self.librariesLwg.currentItem()
         if item is not None and QMessageBox.question(self, CATALOG_NAME, "Bạn muốn xóa thư viện này?") == Btn.Yes:
             self.lib_model.remove(item.text())
             self.load_lib()
 
-    def view_lib(self):
+    def view_lib(self, *_):
         idx = self.librariesLwg.currentRow()
         if idx < 0:
             return
@@ -216,11 +216,11 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
             if item.text() in wanted:
                 item.setCheckState(CHECKED)
 
-    def clear_selected_formats(self):
+    def clear_selected_formats(self, *_):
         for item in self._format_items():
             item.setCheckState(UNCHECKED)
 
-    def select_all_formats(self):
+    def select_all_formats(self, *_):
         for item in self._format_items():
             item.setCheckState(CHECKED)
 
@@ -229,7 +229,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         QTimer.singleShot(2000, label.clear)
         QApplication.beep()
 
-    def update_filters_from_gui(self):
+    def update_filters_from_gui(self, *_):
         idx = self.librariesLwg.currentRow()
         if idx < 0:
             return
@@ -246,7 +246,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         item.setCheckState(CHECKED if enabled else UNCHECKED)
         return item
 
-    def add_dir(self):
+    def add_dir(self, *_):
         if self.librariesLwg.currentRow() < 0:
             return
         directory = QFileDialog.getExistingDirectory(
@@ -262,12 +262,12 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
             return
         self.dirLwg.setCurrentItem(self._dir_item(directory, True))
 
-    def remove_dir(self):
+    def remove_dir(self, *_):
         item = self.dirLwg.currentItem()
         if item is not None and QMessageBox.question(self, CATALOG_NAME, "Bạn muốn xóa thư mục này?") == Btn.Yes:
             self.dirLwg.takeItem(self.dirLwg.row(item))
 
-    def show_dir_in_explorer(self):
+    def show_dir_in_explorer(self, *_):
         item = self.dirLwg.currentItem()
         if item is not None:
             show_in_explorer(item.text())
@@ -283,7 +283,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         for i in range(self.dirLwg.count()):
             self.dirLwg.item(i).setCheckState(state)
 
-    def update_directory_from_gui(self):
+    def update_directory_from_gui(self, *_):
         idx = self.librariesLwg.currentRow()
         if idx < 0:
             return
@@ -302,7 +302,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         model = self.geoDataTbv.model()
         return (index, model) if index.isValid() and model is not None else (None, None)
 
-    def show_rec_in_explorer(self):
+    def show_rec_in_explorer(self, *_):
         index, model = self._current_record()
         if index is None:
             return
@@ -312,7 +312,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         else:
             QMessageBox.warning(self, CATALOG_NAME, "File không tồn tại")
 
-    def copy_rec_content(self):
+    def copy_rec_content(self, *_):
         index, model = self._current_record()
         if index is None:
             return
@@ -322,7 +322,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         QApplication.clipboard().setText(f"{cell(0)}\n{date_text}\n{cell(2)}\n{cell(3)}\n{int(cell(4) or 0)}")
         QApplication.beep()
 
-    def remove_rec_not_exists(self):
+    def remove_rec_not_exists(self, *_):
         model = self.geoDataTbv.model()
         if model is None:
             return

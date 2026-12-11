@@ -270,7 +270,7 @@ class NewLayerDialog(QDialog):
         self.storage_combo.currentIndexChanged.connect(self._storage_changed)
         self.name_edit.textEdited.connect(self._name_edited)
         self.browse_btn.clicked.connect(self._browse)
-        self.add_field_btn.clicked.connect(lambda: self.add_field())
+        self.add_field_btn.clicked.connect(lambda *_: self.add_field())
         self.remove_field_btn.clicked.connect(self.remove_selected_fields)
         buttons.accepted.connect(self.apply)
         buttons.rejected.connect(self.reject)
@@ -313,7 +313,7 @@ class NewLayerDialog(QDialog):
             self.table.cellWidget(r, 0).setFocus()
         return r
 
-    def remove_selected_fields(self):
+    def remove_selected_fields(self, *_):
         rows = sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True)
         if not rows and self.table.rowCount():
             rows = [self.table.rowCount() - 1]
@@ -364,7 +364,7 @@ class NewLayerDialog(QDialog):
         if self.storage() == "shp" and not self._path_from_user:
             self.path_edit.setText(self._default_path())
 
-    def _browse(self):
+    def _browse(self, *_):
         key = self.storage()
         text, _, _ext = STORAGES[key]
         start = self.path_edit.text().strip() or self._default_path()

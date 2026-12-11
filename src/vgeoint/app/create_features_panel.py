@@ -93,7 +93,7 @@ class CreateFeaturesPanel(QgsDockWidget):
                 return self.layer_list.item(i)
         return None
 
-    def _item_clicked(self, item: QListWidgetItem):
+    def _item_clicked(self, item: QListWidgetItem, *_):
         layer = QgsProject.instance().mapLayer(item.data(LAYER_ID))
         if isinstance(layer, QgsVectorLayer):
             self.chosen_layer_id = layer.id()

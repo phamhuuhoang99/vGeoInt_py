@@ -69,7 +69,7 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
         self.create_connections()
         DriveSearching.read_registered_disk_label()
 
-    def clear(self):
+    def clear(self, *_):
         self.imageLwg.clear()
         self.videoLwg.clear()
         self.docLwg.clear()
@@ -190,7 +190,7 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
             for i in range(self.docLwg.count())
         ]
 
-    def add(self):
+    def add(self, *_):
         # Kiểm tra tab nào đang focus
         widget = self.tabWidget.currentWidget()
         if widget is self.imageTab:
@@ -212,14 +212,14 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
                 return lwg
         return None
 
-    def remove(self):
+    def remove(self, *_):
         lwg = self._current_list()
         if lwg is not None and lwg.currentItem() is not None:
             lwg.takeItem(lwg.row(lwg.currentItem()))
         self.m_changed = True
         self.set_notice(CHANGED_NOTICE)
 
-    def apply(self):
+    def apply(self, *_):
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
             self._apply()
@@ -291,7 +291,7 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
             return int(query.value(0))
         return 0
 
-    def cancel(self):
+    def cancel(self, *_):
         if self.m_changed:
             self.view_media(self.m_ido)
         self.m_changed = False
@@ -305,7 +305,7 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
             return
         show_in_explorer(path)
 
-    def view(self):
+    def view(self, *_):
         widget = self.tabWidget.currentWidget()
         for tab, lwg, signal in (
             (self.imageTab, self.imageLwg, self.view_image),
@@ -393,8 +393,8 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
 
     def show_context_menu(self, pos):
         menu = QMenu(self.imageLwg)
-        menu.addAction("Làm mới", lambda: self.view_media(self.m_ido))
-        menu.addAction("Đổi chế độ xem", lambda: self.set_detail(not self.m_detail))
+        menu.addAction("Làm mới", lambda *_: self.view_media(self.m_ido))
+        menu.addAction("Đổi chế độ xem", lambda *_: self.set_detail(not self.m_detail))
         menu.exec(self.imageLwg.mapToGlobal(pos))
 
     def create_connections(self):
@@ -402,9 +402,9 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
         self.removeBtn.clicked.connect(self.remove)
         self.applyBtn.clicked.connect(self.apply)
         self.cancelBtn.clicked.connect(self.cancel)
-        self.gotoBtn.clicked.connect(lambda: self.open_explorer())
+        self.gotoBtn.clicked.connect(lambda *_: self.open_explorer())
         self.viewBtn.clicked.connect(self.view)
-        self.loadFromFolderBtn.clicked.connect(lambda: self.load_from_folder())
+        self.loadFromFolderBtn.clicked.connect(lambda *_: self.load_from_folder())
         self.imageLwg.customContextMenuRequested.connect(self.show_context_menu)
 
     def add_image_from_folder(self, folder: str):

@@ -70,7 +70,7 @@ class ColorCompositeDialog(QDialog, Ui_ColorCompositeDialogClass):
     def auto_add_output_files(self) -> bool:
         return False
 
-    def _ok(self):
+    def _ok(self, *_):
         if self.apply():
             self.close()
 
@@ -90,7 +90,7 @@ class ColorCompositeDialog(QDialog, Ui_ColorCompositeDialogClass):
         if idx >= 0:
             combo.setCurrentIndex(idx)
 
-    def _default(self):
+    def _default(self, *_):
         s = settings()
         self._select_band(self.redBandCbx, int(s.value("ColorComposite/BandRed", 1)))
         self._select_band(self.greenBandCbx, int(s.value("ColorComposite/BandGreen", 2)))
@@ -155,7 +155,7 @@ class ColorCompositeDialog(QDialog, Ui_ColorCompositeDialogClass):
         notify_failure("Tổ hợp màu", text)
         return False
 
-    def apply(self) -> bool:
+    def apply(self, *_) -> bool:
         raster_layer = self.rasterLayerCbx.currentData()
         if not (raster_layer and raster_layer.isValid()):
             return self._fail("Chưa chọn lớp ảnh raster")

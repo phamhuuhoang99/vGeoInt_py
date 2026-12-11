@@ -56,9 +56,9 @@ class BrightnessContrastDialog(QDialog, Ui_BrightnessContrastDialog):
         self.applyBtn.clicked.connect(self.apply)
         self.okBtn.clicked.connect(self._ok)
         self.cancelBtn.clicked.connect(self.reject)
-        self.brightnessDefaultBtn.clicked.connect(lambda: self.brightnessSdr.setValue(0))
-        self.contrastDefaultBtn.clicked.connect(lambda: self.contrastSdr.setValue(0))
-        self.gammaDefaultBtn.clicked.connect(lambda: self.gammaSbx.setValue(1.0))
+        self.brightnessDefaultBtn.clicked.connect(lambda *_: self.brightnessSdr.setValue(0))
+        self.contrastDefaultBtn.clicked.connect(lambda *_: self.contrastSdr.setValue(0))
+        self.gammaDefaultBtn.clicked.connect(lambda *_: self.gammaSbx.setValue(1.0))
         for signal in (self.brightnessSdr.valueChanged, self.contrastSdr.valueChanged, self.gammaSbx.valueChanged):
             signal.connect(self.preview)
         self.populate()
@@ -115,7 +115,7 @@ class BrightnessContrastDialog(QDialog, Ui_BrightnessContrastDialog):
         if self.rasterLayerCbx.currentIndex() < 0 and self.rasterLayerCbx.count():
             self.rasterLayerCbx.setCurrentIndex(0)
 
-    def _ok(self):
+    def _ok(self, *_):
         self.apply()
         self.accept()
 
@@ -176,7 +176,7 @@ class BrightnessContrastDialog(QDialog, Ui_BrightnessContrastDialog):
             return
         self.set_values(self._current, *self._dialog_values())
 
-    def apply(self):
+    def apply(self, *_):
         raster_layer = self.rasterLayerCbx.currentData()
         if not (raster_layer and raster_layer.isValid()):
             return
@@ -201,7 +201,7 @@ class BrightnessContrastDialog(QDialog, Ui_BrightnessContrastDialog):
         for layer_id in list(self._committed):
             self._restore(layer_id)
 
-    def reject(self):
+    def reject(self, *_):
         self._restore_all()
         super().reject()
 

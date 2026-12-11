@@ -87,7 +87,7 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
     def runner(self) -> ScriptRunner:
         return self._runner
 
-    def apply(self):
+    def apply(self, *_):
         video_path = self.videoPathLedr.text().strip()
         output_dir = self.outputDirLedr.text().strip()
         s = settings()
@@ -143,7 +143,7 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
         self.update_ui_state(True)
         self._runner.start_script(SCRIPT, arguments)
 
-    def browse_video(self):
+    def browse_video(self, *_):
         s = settings()
         dir_ = s.value("ObjectTracking/VideoDir", QDir.homePath())
         file_path, _ = QFileDialog.getOpenFileName(
@@ -157,7 +157,7 @@ class ObjectTrackingDialog(QDialog, Ui_ObjectTrackingDialog):
             self.append_log(f"Đã chọn video: {file_path}")
             self._last_log_video_path = file_path
 
-    def browse_output_directory(self):
+    def browse_output_directory(self, *_):
         s = settings()
         dir_ = s.value("ObjectTracking/OutputDir", default_output_dir())
         selected = QFileDialog.getExistingDirectory(

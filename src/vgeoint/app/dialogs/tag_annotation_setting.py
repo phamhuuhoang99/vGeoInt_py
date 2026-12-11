@@ -27,7 +27,7 @@ class TagAnnotationSettingDialog(QDialog, Ui_TagAnnotationSettingDialog):
 
         self.resetBtn.clicked.connect(self._reset)
         self.colorPickerBtn.clicked.connect(self._pick_color)
-        self.defaultBtn.clicked.connect(lambda: self.set_color(QColor(255, 0, 0)))
+        self.defaultBtn.clicked.connect(lambda *_: self.set_color(QColor(255, 0, 0)))
         self.okBtn.clicked.connect(self._ok)
         self.cancelBtn.clicked.connect(self.close)
 
@@ -35,17 +35,17 @@ class TagAnnotationSettingDialog(QDialog, Ui_TagAnnotationSettingDialog):
         self.color = QColor(color)
         self.colorLbl.setStyleSheet(f"background-color: rgb({color.red()}, {color.green()}, {color.blue()})")
 
-    def _reset(self):
+    def _reset(self, *_):
         MapToolTagAnnotation.reset_counter()
         self.fromSbx.setValue(MapToolTagAnnotation.count())
 
-    def _pick_color(self):
+    def _pick_color(self, *_):
         t = tag_settings()
         color = QColorDialog.getColor(QColor(t["Red"], t["Green"], t["Blue"]), self, "Chọn màu")
         if color.isValid():
             self.set_color(color)
 
-    def _ok(self):
+    def _ok(self, *_):
         MapToolTagAnnotation.set_counter(self.fromSbx.value())
         s = settings()
         for key, value in (

@@ -55,7 +55,7 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
             layer = node.layer()
 
             zoom_to_layer = QAction("Đi tới layer này", menu)
-            zoom_to_layer.triggered.connect(lambda: self._zoom_to_layer(layer))
+            zoom_to_layer.triggered.connect(lambda *_: self._zoom_to_layer(layer))
             menu.addAction(zoom_to_layer)
 
             show_in_overview = actions.actionShowInOverview(menu)
@@ -75,10 +75,10 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
                 elif layer.type() == Qgis.LayerType.Vector:
                     # not in the C++ app: like ArcMap's "Open Attribute Table"
                     table_action = QAction(get_icon("mActionOpenTable.svg"), "Mở bảng thuộc tính", menu)
-                    table_action.triggered.connect(lambda: self.open_attribute_table(layer))
+                    table_action.triggered.connect(lambda *_: self.open_attribute_table(layer))
                     menu.addAction(table_action)
                     label_action = QAction(get_icon("Labeling.svg"), "Hiển thị nhãn...", menu)
-                    label_action.triggered.connect(lambda: self.main_controller.vector_labeling(layer))
+                    label_action.triggered.connect(lambda *_: self.main_controller.vector_labeling(layer))
                     menu.addAction(label_action)
                     self.add_menu_by_module_code(menu, V_VECTOR_RENDER)
                     self.add_menu_by_module_code(menu, V_VECTOR_LABELING)

@@ -226,7 +226,7 @@ class GoogleEarthEngineDialog(QDialog):
                        self.end_date.dateChanged, self.cloud_spin.valueChanged, self.extent_widget.extentChanged):
             signal.connect(self._clear_images)
         self.images_table.itemSelectionChanged.connect(self._update_selection_label)
-        self.images_table.itemDoubleClicked.connect(lambda item: self.show_preview(item.row()))
+        self.images_table.itemDoubleClicked.connect(lambda item, *_: self.show_preview(item.row()))
         self.extent_widget.toggleDialogVisibility.connect(self.setVisible)
 
         self.add_log(f"Giao diện {self.TITLE} đã sẵn sàng", "SYSTEM")
@@ -609,7 +609,7 @@ class GoogleEarthEngineDialog(QDialog):
             s.setValue(f"{self.SETTINGS}/Region", self.region_text())
 
     # ---------------------------------------------------------------- login
-    def on_login_clicked(self):
+    def on_login_clicked(self, *_):
         self.add_log("Bắt đầu quá trình đăng nhập Google Earth Engine...", "INFO")
         self.login_label.setText("Đang chờ đăng nhập trong trình duyệt...")
         process = ScriptRunner(self)
@@ -668,17 +668,17 @@ class GoogleEarthEngineDialog(QDialog):
             args += ["--filter", f]
         return args
 
-    def on_check_project_clicked(self):
+    def on_check_project_clicked(self, *_):
         if self._validate(need_region=False):
             self.add_log(f"Kiểm tra project {self.project_id()}...", "INFO")
             self._run("check", ["--check"])
 
-    def on_search_clicked(self):
+    def on_search_clicked(self, *_):
         if self._validate():
             self.add_log(f"Tìm ảnh {self.dataset().name}...", "INFO")
             self._run("list", [*self._collection_arguments(), "--list"])
 
-    def on_download_clicked(self):
+    def on_download_clicked(self, *_):
         if not self._validate():
             return
         output_path = self.output_path_edit.text().strip()
@@ -698,7 +698,7 @@ class GoogleEarthEngineDialog(QDialog):
         self._save_settings()
         self._run("download", args)
 
-    def on_cancel_clicked(self):
+    def on_cancel_clicked(self, *_):
         self.close()
 
     def _set_busy(self, busy: bool, text: str = ""):
@@ -886,11 +886,11 @@ class GoogleEarthEngineDialog(QDialog):
         timestamp = QDateTime.currentDateTime().toString("yyyy-MM-dd hh:mm:ss")
         self.add_log(f"[{timestamp}] {message}", log_type)
 
-    def clear_log(self):
+    def clear_log(self, *_):
         self.log_text_edit.clear()
         self.add_log("Log đã được xóa", "SYSTEM")
 
-    def save_log(self):
+    def save_log(self, *_):
         s = settings()
         default_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
         dir_ = s.value(f"{self.SETTINGS}/LogDir", default_dir)
@@ -917,7 +917,7 @@ class GoogleEarthEngineDialog(QDialog):
         timestamp = QDateTime.currentDateTime().toString("hh:mm:ss")
         return f"[{timestamp}] {_LOG_ICONS.get(log_type, '•')} {message}"
 
-    def browse_output(self):
+    def browse_output(self, *_):
         current = self.output_path_edit.text().strip()
         start = current if QDir(current).exists() else QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.DocumentsLocation

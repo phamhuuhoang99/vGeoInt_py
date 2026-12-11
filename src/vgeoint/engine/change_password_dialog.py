@@ -22,7 +22,7 @@ class ChangePasswordDialog(QDialog, Ui_ChangePasswordDialog):
     def set_account(self, account: str):
         self.accountLed.setText(account)
 
-    def apply(self):
+    def apply(self, *_):
         account = self.accountLed.text()
         password = self.passwordLed.text()
         new_password = self.newPasswordLed.text()

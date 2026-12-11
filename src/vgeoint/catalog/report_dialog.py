@@ -19,7 +19,7 @@ class ReportDialog(QDialog, Ui_ReportDialog):
         self.geo_data_count = 0
         self.closeBtn.clicked.connect(self.close)
 
-    def clear(self):
+    def clear(self, *_):
         self.textEdit.clear()
         self.total_count = 0
         self.geo_data_count = 0

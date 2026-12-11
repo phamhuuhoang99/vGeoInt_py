@@ -250,7 +250,7 @@ class ColorSpaceConvertionDialog(QDialog, Ui_ColorSpaceConvertionDialog):
         self._raster_layers = canvas_raster_layers(self.map_canvas)
         populate_raster_combo(self.rasterLayerCbx, self._raster_layers, self.layer_tree_view)
 
-    def _browse(self):
+    def _browse(self, *_):
         s = settings()
         directory = s.value("SaveImage/Dir", QCoreApplication.applicationDirPath())
         file_name, _ = QFileDialog.getSaveFileName(
@@ -324,7 +324,7 @@ class ColorSpaceConvertionDialog(QDialog, Ui_ColorSpaceConvertionDialog):
             self.progressBar.hide()
         return None
 
-    def apply(self):
+    def apply(self, *_):
         from_text = self.fromColorCbx.currentText()
         to_text = self.toColorCbx.currentText()
         output = self.outputLedr.text().strip()

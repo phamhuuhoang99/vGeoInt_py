@@ -71,7 +71,7 @@ class MotionDetectionDialog(QDialog, Ui_MotionDetectionDialog):
                 self.beforeRasterLayerCbx.addItem(get_icon("Raster.svg"), layer.name(), layer)
                 self.afterRasterLayerCbx.addItem(get_icon("Raster.svg"), layer.name(), layer)
 
-    def _browse(self):
+    def _browse(self, *_):
         s = settings()
         default_dir = QApplication.applicationDirPath()
         dir_ = s.value("SaveImage/Dir", default_dir)
@@ -90,7 +90,7 @@ class MotionDetectionDialog(QDialog, Ui_MotionDetectionDialog):
     def apply(self):
         self.run_python_script()
 
-    def run_python_script(self):
+    def run_python_script(self, *_):
         before = self.beforeRasterLayerCbx.currentData()
         after = self.afterRasterLayerCbx.currentData()
 

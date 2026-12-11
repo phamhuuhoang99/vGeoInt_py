@@ -155,7 +155,7 @@ class AiScriptDialog(QDialog):
     def add_log_with_timestamp(self, message: str, type_: str = "INFO"):
         self.add_log(f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {message}", type_)
 
-    def clear_log(self):
+    def clear_log(self, *_):
         self.logTextEdit.clear()
         self.add_log("Log đã được xóa", "SYSTEM")
 
@@ -214,7 +214,7 @@ class AiScriptDialog(QDialog):
     def script_arguments(self, input_path: str) -> list[str]:
         return ["--input", input_path, "--model", self.model_path, "--output", self.output_path]
 
-    def apply(self):
+    def apply(self, *_):
         try:
             self.add_log_with_timestamp(self.START_TEXT, "SYSTEM")
             self.validate_inputs()
@@ -414,7 +414,7 @@ class YoloDetectionDialog(AiScriptDialog):
             self.add_log("Phát hiện ảnh thường - sẽ tạo ảnh có chú thích", "INFO")
         self.add_log(f"Đường dẫn đầu ra được tạo: {self.output_path}")
 
-    def browse_output(self):
+    def browse_output(self, *_):
         layer = self.current_layer()
         if layer is None:
             self.add_log("Vui lòng chọn layer đầu vào trước khi chọn đầu ra", "WARNING")
@@ -571,7 +571,7 @@ class YoloDetectionDialog(AiScriptDialog):
                 self.add_log("🔍 Đã zoom đến vùng chứa kết quả", "SUCCESS")
         return True
 
-    def save_log(self):
+    def save_log(self, *_):
         self.add_log("Mở dialog lưu log...")
         s = settings()
         directory = s.value(f"{self.NAME}/LogDir", self.documents_dir())

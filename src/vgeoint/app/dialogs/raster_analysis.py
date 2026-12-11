@@ -354,7 +354,7 @@ class _RasterToolDialog(QDialog):
     def layer_bands_changed(self):
         pass
 
-    def _browse(self):
+    def _browse(self, *_):
         s = settings()
         directory = s.value("SaveImage/Dir", QCoreApplication.applicationDirPath())
         file_name, _ = QFileDialog.getSaveFileName(self, "Lưu ảnh kết quả", directory, "GeoTIFF (*.tif *.tiff)")
@@ -367,7 +367,7 @@ class _RasterToolDialog(QDialog):
         notify_failure(self.TITLE, f"Thất bại: {reason}")
         return False
 
-    def apply(self) -> bool:
+    def apply(self, *_) -> bool:
         layer, bands, output = self.layer(), self.selected_bands(), self.output_edit.text().strip()
         if layer is None:
             return self._fail("Chưa có lớp ảnh (raster từ file) trên bản đồ")

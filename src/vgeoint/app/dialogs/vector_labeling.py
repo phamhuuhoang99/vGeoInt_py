@@ -103,19 +103,19 @@ class VectorLabelingDialog(QDialog, Ui_VectorLabelingDialog):
         self.bufferSizeLabel.setEnabled(checked)
         self.bufferSizeSpinBox.setEnabled(checked)
 
-    def choose_text_color(self):
+    def choose_text_color(self, *_):
         color = QColorDialog.getColor(self.text_color, self, "Chọn màu chữ")
         if color.isValid():
             self.text_color = color
             self.update_color_button(self.textColorButton, self.text_color)
 
-    def choose_buffer_color(self):
+    def choose_buffer_color(self, *_):
         color = QColorDialog.getColor(self.buffer_color, self, "Chọn màu viền chữ")
         if color.isValid():
             self.buffer_color = color
             self.update_color_button(self.bufferColorButton, self.buffer_color)
 
-    def apply(self):
+    def apply(self, *_):
         if self.layer is None:
             self.reject()
             return

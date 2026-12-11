@@ -106,7 +106,7 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
             self.add_log("Phát hiện ảnh thường - sẽ tạo mặt nạ phân đoạn", "INFO")
         self.add_log(f"Đường dẫn đầu ra được tạo: {self.output_path}")
 
-    def browse_output(self):
+    def browse_output(self, *_):
         layer = self.current_layer()
         if layer is None:
             self.add_log("Vui lòng chọn layer đầu vào trước khi chọn đầu ra", "WARNING")
@@ -283,7 +283,7 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
         self.add_log(f"✅ Đã thêm {vlayer.featureCount()} tòa nhà (Shapefile)", "SUCCESS")
         return True
 
-    def save_log(self):
+    def save_log(self, *_):
         s = settings()
         directory = s.value("BuildingSegmentation/LogDir", self.documents_dir())
         file_name, _ = QFileDialog.getSaveFileName(

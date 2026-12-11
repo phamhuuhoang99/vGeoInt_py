@@ -145,21 +145,21 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.map_tool_extent = QgsMapToolExtent(self.map_canvas)
         self.map_tool_extent.extentChanged.connect(self.set_area_searching)
         self.drawOnCanvasBtn.clicked.connect(self._draw_on_canvas)
-        self.currentViewBtn.clicked.connect(lambda: self.set_area_searching(self.map_canvas.extent()))
+        self.currentViewBtn.clicked.connect(lambda *_: self.set_area_searching(self.map_canvas.extent()))
         self.clearExtentBtn.clicked.connect(self._clear_extent)
 
         self.zoom_in_tool = QgsMapToolZoom(self.map_canvas, False)
         self.zoom_out_tool = QgsMapToolZoom(self.map_canvas, True)
         self.pan_tool = QgsMapToolPan(self.map_canvas)
-        self.zoomInBtn.clicked.connect(lambda: self._set_tool(self.zoom_in_tool, ":/myicon/ZoomIn.svg"))
-        self.zoomOutBtn.clicked.connect(lambda: self._set_tool(self.zoom_out_tool, ":/myicon/ZoomOut.svg"))
-        self.panMapBtn.clicked.connect(lambda: self.map_canvas.setMapTool(self.pan_tool))
+        self.zoomInBtn.clicked.connect(lambda *_: self._set_tool(self.zoom_in_tool, ":/myicon/ZoomIn.svg"))
+        self.zoomOutBtn.clicked.connect(lambda *_: self._set_tool(self.zoom_out_tool, ":/myicon/ZoomOut.svg"))
+        self.panMapBtn.clicked.connect(lambda *_: self.map_canvas.setMapTool(self.pan_tool))
         self.zoomFullExtentBtn.clicked.connect(self.map_canvas.zoomToFullExtent)
         self.rasterTypeRbx.toggled.connect(self._background_toggled)
 
-        self.searchBtn.clicked.connect(lambda: self._busy(self.search_by_area))
-        self.countrySearchBtn.clicked.connect(lambda: self._busy(self.search_by_country))
-        self.regionSearchBtn.clicked.connect(lambda: self._busy(self.search_by_region))
+        self.searchBtn.clicked.connect(lambda *_: self._busy(self.search_by_area))
+        self.countrySearchBtn.clicked.connect(lambda *_: self._busy(self.search_by_country))
+        self.regionSearchBtn.clicked.connect(lambda *_: self._busy(self.search_by_region))
         self.gotoRecInMapViewBtn.clicked.connect(self.view_rec_in_map_view)
         self.showRecInExplorerBtn.clicked.connect(self.show_rec_in_explorer)
         self.copyRecAsTextBtn.clicked.connect(self.copy_rec_as_text)
@@ -169,7 +169,7 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.map_canvas.setMapTool(tool)
         self.map_canvas.setCursor(QCursor(QPixmap(cursor_icon)))
 
-    def _draw_on_canvas(self):
+    def _draw_on_canvas(self, *_):
         self._clear_extent_edits()
         self.map_canvas.setMapTool(self.map_tool_extent)
 
@@ -177,7 +177,7 @@ class MainWidget(QWidget, Ui_MainWidget):
         for edit in (self.topValueLedr, self.bottomValueLedr, self.leftValueLedr, self.rightValueLedr):
             edit.clear()
 
-    def _clear_extent(self):
+    def _clear_extent(self, *_):
         self._clear_extent_edits()
         tool = self.map_canvas.mapTool()
         if tool is not None:
@@ -197,7 +197,7 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.leftValueLedr.setText(_g10(extent.xMinimum()))
 
     # ---------------------------------------------------------- background
-    def _background_toggled(self):
+    def _background_toggled(self, *_):
         if self.rasterTypeRbx.isChecked():
             self.view_raster_map_background()
         else:
@@ -348,7 +348,7 @@ class MainWidget(QWidget, Ui_MainWidget):
         table.horizontalHeader().setStretchLastSection(True)
 
     # ------------------------------------------------------------- records
-    def view_rec_in_map_view(self):
+    def view_rec_in_map_view(self, *_):
         layer = self.result_layer
         if layer is None or layer not in self.map_canvas.layers():
             return
@@ -366,7 +366,7 @@ class MainWidget(QWidget, Ui_MainWidget):
             self.map_canvas.refresh()
         self.geoDataRecTbv.setFocus()
 
-    def show_rec_in_explorer(self):
+    def show_rec_in_explorer(self, *_):
         index = self.geoDataRecTbv.currentIndex()
         if not index.isValid():
             return
@@ -375,7 +375,7 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.geoDataRecTbv.setFocus()
         show_in_explorer(str(self.geoDataRecTbv.model().data(index.siblingAtColumn(1), Qt.ItemDataRole.DisplayRole)))
 
-    def copy_rec_as_text(self):
+    def copy_rec_as_text(self, *_):
         index = self.geoDataRecTbv.currentIndex()
         if not index.isValid():
             return
@@ -383,6 +383,6 @@ class MainWidget(QWidget, Ui_MainWidget):
         QApplication.clipboard().setText(str(self.geoDataRecTbv.model().data(index, Qt.ItemDataRole.DisplayRole)))
         QApplication.beep()
 
-    def clear_rec_selection(self):
+    def clear_rec_selection(self, *_):
         if self.result_layer is not None:
             self.result_layer.removeSelection()
