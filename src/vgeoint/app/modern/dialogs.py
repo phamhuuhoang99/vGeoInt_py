@@ -148,6 +148,14 @@ class _Undo:
             b.setToolTip(tip)
         self.steps.append(lambda: (b.setIcon(old[0]), b.setIconSize(old[1]), b.setToolTip(old[2])))
 
+    def fit_width(self, b: QAbstractButton):
+        """Nới độ rộng tối đa viết cứng trong .ui khi nhãn mới (vd. "Xóa nhật ký") hoặc lề của chủ đề cần hơn."""
+        need = b.sizeHint().width()
+        old = b.maximumWidth()
+        if old < need:
+            b.setMaximumWidth(need)
+            self.steps.append(lambda: b.setMaximumWidth(old))
+
     def run(self):
         for step in reversed(self.steps):
             try:
@@ -207,6 +215,10 @@ def polish(dialog: QWidget) -> _Undo:
             undo.text(b, name.replace("&", "&&"))
         elif raw.endswith("..."):
             undo.text(b, raw[:-3] + "…")
+
+    for b in buttons:  # sau khi đổi nhãn/vai trò: nút có độ rộng tối đa viết cứng không bị cắt chữ
+        if b.text():
+            undo.fit_width(b)
 
     for b in dialog.findChildren(QToolButton):  # nút "..." kiểu QToolButton
         if _is_ellipsis(b.text()) and b.icon().isNull():

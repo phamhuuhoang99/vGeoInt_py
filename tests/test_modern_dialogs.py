@@ -192,3 +192,22 @@ def test_dark_switch_repolishes_open_dialog(theme, window, qtbot):
     theme.apply(theme.CLASSIC)
     assert pick.text() == "..." and pick.icon().isNull()
     dlg.close()
+
+
+def test_relabelled_buttons_not_clipped(theme, window, qtbot):
+    """"Xóa log" -> "Xóa nhật ký" in a button limited to 80 px in the .ui: it grows, and shrinks back in Classic."""
+    from qgis.PyQt.QtWidgets import QPushButton
+
+    from vgeoint.app.dialogs.building_segmentation import BuildingSegmentationDialog
+
+    dlg = BuildingSegmentationDialog(window, window.map_canvas, window.layer_tree_view)
+    before = {b.objectName(): b.maximumWidth() for b in dlg.findChildren(QPushButton)}
+    theme.apply(theme.MODERN)
+    dlg.show()
+    qtbot.waitExposed(dlg)
+    buttons = [b for b in dlg.findChildren(QPushButton) if b.text()]
+    qtbot.waitUntil(lambda: all(b.width() >= b.sizeHint().width() for b in buttons))  # after the layout runs
+    assert dlg.clearLogButton.text() == "Xóa nhật ký" and dlg.clearLogButton.maximumWidth() > 80
+    theme.apply(theme.CLASSIC)
+    assert {b.objectName(): b.maximumWidth() for b in dlg.findChildren(QPushButton)} == before
+    dlg.close()

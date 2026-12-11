@@ -366,6 +366,49 @@ def test_building_missing_script(qgis_app, qtbot, window, boxes, tmp_path, monke
     assert "building_segmentation.py" in boxes[-1][1]
 
 
+def test_building_shapefile_output(qgis_app, qtbot, window, boxes, tmp_path, monkeypatch):
+    """"Duyệt..." → Shapefile: the outlines are the result, the mask is written next to it."""
+    from qgis.PyQt.QtWidgets import QFileDialog
+
+    from vgeoint.app.dialogs import building_segmentation as bs
+
+    _install_fake(tmp_path, monkeypatch, "building_segmentation.py", FAKE_SEGMENTATION, ("building_yolov8m_seg.pt",))
+    _add_raster(make_raster(tmp_path / "city.tif"), "city")
+    dialog = _building(window)
+    qtbot.addWidget(dialog)
+    out = (tmp_path / "out" / "nha").as_posix()  # no extension typed, Shapefile filter chosen
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (out, bs.SHAPEFILE_FILTER))
+    dialog.browseOutputButton.click()
+    assert dialog.output_path == out + ".shp" and dialog.outputLineEdit.text() == out + ".shp"
+    assert dialog.mask_path == out + "_mask.tif" and dialog.vector_path == out + ".shp"
+
+    code, _ = _run(qtbot, dialog)
+
+    assert code == 0
+    assert Path(out + ".shp").exists() and Path(out + "_mask.tif").exists()
+    assert "--output" in dialog.script_arguments("x") and out + "_mask.tif" in dialog.script_arguments("x")
+    polygons = _layers_named("nha")
+    assert len(polygons) == 1 and polygons[0].featureCount() == 3
+    assert _layers_named("nha_mask") == []  # only the Shapefile goes on the map
+    assert dialog.output_files == [out + "_mask.tif", out + ".shp"]
+    assert boxes[-1][0] == "information" and out + ".shp" in boxes[-1][1]
+
+
+def test_building_shapefile_needs_coordinates(qgis_app, qtbot, window, boxes, tmp_path, monkeypatch):
+    from osgeo import gdal
+
+    _install_fake(tmp_path, monkeypatch, "building_segmentation.py", FAKE_SEGMENTATION, ("building_yolov8m_seg.pt",))
+    plain = tmp_path / "plain.tif"
+    gdal.GetDriverByName("GTiff").Create(str(plain), 32, 32, 3, gdal.GDT_Byte)  # no coordinates
+    _add_raster(str(plain), "plain")
+    dialog = _building(window)
+    qtbot.addWidget(dialog)
+    dialog.output_path = (tmp_path / "nha.shp").as_posix()
+    dialog.okButton.click()
+    assert boxes[-1][0] == "critical" and "không có tọa độ" in boxes[-1][1]
+    assert not dialog.runner.is_running()
+
+
 # --------------------------------------------------------------------------- real models
 def _real_env(monkeypatch):
     from vgeoint.common.paths import MODELS_DIR, ROOT

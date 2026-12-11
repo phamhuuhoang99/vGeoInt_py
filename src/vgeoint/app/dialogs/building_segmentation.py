@@ -3,6 +3,9 @@
 Not in the C++ app: the UNet model (building_unet.pth) found almost no buildings on satellite imagery; a
 YOLOv8 segmentation model trained on satellite buildings is used instead. Besides the mask GeoTIFF, the
 outline of each building is written to a shapefile (area, confidence) and added to the map.
+
+The output can also be a Shapefile (.shp) chosen in "Duyệt...": the outlines are then the result (added to
+the map) and the mask is written next to it as <name>_mask.tif. This needs an image with coordinates.
 """
 
 import os
@@ -18,7 +21,7 @@ from qgis.PyQt.QtCore import QFileInfo
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QMessageBox
 
-from vgeoint.app.dialogs._yolo_detection_base import AiScriptDialog
+from vgeoint.app.dialogs._yolo_detection_base import AiScriptDialog, InputError
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import settings
 
@@ -27,6 +30,8 @@ Ui_BuildingSegmentationDialog = load_ui_class("app", "BuildingSegmentationDialog
 CONFIDENCE = 0.25  # YOLO threshold used in the tests on Phú Lâm (no widget in the C++ dialog)
 BUILDING_VALUE = 255  # value of building pixels in the mask (0 = no data)
 BUILDING_COLOR = QColor(255, 200, 0)
+GEOTIFF_FILTER = "GeoTIFF Files (*.tif *.tiff)"
+SHAPEFILE_FILTER = "Shapefile (*.shp)"
 
 
 class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
@@ -43,16 +48,39 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
     LOG_INTERRUPTED = False
 
     @property
+    def shapefile_output(self) -> bool:
+        """The chosen output is a Shapefile: the building outlines are the result."""
+        return self.output_path.lower().endswith(".shp")
+
+    @property
+    def mask_path(self) -> str:
+        """Mask GeoTIFF: the output itself, or <name>_mask.tif next to a Shapefile output."""
+        if self.shapefile_output:
+            return os.path.splitext(self.output_path)[0] + "_mask.tif"
+        return self.output_path
+
+    @property
     def vector_path(self) -> str:
-        """Shapefile of the building outlines, next to the mask: <image>_buildings_polygons.shp."""
+        """Shapefile of the building outlines: the output itself, or <image>_buildings_polygons.shp next to the mask."""
         if not self.output_path:
             return ""
+        if self.shapefile_output:
+            return self.output_path
         stem = os.path.splitext(self.output_path)[0]
         return stem.removesuffix("_mask") + "_polygons.shp"
 
+    def validate_inputs(self):
+        super().validate_inputs()
+        layer = self.current_layer()
+        if self.shapefile_output and layer is not None and not layer.crs().isValid():
+            self.add_log("Lỗi: Ảnh không có tọa độ, không thể xuất Shapefile", "ERROR")
+            raise InputError("Ảnh đầu vào không có tọa độ nên không thể xuất Shapefile.\n"
+                             "Hãy dùng ảnh GeoTIFF có tọa độ, hoặc chọn đầu ra GeoTIFF (.tif).")
+
     def script_arguments(self, input_path: str) -> list[str]:
-        return [*super().script_arguments(input_path), "--vector-output", self.vector_path,
-                "--confidence", f"{CONFIDENCE:g}"]
+        args = super().script_arguments(input_path)
+        args[args.index("--output") + 1] = self.mask_path  # the script always writes the mask
+        return [*args, "--vector-output", self.vector_path, "--confidence", f"{CONFIDENCE:g}"]
 
     @staticmethod
     def is_geotiff(file_path: str) -> bool:
@@ -88,11 +116,16 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
         self.add_log("Mở dialog chọn đường dẫn đầu ra...")
         s = settings()
         directory = s.value("BuildingSegmentation/OutputDir", QFileInfo(layer.source()).dir().path())
-        file_name, _ = QFileDialog.getSaveFileName(self, "Chọn file đầu ra", directory, "GeoTIFF Files (*.tif *.tiff)")
+        file_name, selected = QFileDialog.getSaveFileName(
+            self, "Chọn file đầu ra", directory, f"{GEOTIFF_FILTER};;{SHAPEFILE_FILTER}")
+        if file_name and selected == SHAPEFILE_FILTER and not file_name.lower().endswith(".shp"):
+            file_name = os.path.splitext(file_name)[0] + ".shp"
         if file_name:
             self.output_path = file_name
             self.outputLineEdit.setText(file_name)
             self.add_log(f"Đã chọn đường dẫn đầu ra: {QFileInfo(file_name).fileName()}")
+            if self.shapefile_output:
+                self.add_log(f"Đầu ra Shapefile - mặt nạ được lưu kèm: {QFileInfo(self.mask_path).fileName()}", "INFO")
             store_dir = QFileInfo(file_name).dir().path()
             if store_dir != directory:
                 s.setValue("BuildingSegmentation/OutputDir", store_dir)
@@ -159,7 +192,7 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
         if info.exists():
             self.add_log(f"📁 File đầu ra: {info.fileName()} ({info.size() / (1024.0 * 1024.0):.2f} MB)", "RESULT")
             # The C++ autoAddOutputFiles() returned true: the result is always added (checkbox ignored).
-            self.output_files = [self.output_path] + ([self.vector_path] if os.path.exists(self.vector_path) else [])
+            self.output_files = [self.mask_path] + ([self.vector_path] if os.path.exists(self.vector_path) else [])
             self.add_log("🗺️ Đang thêm kết quả vào bản đồ...", "SYSTEM")
             if self.add_output_to_map():
                 self.add_log("✅ Đã thêm kết quả vào bản đồ thành công", "SUCCESS")
@@ -175,6 +208,8 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
         )
 
     def add_output_to_map(self) -> bool:
+        if self.shapefile_output:  # the outlines are the result; the mask stays on disk
+            return self.add_vector_to_map()
         info = QFileInfo(self.output_path)
         if not self.output_path or not info.exists():
             self.add_log(f"❌ File đầu ra không tồn tại: {self.output_path}", "ERROR")
@@ -197,14 +232,22 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
             QgsPalettedRasterRenderer.Class(BUILDING_VALUE, BUILDING_COLOR, "Tòa nhà")]))
         layer.setOpacity(0.5)  # building pixels over the image (no data = transparent)
         self.add_layer_to_project(layer, layer_name)
+        self.add_vector_to_map()
+        return True
 
-        if os.path.exists(self.vector_path):
-            vlayer = QgsVectorLayer(self.vector_path, QFileInfo(self.vector_path).completeBaseName(), "ogr")
-            if vlayer.isValid():
-                vlayer.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
-                    {"color": "0,0,0,0", "outline_color": "255,0,0,255", "outline_width": "0.5"})))
-                self.add_layer_to_project(vlayer, vlayer.name())
-                self.add_log(f"✅ Đã thêm {vlayer.featureCount()} tòa nhà (Shapefile)", "SUCCESS")
+    def add_vector_to_map(self) -> bool:
+        """Building outlines in red; False when the Shapefile is missing or invalid."""
+        if not os.path.exists(self.vector_path):
+            self.add_log(f"❌ Shapefile không tồn tại: {self.vector_path}", "ERROR")
+            return False
+        vlayer = QgsVectorLayer(self.vector_path, QFileInfo(self.vector_path).completeBaseName(), "ogr")
+        if not vlayer.isValid():
+            self.add_log("❌ Shapefile không hợp lệ", "ERROR")
+            return False
+        vlayer.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
+            {"color": "0,0,0,0", "outline_color": "255,0,0,255", "outline_width": "0.5"})))
+        self.add_layer_to_project(vlayer, vlayer.name())
+        self.add_log(f"✅ Đã thêm {vlayer.featureCount()} tòa nhà (Shapefile)", "SUCCESS")
         return True
 
     def save_log(self):
