@@ -169,6 +169,12 @@ class ModernLayout(QObject):
                     t.setVisible(t.objectName() in remembered)
                 elif any(not a.isSeparator() for a in t.actions()):
                     t.show()
+            if remembered is None:
+                # Started in Modern: take the visible toolbars from the last Classic session (toolbars it does
+                # not know stay shown), else the toolbars the user hid in Classic come back and are saved so.
+                restore = getattr(w, "restore_classic_layout", None)
+                if restore is not None:
+                    restore()
         w.menuBar().setVisible(not modern)
         self.toolbar.setVisible(modern)
         self.status.setVisible(modern)

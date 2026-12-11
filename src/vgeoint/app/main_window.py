@@ -118,9 +118,13 @@ LAYER_TREE_STYLE = (
 )
 
 
+CLASSIC_STATE_KEY = "WindowState"
+MODERN_STATE_KEY = "WindowStateModern"
+
+
 def _window_state_key() -> str:
     """Each theme keeps its own window layout: Modern hides the classic toolbars, Classic must not inherit that."""
-    return "WindowStateModern" if theme.is_modern() else "WindowState"
+    return MODERN_STATE_KEY if theme.is_modern() else CLASSIC_STATE_KEY
 
 
 def _slider_style(color: str) -> str:
@@ -1448,6 +1452,17 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             self.resizeDocks(docks, [DOCK_DEFAULT_WIDTH] * 2, Qt.Orientation.Horizontal)
             self.resizeDocks(docks, [500, OVERVIEW_DEFAULT_HEIGHT], Qt.Orientation.Vertical)
         self.arrange_tool_bars()
+
+    def restore_classic_layout(self):
+        """Put back the toolbars and docks saved by the last Classic session.
+
+        Used when switching to Classic in a session started in Modern: the toolbars the user hid in Classic are
+        not known otherwise, and showing them all would be saved as the Classic layout on exit.
+        """
+        state = settings().value(CLASSIC_STATE_KEY)
+        if state is not None:
+            self.restoreState(state, WINDOW_STATE_VERSION)
+            self.arrange_tool_bars()
 
     def arrange_tool_bars(self):
         """All toolbars on one row at the top, in creation order, without gaps; empty ones hidden.

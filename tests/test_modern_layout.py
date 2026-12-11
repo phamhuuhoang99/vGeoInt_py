@@ -295,6 +295,33 @@ def test_back_to_classic_keeps_hidden_toolbars(theme, window):
     assert window.findChild(QToolBar, "mainToolBar").isVisible()
 
 
+def test_back_to_classic_after_modern_start_keeps_classic_layout(theme, window):
+    """Started in Modern, then Classic: the toolbars hidden in the last Classic session stay hidden (and are not
+    saved as shown on exit)."""
+    from vgeoint.app import main_window as mw
+    from vgeoint.common.utils import settings
+
+    window.show()
+    help_bar = window.findChild(QToolBar, "HelpToolBar")
+    help_bar.hide()
+    window.save_settings()  # last Classic session
+    try:
+        theme.apply(theme.MODERN)
+        layout = window.modern_layout
+        layout._classic_visible = None  # what a start in Modern leaves: the Classic toolbars are not known
+        theme.apply(theme.CLASSIC)
+        assert help_bar.isHidden()
+        assert window.findChild(QToolBar, "mainToolBar").isVisible()
+        assert layout.toolbar.isHidden() and not window.menuBar().isHidden()
+        window.save_settings()
+        help_bar.show()
+        window.restoreState(settings().value(mw.CLASSIC_STATE_KEY), mw.WINDOW_STATE_VERSION)
+        assert help_bar.isHidden()  # the saved Classic layout still has it hidden
+    finally:
+        settings().remove(mw.CLASSIC_STATE_KEY)
+        settings().remove(mw.MODERN_STATE_KEY)
+
+
 def test_gpu_detected_only_when_status_shown(theme, window, monkeypatch):
     from vgeoint.app.modern import status as status_mod
 

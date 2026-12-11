@@ -409,6 +409,43 @@ def test_building_shapefile_needs_coordinates(qgis_app, qtbot, window, boxes, tm
     assert not dialog.runner.is_running()
 
 
+FAKE_SEGMENTATION_NO_VECTOR = textwrap.dedent(
+    """
+    import argparse
+    from osgeo import gdal
+    from vgeoint.ai.scripts._events import result
+    p = argparse.ArgumentParser()
+    for a in ("--input", "--model", "--output", "--vector-output", "--confidence"):
+        p.add_argument(a)
+    args = p.parse_args()
+    gdal.Translate(args.output, args.input)
+    print("[WARN] Image without coordinates: no shapefile, only the mask")
+    print("Building segmentation completed successfully!")
+    result(output=args.output, vector="", count=3, seconds=0.34)
+    """
+)
+
+
+def test_building_shapefile_not_written(qgis_app, qtbot, window, boxes, tmp_path, monkeypatch):
+    """The script wrote only the mask: no "Thành công" for a missing Shapefile, and an old one is not added."""
+    _install_fake(tmp_path, monkeypatch, "building_segmentation.py", FAKE_SEGMENTATION_NO_VECTOR,
+                  ("building_yolov8m_seg.pt",))
+    _add_raster(make_raster(tmp_path / "city.tif"), "city")
+    dialog = _building(window)
+    qtbot.addWidget(dialog)
+    out = (tmp_path / "nha.shp").as_posix()
+    Path(out).write_bytes(b"old run")  # Shapefile left by an earlier run
+    dialog.output_path = out
+
+    code, _ = _run(qtbot, dialog)
+
+    assert code == 0
+    assert boxes[-1][0] == "warning" and "không tạo được Shapefile" in boxes[-1][1]
+    assert _layers_named("nha") == []
+    assert len(_layers_named("nha_mask")) == 1  # the mask is shown instead
+    assert dialog.output_files == [(tmp_path / "nha_mask.tif").as_posix()]
+
+
 # --------------------------------------------------------------------------- real models
 def _real_env(monkeypatch):
     from vgeoint.common.paths import MODELS_DIR, ROOT

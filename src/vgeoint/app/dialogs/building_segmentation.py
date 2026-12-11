@@ -160,7 +160,13 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
         if event.get("output"):
             self.add_log("🎯 Đã tạo mặt nạ phân đoạn thành công", "RESULT")
         if event.get("vector"):
+            self._vector_written = True
             self.add_log("📐 Đã tạo Shapefile ranh giới tòa nhà", "RESULT")
+
+    def run_python_script(self, arguments: list[str]):
+        # Set by the script's result event: a Shapefile left by an earlier run must not count as this result.
+        self._vector_written = False
+        super().run_python_script(arguments)
 
     def on_stderr_line(self, line: str):
         line = line.strip()
@@ -188,6 +194,10 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
         self.statusLabel.setText("Xử lý hoàn tất!")
         self.add_log("✅ Quá trình phân đoạn hoàn tất thành công!", "SUCCESS")
 
+        if self.shapefile_output and not getattr(self, "_vector_written", False):
+            self.shapefile_missing(time_str)
+            return
+
         info = QFileInfo(self.output_path)
         if info.exists():
             self.add_log(f"📁 File đầu ra: {info.fileName()} ({info.size() / (1024.0 * 1024.0):.2f} MB)", "RESULT")
@@ -207,12 +217,36 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
             f"Phân đoạn tòa nhà hoàn thành!\n\nKết quả: {self.output_path}\nThời gian xử lý: {time_str}",
         )
 
+    def shapefile_missing(self, time_str: str):
+        """Shapefile output chosen but the script wrote none (it found no coordinates it could use in the image):
+        say so and put the mask on the map instead of reporting a result that does not exist."""
+        self.statusLabel.setText("Không tạo được Shapefile")
+        self.add_log("❌ Không tạo được Shapefile: script không đọc được tọa độ của ảnh, chỉ có mặt nạ", "ERROR")
+        self.output_files = [self.mask_path] if os.path.exists(self.mask_path) else []
+        if self.output_files and self.add_mask_to_map():
+            self.add_log("✅ Đã thêm mặt nạ phân đoạn vào bản đồ", "SUCCESS")
+        QMessageBox.warning(
+            self,
+            "Không tạo được Shapefile",
+            "Phân đoạn tòa nhà đã chạy xong nhưng không tạo được Shapefile vì không đọc được tọa độ của ảnh.\n\n"
+            f"Mặt nạ phân đoạn: {self.mask_path}\nThời gian xử lý: {time_str}\n\n"
+            "Hãy dùng ảnh GeoTIFF có tọa độ để xuất Shapefile.",
+        )
+
     def add_output_to_map(self) -> bool:
         if self.shapefile_output:  # the outlines are the result; the mask stays on disk
             return self.add_vector_to_map()
-        info = QFileInfo(self.output_path)
-        if not self.output_path or not info.exists():
-            self.add_log(f"❌ File đầu ra không tồn tại: {self.output_path}", "ERROR")
+        if not self.add_mask_to_map():
+            return False
+        if os.path.exists(self.vector_path):  # no Shapefile for an image without coordinates: mask only
+            self.add_vector_to_map()
+        return True
+
+    def add_mask_to_map(self) -> bool:
+        """Mask GeoTIFF with the building pixels in one colour, half transparent."""
+        info = QFileInfo(self.mask_path)
+        if not self.mask_path or not info.exists():
+            self.add_log(f"❌ File đầu ra không tồn tại: {self.mask_path}", "ERROR")
             return False
 
         layer_name = info.completeBaseName()
@@ -222,7 +256,7 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
             return False
 
         self.add_log("🖼️ Đang thêm mặt nạ phân đoạn vào bản đồ...", "SYSTEM")
-        layer = QgsRasterLayer(self.output_path, layer_name, "gdal")
+        layer = QgsRasterLayer(self.mask_path, layer_name, "gdal")
         if not layer.isValid():
             self.add_log("❌ Mặt nạ phân đoạn không hợp lệ", "ERROR")
             return False
@@ -232,7 +266,6 @@ class BuildingSegmentationDialog(AiScriptDialog, Ui_BuildingSegmentationDialog):
             QgsPalettedRasterRenderer.Class(BUILDING_VALUE, BUILDING_COLOR, "Tòa nhà")]))
         layer.setOpacity(0.5)  # building pixels over the image (no data = transparent)
         self.add_layer_to_project(layer, layer_name)
-        self.add_vector_to_map()
         return True
 
     def add_vector_to_map(self) -> bool:
