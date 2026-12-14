@@ -24,6 +24,11 @@ SolidCompression=no
 DiskSpanning=no
 WizardStyle=modern
 
+[InstallDelete]
+; Code of an earlier installation, before src\ is copied again below: a compiled module left there
+; (.pyd from a Cython build) is imported instead of the new .py next to it.
+Type: filesandordirs; Name: "{app}\src"
+
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PackDir}\*"; DestDir: "{app}\pack"; Flags: ignoreversion recursesubdirs createallsubdirs deleteafterinstall
