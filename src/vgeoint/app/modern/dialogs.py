@@ -293,6 +293,10 @@ class PreviewEmptyState(QWidget):
         self.refresh()
 
     def refresh(self, *_):
+        # Khi hộp thoại đóng, danh sách có thể bị xóa trước lớp phủ này: ~QListWidget xóa các mục
+        # và model vẫn phát rowsRemoved/modelReset tới đây.
+        if sip.isdeleted(self.image_list) or sip.isdeleted(self):
+            return
         empty = self.image_list.count() == 0
         self.setVisible(empty)
         if empty:

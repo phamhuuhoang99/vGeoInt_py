@@ -211,3 +211,20 @@ def test_relabelled_buttons_not_clipped(theme, window, qtbot):
     theme.apply(theme.CLASSIC)
     assert {b.objectName(): b.maximumWidth() for b in dlg.findChildren(QPushButton)} == before
     dlg.close()
+
+
+def test_preview_empty_state_survives_list_deleted_first(qgis_app, qtbot):
+    """Đóng hộp thoại: danh sách ảnh bị xóa trước lớp phủ, model của nó vẫn phát rowsRemoved/modelReset."""
+    from qgis.PyQt import sip
+    from qgis.PyQt.QtWidgets import QListWidget, QWidget
+
+    from vgeoint.app.modern.dialogs import PreviewEmptyState
+
+    page = QWidget()
+    qtbot.addWidget(page)
+    image_list = QListWidget(page)
+    image_list.addItems(["a.tif", "b.tif"])
+    empty = PreviewEmptyState(page, image_list)
+    assert not empty.isVisibleTo(page)
+    sip.delete(image_list)  # ~QListWidget xóa các mục -> tín hiệu model tới refresh()
+    assert not sip.isdeleted(empty)
