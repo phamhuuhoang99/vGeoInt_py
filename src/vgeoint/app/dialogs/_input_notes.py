@@ -141,6 +141,7 @@ INPUT_NOTES: dict[str, list[str]] = {
     "SeaMonitorDialog": [
         "Khu vực biển (tối đa 80 × 80 km): khung nhìn bản đồ, phạm vi một lớp, hoặc vẽ hình chữ nhật; và khoảng thời gian.",
         "Không cần tài khoản, cần Internet: ảnh Sentinel-1 (radar) và Sentinel-2 được tự tải về.",
+        "Mô hình AI cho ảnh Sentinel-1 là tùy chọn, cần gói AI và file <i>ship_sentinel1_ai2.pth</i>.",
         "Chỉ tìm tàu lớn (từ khoảng 100 m). Kết quả từng ngày đưa được sang Lập báo cáo tin.",
     ],
     # ---- Phát hiện đối tượng / quỹ đạo

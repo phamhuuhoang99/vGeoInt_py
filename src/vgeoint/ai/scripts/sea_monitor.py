@@ -3,7 +3,8 @@
 
 Every pass over the region is read from Microsoft Planetary Computer (no account), the ships are detected
 (sea_detect), and the passes are compared. Days with too many clouds or with sun glint are not analysed: they are
-listed as such. Runs with the GUI environment (GDAL, numpy, OpenCV), on the CPU.
+listed as such. Runs with the GUI environment (GDAL, numpy, OpenCV), on the CPU. With --ai_model the ships of
+Sentinel-1 are also searched by a trained model (sea_ai.py, in the ai environment) and the two results are joined.
 
 Output folder: <date>_<sensor>.tif (8-bit picture of each pass), ships.gpkg (all the ships, field `luot` = pass),
 passes.csv, summary.json.
@@ -16,7 +17,9 @@ import json
 import math
 import os
 import queue
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -49,10 +52,17 @@ MIN_COVER = 0.2  # share of the sea inside the image
 GLINT = 500  # near infrared reflectance x 10000 of the water: clean water is under 300
 SMALL_CLOUD = 2000  # pixels (0.2 km2)
 STRIPS, CONNECTIONS = 6, 8
-MAX_DENSITY = 1.0  # bright objects per km2 of sea: 0.1 - 0.2 on a clear day, 3 in sun glint
+# Bright objects per km2 of water: 0.1 - 0.4 on a clear day at sea, 1.6 - 3.3 in sun glint, but also 2 - 8 in a port or
+# on a river full of boats. There the water is smooth (noise 7 - 11; 16 - 38 in glint) and the objects are small
+# (median of 12 - 16 pixels; 33 - 98 for glitter and broken clouds)
+MAX_DENSITY, MAX_NOISE, MAX_MEDIAN_SIZE = 1.0, 13.5, 25
 SCL_CLOUD = (8, 9)  # not thin cirrus (10) nor shadow (3): the ships are seen through them
 SAME_PLACE = 500  # metres: a ship at anchor turns around its anchor between two passes
 FIXED = 40  # metres: structures do not move
+# Metres from built-up land (WorldCover) where cranes, jetties and stacks of containers look like ships: seen by CFAR
+# alone there, an object is not counted. The banks without buildings are not concerned: on the river of Thi Vai large
+# ships at anchor beside the mangrove are seen by CFAR alone. Nothing changes with a coast strip of 200 m
+QUAY_ZONE = 60
 
 
 # --------------------------------------------------------------------- passes
@@ -177,16 +187,34 @@ def read_many(items, requests, grid, offsets=None):
 
 
 # ------------------------------------------------------------------- sea mask
-def sea_mask(bbox, grid, coast_m):
-    """Water of ESA WorldCover 2021 (10 m), without a strip along the coast; no tile = open sea."""
+def land_cover(bbox, grid):
+    """Classes of ESA WorldCover 2021 (10 m); 0 (no tile) = open sea."""
     items, _ = pc.search(SimpleNamespace(collection="esa-worldcover", start=None, end=None, platform=None,
                                          max_cloud=None), bbox, 50)
     recent = [i for i in items if "_2021_" in i["id"]] or items
-    cover = read_many(recent, [("map", SCALE, "near")], grid)[0]
-    land = ((cover != 80) & (cover != 0)).astype(np.uint8)
-    size = 2 * round(coast_m / SCALE) + 1
-    near = cv2.dilate(land, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))) if coast_m else land
-    return near == 0
+    return read_many(recent, [("map", SCALE, "near")], grid)[0]
+
+
+def _within(mask, metres):
+    size = 2 * round(metres / SCALE) + 1
+    return cv2.dilate(mask.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))) > 0
+
+
+def sea_mask(cover, coast_m):
+    """Water, without a strip along the coast."""
+    return ~_within((cover != 80) & (cover != 0), coast_m)
+
+
+def on_quay(ship, quays):
+    """True when the outline of the ship touches `quays`."""
+    corners = np.float32(ship["corners"])
+    x0, y0 = np.maximum(np.floor(corners.min(0)).astype(int), 0)
+    x1, y1 = np.ceil(corners.max(0)).astype(int) + 1
+    part = quays[y0:y1, x0:x1]
+    outline = np.zeros(part.shape, np.uint8)
+    if part.size:
+        cv2.fillPoly(outline, [np.round(corners - (x0, y0)).astype(np.int32)], 1)
+    return bool((part & (outline > 0)).any())
 
 
 # --------------------------------------------------------------------- one pass
@@ -207,9 +235,18 @@ def clear_water(scl, b08, inside):
     return inside & ~cloud & ~glint, bool((glint & ~cloud).sum() > (cloud & inside).sum())
 
 
-def analyse(sensor, items, grid, sea):
+def too_many_spots(found, b04, b08, clear):
+    """True when the bright objects are rather glitter or broken clouds than boats."""
+    if len(found) <= MAX_DENSITY * clear.sum() * (SCALE / 1000) ** 2:
+        return False
+    return (float(np.median([d["pixels"] for d in found])) > MAX_MEDIAN_SIZE
+            or sea_detect.water_noise(b04, b08, clear) > MAX_NOISE)
+
+
+def analyse(sensor, items, grid, sea, keep=None, land=None):
     """(ships, 8-bit picture, share of the sea covered, share of it visible, reason not usable). A ship with `raft` = 1
-    is in an area of fish rafts (Sentinel-1 only; with many rafts a Sentinel-2 image is over MAX_DENSITY)."""
+    is in an area of fish rafts (Sentinel-1 only). `land`: to leave jetties out of a Sentinel-2 image.
+    `keep(vv, vh, inside, found)`: called for a usable Sentinel-1 image, for the search with the model."""
     total = max(int(sea.sum()), 1)
     if sensor == "s1":
         vv, vh = read_many(items, [("vv", SCALE, "bilinear"), ("vh", SCALE, "bilinear")], grid)
@@ -221,10 +258,11 @@ def analyse(sensor, items, grid, sea):
             return [], [gray], cover, cover, "ảnh chỉ phủ một phần nhỏ khu vực"
         found = sea_detect.detect_sar(vv, vh, inside)
         rafts = sea_detect.raft_area(vv, vh, inside, found)
-        ships = [d for d in found if sea_detect.is_ship_sar(d)]
-        for d in ships:
+        for d in found:
             d["raft"] = int(rafts[min(int(d["y"]), rafts.shape[0] - 1), min(int(d["x"]), rafts.shape[1] - 1)])
-        return ships, [gray], cover, cover, ""
+        if keep is not None:
+            keep(vv, vh, inside, found)
+        return [d for d in found if sea_detect.is_ship_sar(d)], [gray], cover, cover, ""
 
     offsets = [pc.s2_offset(i, SENSORS["s2"][0]) for i in items]
     # Clouds and sun glint are judged on a coarse image first: an unusable day costs a few seconds
@@ -243,11 +281,90 @@ def analyse(sensor, items, grid, sea):
                                            ("B03", 20, "bilinear"), ("B02", 20, "bilinear")], grid, offsets)
     picture = [np.where(b > 0, np.clip(b / 2500 * 254, 0, 254) + 1, 0).astype(np.uint8) for b in (b04, b03, b02)]
     found = sea_detect.optical_candidates(b04, b08, clear)
-    if len(found) > MAX_DENSITY * clear.sum() * (SCALE / 1000) ** 2:
+    if too_many_spots(found, b04, b08, clear):
         # Glitter or broken clouds everywhere: what looks like a ship there is not reliable. The picture is kept
-        return [], picture, cover, visible, "quá nhiều đốm sáng nhỏ: lóa nắng, mây vụn hoặc lồng bè"
-    ships = [d for d in found if sea_detect.is_ship_optical(d)]
+        return [], picture, cover, visible, "quá nhiều đốm sáng: lóa nắng hoặc mây vụn"
+    ships = [d for d in found if sea_detect.is_ship_optical(d) and not (
+        land is not None and sea_detect.is_jetty(d, land))]
     return ships, picture, cover, visible, ""
+
+
+# ------------------------------------------------------------- trained model
+HISTORY = 2  # other days given to the model with an image
+
+
+class ModelSearch:
+    """The usable Sentinel-1 passes, kept on disk until all are read: the model compares a pass with those of the same
+    orbit (same view), before or after it."""
+
+    def __init__(self, folder, python, model, grid):
+        self.folder, self.python, self.model, self.grid, self.passes = folder, python, model, grid, []
+
+    def keeper(self, index, items):
+        def keep(vv, vh, inside, found):
+            base = os.path.join(self.folder, str(index))
+            np.save(base + "_image.npy", sea_detect.model_input(vv, vh))
+            np.save(base + "_ratio.npy", np.minimum(sea_detect.sar_ratio(vv, vh, inside)[0], 6e4).astype(np.float16))
+            np.save(base + "_sea.npy", inside)
+            orbit = tuple(items[0]["properties"].get(k) for k in ("sat:relative_orbit", "sat:orbit_state"))
+            self.passes.append(SimpleNamespace(index=index, base=base, orbit=orbit, found=found))
+        return keep
+
+    def others(self, p):
+        same = [q for q in self.passes if q.orbit == p.orbit and q is not p]
+        return sorted(same, key=lambda q: abs(q.index - p.index))[:HISTORY]
+
+    def start(self):
+        from vgeoint.ai.environment import activated_environment
+
+        script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sea_ai.py")
+        env = {**activated_environment(self.python), "PYTHONIOENCODING": "utf-8", "CUDA_VISIBLE_DEVICES": ""}
+        return subprocess.Popen(
+            [self.python, script, "--model", self.model, "--threads", str(max(1, min(4, (os.cpu_count() or 2) // 2)))],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env, encoding="utf-8",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+    @staticmethod
+    def answer(process):
+        for line in process.stdout:
+            try:
+                values = json.loads(line)
+            except ValueError:  # a message of a library
+                continue
+            return values
+        raise RuntimeError("chương trình chạy mô hình đã dừng")
+
+    def run(self, on_pass):
+        """{index: ships of both methods}; a pass that fails is left out (it keeps the ships found without the model)."""
+        out = {}
+        try:
+            process = self.start()
+        except (OSError, ImportError) as e:
+            log("WARN", f"Không chạy được mô hình AI ({e}): dùng kết quả không có AI")
+            return out
+        try:
+            self.answer(process)  # ready
+            for n, p in enumerate(self.passes):
+                on_pass(n, p.index)
+                images = [q.base + "_image.npy" for q in (p, *self.others(p))]
+                process.stdin.write(json.dumps({"images": images, "sea": p.base + "_sea.npy"}) + "\n")
+                process.stdin.flush()
+                values = self.answer(process)
+                if "error" in values:
+                    log("WARN", f"Mô hình AI không phân tích được một lượt chụp ({values['error']})")
+                    continue
+                out[p.index] = sea_detect.fuse_sar(p.found, values["ships"], np.load(p.base + "_ratio.npy"))
+        except (OSError, RuntimeError) as e:
+            log("WARN", f"Mô hình AI dừng giữa chừng ({e}): các lượt còn lại dùng kết quả không có AI")
+        finally:
+            process.kill()
+            process.wait()
+            process.stdout.close()
+            try:
+                process.stdin.close()
+            except OSError:  # a request it had not read
+                pass
+        return out
 
 
 def write_picture(path, bands, grid):
@@ -281,21 +398,41 @@ def match(before, after, limit=SAME_PLACE):
     return pairs
 
 
-RAFT = 2  # value of `co_dinh`
+RAFT, DOUBT, QUAY = 2, 3, 4  # values of `co_dinh`
+
+
+def _recognised(ship, same):
+    """True when what stays in one place is a ship all the same (moored to a buoy on a river, it does not swing): seen
+    as one by the model in half of the radar images at least, or on an optical image away from the quays."""
+    seen = [ship, *same]
+    if any(s.get("sensor") == "s2" and not s.get("beside_quay") for s in seen):
+        return True
+    radar = [s.get("method") in ("both", "ai") for s in seen if s.get("sensor") == "s1"]
+    return bool(radar) and sum(radar) >= len(radar) / 2
 
 
 def mark_fixed(passes):
     """`co_dinh` = 1 for what stays within 40 m in at least 3 usable passes and most of them: rather a platform,
-    a buoy or a jetty than a ship. 2 = in an area of fish rafts."""
+    a buoy or a jetty than a ship, unless _recognised. 2 = in an area of fish rafts. 3 = faint, and not a ship for the model.
+    4 = against a quay and seen by CFAR alone."""
     usable = [p for p in passes if not p["reason"]]
+    for p in usable:
+        for ship in p["ships"]:
+            ship["sensor"] = p["sensor"]
     for p in usable:
         for ship in p["ships"]:
             if ship.get("raft"):
                 ship["fixed"] = RAFT
                 continue
-            same = sum(any(math.hypot(ship["easting"] - o["easting"], ship["northing"] - o["northing"]) <= FIXED
-                           for o in q["ships"]) for q in usable)
-            ship["fixed"] = int(len(usable) >= 3 and same >= max(3, 0.7 * len(usable)))
+            near = [[o for o in q["ships"] if o is not ship and math.hypot(
+                ship["easting"] - o["easting"], ship["northing"] - o["northing"]) <= FIXED] for q in usable]
+            same = sum(bool(found) or q is p for found, q in zip(near, usable))
+            ship["fixed"] = int(len(usable) >= 3 and same >= max(3, 0.7 * len(usable))
+                                and not _recognised(ship, [o for found in near for o in found]))
+            if ship.get("doubt") and not ship["fixed"]:
+                ship["fixed"] = DOUBT
+            elif ship.get("quay") and not ship["fixed"]:
+                ship["fixed"] = QUAY
 
 
 def compare(passes):
@@ -315,7 +452,9 @@ def compare(passes):
 
 
 # ---------------------------------------------------------------------- output
-KINDS = {0: "Tàu thuyền", 1: "Công trình cố định (nghi vấn)", RAFT: "Lồng bè (nghi vấn)"}
+METHODS = {"both": "AI và CFAR", "ai": "Chỉ AI", "cfar": "Chỉ CFAR", None: "CFAR"}  # None: the model was not used
+KINDS = {0: "Tàu thuyền", 1: "Công trình cố định (nghi vấn)", RAFT: "Lồng bè (nghi vấn)",
+         DOUBT: "Vật mờ, AI không cho là tàu", QUAY: "Vật sát cầu cảng, chỉ CFAR thấy"}
 
 
 def write_ships(path, passes, grid):
@@ -325,7 +464,8 @@ def write_ships(path, passes, grid):
     layer = ds.CreateLayer("ships", grid.srs, ogr.wkbPolygon)
     for name, kind in (("luot", ogr.OFTInteger), ("ngay", ogr.OFTString), ("cam_bien", ogr.OFTString),
                        ("ship_id", ogr.OFTInteger), ("loai", ogr.OFTString), ("length_m", ogr.OFTReal),
-                       ("tuong_phan", ogr.OFTReal), ("co_dinh", ogr.OFTInteger)):
+                       ("tuong_phan", ogr.OFTReal), ("co_dinh", ogr.OFTInteger), ("cach_tim", ogr.OFTString),
+                       ("diem_ai", ogr.OFTReal)):
         layer.CreateField(ogr.FieldDefn(name, kind))
     layer.StartTransaction()
     x0, y1 = grid.transform[0], grid.transform[3]
@@ -343,9 +483,69 @@ def write_ships(path, passes, grid):
                                ("length_m", round(s["length_m"], 0)), ("tuong_phan", round(s["contrast"], 1)),
                                ("co_dinh", s["fixed"])):
                 f.SetField(key, value)
+            if p["sensor"] == "s1":
+                f.SetField("cach_tim", METHODS[s.get("method")])
+                if s.get("score"):
+                    f.SetField("diem_ai", round(s["score"], 2))
             layer.CreateFeature(f)
     layer.CommitTransaction()
     ds = None
+
+
+def set_ships(p, ships, grid, min_length):
+    for s in ships:
+        s["easting"] = grid.transform[0] + s["x"] * SCALE
+        s["northing"] = grid.transform[3] - s["y"] * SCALE
+    ships.sort(key=lambda s: -s["length_m"])
+    p["ships"] = [s for s in ships if s["length_m"] >= min_length]
+    p["short"] = len(ships) - len(p["ships"])
+
+
+def read_passes(args, found, grid, sea, search, land, quays):
+    passes, whole = [], 100 if search is None else 70  # % of the progress bar
+    for index, (when, sensor, items) in enumerate(found, 1):
+        name, local = SENSORS[sensor][1], when.astimezone(timezone(timedelta(hours=7)))
+        progress(whole * (index - 1) / len(found), f"{name} {local:%d/%m/%Y}")
+        p = {"index": index, "sensor": sensor, "name": name, "time": f"{local:%d/%m/%Y %H:%M}", "picture": "",
+             "ai": False}
+        passes.append(p)
+        try:
+            ships, picture, cover, visible, reason = analyse(
+                sensor, items, grid, sea, search.keeper(index, items) if search is not None else None, land)
+        except Exception as e:  # one unreadable image must not lose the others
+            log("ERROR", f"{name} {p['time']}: {e}")
+            p.update(ships=[], short=0, cover=0.0, visible=0.0, reason="không đọc được ảnh")
+            continue
+        path = os.path.join(args.output, f"{local:%Y%m%d_%H%M}_{name}.tif")
+        if picture:
+            write_picture(path, picture, grid)
+        if sensor == "s2":  # counted: container ships at the quay are seen well, but the edge of a quay looks alike
+            for s in ships:
+                s["beside_quay"] = on_quay(s, quays)
+        set_ships(p, ships, grid, args.min_length)
+        p.update(cover=float(cover), visible=float(visible), reason=reason,
+                 picture=os.path.abspath(path) if picture else "")
+        log("OK", f"{name} {p['time']}: " + (f"không dùng được ({reason})" if reason else
+                                             f"{sum(not s.get('raft') for s in p['ships'])} tàu, quan sát được {visible * 100:.0f} % mặt biển"))
+    return passes
+
+
+def search_with_model(args, passes, search, quays):
+    log("INFO", f"Tìm tàu bằng mô hình AI trên {len(search.passes)} ảnh Sentinel-1 (bằng CPU)...")
+    by_index = {p["index"]: p for p in passes}
+
+    def on_pass(n, index):
+        progress(70 + 30 * n / len(search.passes), f"{by_index[index]['name']} {by_index[index]['time'][:10]} bằng mô hình AI")
+
+    for index, ships in search.run(on_pass).items():
+        p = by_index[index]
+        for s in ships:
+            s["quay"] = s["method"] == "cfar" and on_quay(s, quays)
+        set_ships(p, ships, search.grid, args.min_length)
+        p["ai"] = True
+        counted = [s["method"] for s in p["ships"] if not (s.get("raft") or s.get("doubt") or s["quay"])]
+        log("OK", f"{p['name']} {p['time']}: {len(counted)} tàu ({counted.count('both')} cả hai cách đều thấy, "
+                  f"{counted.count('ai')} chỉ AI, {counted.count('cfar')} chỉ CFAR)")
 
 
 def run(args):
@@ -368,35 +568,20 @@ def run(args):
     found.sort(key=lambda f: f[0])
 
     log("INFO", "Đọc mặt nạ biển (ESA WorldCover)...")
-    sea = sea_mask(bbox, grid, args.coast)
+    cover = land_cover(bbox, grid)
+    sea = sea_mask(cover, args.coast)
+    quays = _within(cover == 50, QUAY_ZONE)
     share = float(sea.mean())
     if share < 0.01:
         raise RuntimeError("Khu vực hầu như không có mặt biển (sau khi trừ dải ven bờ)")
     log("OK", f"Mặt biển được giám sát: {share * 100:.0f} % khu vực, bỏ dải ven bờ {args.coast} m")
 
-    passes = []
-    for index, (when, sensor, items) in enumerate(found, 1):
-        name, local = SENSORS[sensor][1], when.astimezone(timezone(timedelta(hours=7)))
-        progress(100 * (index - 1) / len(found), f"{name} {local:%d/%m/%Y}")
-        p = {"index": index, "sensor": sensor, "name": name, "time": f"{local:%d/%m/%Y %H:%M}", "picture": ""}
-        try:
-            ships, picture, cover, visible, reason = analyse(sensor, items, grid, sea)
-        except Exception as e:  # one unreadable image must not lose the others
-            log("ERROR", f"{name} {p['time']}: {e}")
-            passes.append({**p, "ships": [], "short": 0, "cover": 0.0, "visible": 0.0, "reason": "không đọc được ảnh"})
-            continue
-        path = os.path.join(args.output, f"{local:%Y%m%d_%H%M}_{name}.tif")
-        if picture:
-            write_picture(path, picture, grid)
-        for s in ships:
-            s["easting"] = grid.transform[0] + s["x"] * SCALE
-            s["northing"] = grid.transform[3] - s["y"] * SCALE
-        ships.sort(key=lambda s: -s["length_m"])
-        kept = [s for s in ships if s["length_m"] >= args.min_length]
-        p.update(ships=kept, short=len(ships) - len(kept), cover=float(cover), visible=float(visible), reason=reason, picture=os.path.abspath(path) if picture else "")
-        passes.append(p)
-        log("OK", f"{name} {p['time']}: " + (f"không dùng được ({reason})" if reason else
-                                             f"{sum(not s.get('raft') for s in kept)} tàu, quan sát được {visible * 100:.0f} % mặt biển"))
+    model = getattr(args, "ai_model", "")
+    with tempfile.TemporaryDirectory(prefix="vgeoint_sea_", ignore_cleanup_errors=True) as folder:
+        search = ModelSearch(folder, args.ai_python, model, grid) if model and any(sensor == "s1" for _, sensor, _ in found) else None
+        passes = read_passes(args, found, grid, sea, search, (cover != 80) & (cover != 0), quays)
+        if search is not None and search.passes:
+            search_with_model(args, passes, search, quays)
     mark_fixed(passes)
     compare(passes)
 
@@ -404,7 +589,11 @@ def run(args):
     write_ships(ships_path, passes, grid)
     rows = [{"index": p["index"], "time": p["time"], "sensor": p["name"], "visible": round(p["visible"] * 100),
              "ships": sum(not s["fixed"] for s in p["ships"]), "fixed": sum(s["fixed"] == 1 for s in p["ships"]),
-             "rafts": sum(s["fixed"] == RAFT for s in p["ships"]), "short": p["short"],
+             "rafts": sum(s["fixed"] == RAFT for s in p["ships"]), "doubts": sum(s["fixed"] == DOUBT for s in p["ships"]),
+             "beside_quay": sum(bool(s.get("beside_quay")) and not s["fixed"] for s in p["ships"]),
+             "quays": sum(s["fixed"] == QUAY for s in p["ships"]), "short": p["short"],
+             "ai": p["ai"], **{f"only_{m}": sum(s.get("method") == m and not s["fixed"] for s in p["ships"])
+                               for m in ("ai", "cfar")},
              "new": p["new"], "gone": p["gone"], "stayed": p["stayed"], "reason": p["reason"],
              "picture": p["picture"]} for p in passes]
     with open(os.path.join(args.output, "passes.csv"), "w", newline="", encoding="utf-8-sig") as f:
@@ -431,6 +620,8 @@ def main():
     parser.add_argument("--max_passes", type=int, default=8, help="Images analysed per sensor")
     parser.add_argument("--coast", type=int, default=200, help="Strip along the coast left out (m)")
     parser.add_argument("--min_length", type=int, default=60, help="Shorter objects are not counted (m)")
+    parser.add_argument("--ai_model", default="", help="Weights of sea_ai.py: Sentinel-1 is also searched with it")
+    parser.add_argument("--ai_python", default=sys.executable, help="Python with PyTorch, for the model")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     pc.configure_gdal()

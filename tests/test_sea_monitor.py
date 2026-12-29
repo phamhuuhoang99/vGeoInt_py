@@ -45,6 +45,20 @@ def test_radar_detector(rng):
     assert all(150 < s["length_m"] < 260 for s in ships)
 
 
+def test_strong_echo_with_a_cross_is_still_a_ship():
+    """The sidelobes of a large ship seen broadside reach over 500 m: the ship was dropped as too large."""
+    from vgeoint.ai.scripts import sea_detect as sd
+
+    vv = np.full((300, 300), 0.02, np.float32)
+    vv[149:152, 60:240] = 3  # cross, 1.8 km and 1.2 km
+    vv[90:210, 149:152] = 3
+    vv[_ship(vv.shape, 150, 150, 24, 4, 60)] = 60
+    vv[_ship(vv.shape, 150, 200, 16, 3, 0)] = 30  # a second ship on an arm of the cross
+    ships = [s for s in sd.detect_sar(vv, vv, np.ones(vv.shape, bool)) if sd.is_ship_sar(s)]
+    assert sorted((round(s["x"] / 5), round(s["y"] / 5)) for s in ships) == [(30, 30), (30, 40)]
+    assert 180 < max(s["length_m"] for s in ships) < 280
+
+
 def test_rafts_are_told_from_ships_at_anchor(rng):
     from vgeoint.ai.scripts import sea_detect as sd
 
@@ -110,13 +124,141 @@ def test_optical_day_with_glitter_is_not_used(monkeypatch):
         return [np.full((500, 500), 6 if name == "SCL" else 200, np.float32) for name, *_ in requests]
 
     monkeypatch.setattr(sm, "read_many", read_many)
-    ship = {"box_m": 250, "length_m": 222, "width_m": 50, "contrast": 60, "fill": 0.75, "sharp": 0.4}
+    ship = {"box_m": 250, "length_m": 222, "width_m": 50, "contrast": 60, "fill": 0.75, "sharp": 0.4,
+            "pixels": 60}
     monkeypatch.setattr(sm.sea_detect, "optical_candidates", lambda *a: [ship] * 3)
     ships, picture, cover, visible, reason = sm.analyse("s2", [{"properties": {}}], grid, sea)
     assert (len(ships), len(picture), cover, visible, reason) == (3, 3, 1, 1, "")
     monkeypatch.setattr(sm.sea_detect, "optical_candidates", lambda *a: [ship] * 60)  # on 25 km2
     ships, picture, *_, reason = sm.analyse("s2", [{"properties": {}}], grid, sea)
     assert ships == [] and len(picture) == 3 and "lóa nắng" in reason
+    # As many objects, but small and on smooth water: the boats of a port
+    monkeypatch.setattr(sm.sea_detect, "optical_candidates", lambda *a: [ship] * 20 + [{**ship, "pixels": 10}] * 40)
+    ships, *_, reason = sm.analyse("s2", [{"properties": {}}], grid, sea)
+    assert len(ships) == 60 and reason == ""
+    monkeypatch.setattr(sm.sea_detect, "water_noise", lambda *a: 20)  # small glitter
+    assert "lóa nắng" in sm.analyse("s2", [{"properties": {}}], grid, sea)[-1]
+
+
+def test_jetty_bridge_and_ship_alongside():
+    from vgeoint.ai.scripts import sea_detect as sd
+
+    land = np.zeros((200, 200), bool)
+    land[:, :50] = True
+    jetty, ship = _object(62, 100), _object(100, 100)  # 150 m, pointing to the bank / far from it
+    alongside = {"corners": np.float32([(54, 90), (58, 90), (58, 115), (54, 115)])}
+    assert sd.is_jetty(jetty, land) and not sd.is_jetty(ship, land) and not sd.is_jetty(alongside, land)
+    land[:, 74:] = True  # a piece of bridge between two banks
+    assert sd.is_jetty(jetty, land)
+
+
+def test_strip_of_green_bank_is_not_a_ship():
+    from vgeoint.ai.scripts import sea_detect as sd
+
+    b04 = np.random.default_rng(2).normal(300, 10, (200, 200)).astype(np.float32)
+    b08 = b04.copy()
+    hull = _ship(b04.shape, 60, 100, 20, 3, 30)
+    plants = _ship(b04.shape, 140, 100, 20, 3, 30)
+    b04[hull], b08[hull] = 2500, 2300
+    b04[plants], b08[plants] = 500, 3000
+    ships = [s for s in sd.optical_candidates(b04, b08, np.ones(b04.shape, bool)) if sd.is_ship_optical(s)]
+    assert [round(s["x"] / 10) for s in ships] == [6]
+
+
+def _object(x, y, length_m=150, contrast=100, **more):
+    half = length_m / 20
+    return {"x": x, "y": y, "length_m": length_m, "box_m": length_m, "width_m": 40, "contrast": contrast, "raft": 0,
+            "corners": np.float32([(x - half, y - 2), (x + half, y - 2), (x + half, y + 2), (x - half, y + 2)]), **more}
+
+
+def test_joining_the_model_and_cfar():
+    from vgeoint.ai.scripts import sea_detect as sd
+
+    ratio = np.ones((300, 600), np.float16)
+    ratio[198:202, 392:408] = 9  # a ship under the contrast of CFAR
+    ratio[98:102, 92:108] = 100
+    found = [_object(100, 100), _object(200, 100, contrast=12), _object(300, 100, raft=1), _object(400, 100, raft=1),
+             _object(500, 100, contrast=25), _object(500, 200, contrast=60), _object(100, 200, length_m=600)]
+    detections = [[101, 101, 0.9], [200, 103, 0.8], [300, 100, 0.7], [401, 201, 0.6], [500, 250, 0.9], [100, 102, 0.55],
+                  [95, 108, 0.6]]
+    ships = {(round(s["x"]), round(s["y"])): s for s in sd.fuse_sar(found, detections, ratio)}
+    assert sorted(ships) == [(100, 100), (200, 100), (300, 100), (400, 100), (400, 200), (500, 100), (500, 200)]
+    assert [ships[k]["method"] for k in ((100, 100), (200, 100), (400, 200), (500, 200))] == ["both", "both", "ai", "cfar"]
+    assert ships[300, 100]["raft"] == 0 and ships[400, 100]["raft"] == 1  # the model saw a ship at the first
+    assert ships[500, 100]["doubt"] == 1 and ships[500, 200]["doubt"] == 0  # faint / clear, not seen by the model
+    assert ships[400, 200]["length_m"] == pytest.approx(160 - sd.LENGTH_BIAS, abs=15)  # measured on the image
+
+
+def test_model_input_scale():
+    from vgeoint.ai.scripts import sea_detect as sd
+
+    vv, vh = np.float32([[0, 0.04, 9]]), np.float32([[0, 0.0004, 9]])
+    image = sd.model_input(vv, vh)
+    assert image.dtype == np.uint8 and image.tolist() == [[[0, 14, 255]], [[0, 107, 255]]]  # VH first
+
+
+def test_tiles_give_each_ship_once():
+    from vgeoint.ai.scripts import sea_ai
+
+    ships = [(30, 20), (1520, 700), (1590, 1590), (2900, 1650), (2000, 100)]
+    image = np.zeros((2, 1700, 3000), np.uint8)
+    for x, y in ships:
+        image[:, y, x] = 200
+    image[:, 900:, :1000] = 1
+
+    def detect(tile):
+        assert tile.shape[1] % 32 == tile.shape[2] % 32 == 0 and max(tile.shape[1:]) <= sea_ai.TILE
+        rows, columns = np.nonzero(tile[0] == 200)
+        return np.column_stack([columns - 5, rows - 5, columns + 5, rows + 5]), np.full(len(rows), 0.9)
+
+    sea = np.ones((1700, 3000), bool)
+    sea[:150, 1900:2100] = False  # the last one is on land
+    found = sea_ai.search(detect, [image], sea)
+    assert sorted((round(x), round(y)) for x, y, _ in found) == sorted(ships[:4])
+
+
+FAKE_MODEL = """
+import json, sys
+print("a message of a library")
+print(json.dumps({"ready": True}), flush=True)
+for n, line in enumerate(sys.stdin):
+    r = json.loads(line)
+    if n == 0:
+        print(json.dumps({"ships": [[100, 150, 0.9]], "seen": len(r["images"])}), flush=True)
+    elif sys.argv[2] == "stops":
+        sys.exit(1)
+    else:
+        print(json.dumps({"error": "no memory"}), flush=True)
+"""
+
+
+@pytest.mark.parametrize("model", ["answers", "stops", "cannot start"])
+def test_model_failure_keeps_the_other_results(tmp_path, monkeypatch, capsys, model):
+    import subprocess
+
+    from vgeoint.ai.scripts import sea_monitor as sm
+
+    fake = tmp_path / "fake.py"
+    fake.write_text(FAKE_MODEL)
+
+    def start(self):
+        if model == "cannot start":
+            raise OSError("no such file")
+        return subprocess.Popen([sys.executable, str(fake), "--model", model], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, encoding="utf-8")
+
+    monkeypatch.setattr(sm.ModelSearch, "start", start)
+    search = sm.ModelSearch(str(tmp_path), "", model, None)
+    vv = np.full((300, 300), 0.02, np.float32)
+    for index, orbit in ((1, 18), (2, 91), (3, 18)):
+        item = {"properties": {"sat:relative_orbit": orbit, "sat:orbit_state": "ascending"}}
+        search.keeper(index, [item])(vv, vv, np.ones(vv.shape, bool), [_object(100, 150)])
+    assert [q.index for q in search.others(search.passes[0])] == [3]  # same orbit only
+    out = search.run(lambda n, index: None)
+    assert list(out) == ([] if model == "cannot start" else [1])
+    if out:
+        assert out[1][0]["method"] == "both"
+    assert "[WARN]" in capsys.readouterr().out
 
 
 def test_detectors_on_empty_input():
@@ -167,6 +309,49 @@ def test_fixed_structures():
     assert [p["ships"][0]["fixed"] for p in two] == [0, 0]
 
 
+def test_moored_ships_are_counted():
+    """In one place in every pass: a ship when the model or an optical image says so."""
+    from vgeoint.ai.scripts import sea_monitor as sm
+
+    def run(methods, optical=None):
+        passes = [_pass("s1", [(0, 0)]) for _ in methods]
+        for p, method in zip(passes, methods):
+            p["ships"][0]["method"] = method
+        if optical is not None:
+            passes.append(_pass("s2", [(20, 0)]))
+            passes[-1]["ships"][0]["beside_quay"] = optical
+        sm.mark_fixed(passes)
+        return {s["fixed"] for p in passes for s in p["ships"]}
+
+    assert run(["both", "both", "cfar", "ai"]) == {0}
+    assert run(["cfar", "cfar", "both", "cfar"]) == {1} and run([None] * 4) == {1}
+    assert run(["cfar"] * 3, optical=False) == {0} and run(["cfar"] * 3, optical=True) == {1}
+
+    # A bridge taken for a raft in some passes is still in one place
+    passes = [_pass("s1", [(0, 0)]) for _ in range(4)]
+    for p, raft in zip(passes, (False, False, True, True)):
+        p["ships"][0].update(method="cfar", raft=raft)
+    sm.mark_fixed(passes)
+    assert passes[0]["ships"][0]["fixed"] == 1
+
+
+def test_objects_against_a_quay():
+    """Only what CFAR alone sees beside built-up land is left out; not beside a bank without buildings."""
+    from vgeoint.ai.scripts import sea_monitor as sm
+
+    cover = np.full((200, 400), 80, np.float32)
+    cover[100:, :200] = 50  # port
+    cover[100:, 200:] = 95  # mangrove
+    assert sm.sea_mask(cover, 30)[96, 100] and not sm.sea_mask(cover, 30)[97, 100]
+    assert sm.sea_mask(cover, 0)[99, 100]
+    quays = sm._within(cover == 50, sm.QUAY_ZONE)
+    assert [sm.on_quay(_object(x, y), quays) for x, y in ((100, 96), (100, 85), (300, 96), (-50, 5))] == [True, False, False, False]
+    ships = [{**s, "quay": quay} for s, quay in zip(_pass("s1", [(0, 0), (900, 0)])["ships"], (True, False))]
+    passes = [{"sensor": "s1", "reason": "", "ships": ships}]
+    sm.mark_fixed(passes)
+    assert [s["fixed"] for s in ships] == [sm.QUAY, 0]
+
+
 def test_thin_keeps_first_and_last():
     from vgeoint.ai.scripts import sea_monitor as sm
 
@@ -197,7 +382,7 @@ def test_whole_run_offline(tmp_path, monkeypatch, rng):
 
     days = [datetime(2026, 4, d, 22, 5, tzinfo=timezone.utc) for d in (5, 17)]
     monkeypatch.setattr(sm, "find_passes", lambda sensor, *a, **k: [(d, [i]) for i, d in enumerate(days)])
-    monkeypatch.setattr(sm, "sea_mask", lambda bbox, grid, coast: np.ones((grid.height, grid.width), bool))
+    monkeypatch.setattr(sm, "land_cover", lambda bbox, grid: np.full((grid.height, grid.width), 80, np.float32))
 
     def read_many(items, requests, grid, offsets=None):
         shape = (grid.height, grid.width)
@@ -229,7 +414,8 @@ import numpy as np
 from vgeoint.ai.scripts._events import progress, result
 gdal.UseExceptions()
 p = argparse.ArgumentParser()
-for k in ("--region", "--start", "--end", "--sensors", "--max_passes", "--coast", "--min_length", "--output"):
+for k in ("--region", "--start", "--end", "--sensors", "--max_passes", "--coast", "--min_length", "--output",
+          "--ai_model", "--ai_python"):
     p.add_argument(k)
 a = p.parse_args()
 json.dump(sys.argv[1:], open(os.environ["SEA_ARGS"], "w"))
@@ -324,6 +510,36 @@ def test_dialog_checks_the_form(dlg, boxes):
     assert dlg._runner is None
 
 
+def test_dialog_model_choice(dlg, boxes, qtbot, tmp_path, monkeypatch):
+    from vgeoint.ai import runner
+    from vgeoint.app.dialogs import sea_monitor as module
+
+    model = tmp_path / "models" / "ship_sentinel1_ai2.pth"
+    monkeypatch.setattr(runner, "MODELS_DIR", model.parent)
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    monkeypatch.setenv("VGEOINT_AI_PYTHON", sys.executable)
+    dlg._update_ai_check()
+    assert not dlg.ai_check.isEnabled() and not dlg.ai_check.isChecked() and "mô hình" in dlg.ai_check.toolTip()
+    _run(dlg, qtbot)
+    assert "--ai_model" not in dlg.args()
+    model.parent.mkdir()
+    model.write_bytes(b"x")
+    dlg._update_ai_check()
+    assert dlg.ai_check.isEnabled() and dlg.ai_check.isChecked()  # used by default
+    dlg.s1_check.setChecked(False)
+    assert not dlg.ai_check.isEnabled() and not dlg.ai_check.isChecked()
+    dlg.s1_check.setChecked(True)
+    assert dlg.ai_check.isChecked()
+    _run(dlg, qtbot)
+    args = dlg.args()
+    assert args[args.index("--ai_model") + 1] == str(model) and args[args.index("--ai_python") + 1] == sys.executable
+    dlg.ai_check.click()
+    dlg._save_settings()
+    assert not module.SeaMonitorDialog(dlg.parentWidget()).ai_check.isChecked()  # remembered
+    note = module.pass_note({"reason": "", "fixed": 0, "rafts": 1, "doubts": 2, "only_ai": 1, "only_cfar": 0})
+    assert note == "Đã loại 1 vật trong vùng nghi lồng bè, 2 vật mờ AI không cho là tàu. Nên xem lại: 1 chỉ AI thấy"
+
+
 def test_dialog_run_map_and_report(dlg, window, boxes, qtbot):
     from qgis.core import QgsProject
 
@@ -359,6 +575,79 @@ def test_dialog_run_map_and_report(dlg, window, boxes, qtbot):
     report_dialog.timeline_check.setChecked(False)
     assert report_dialog.make_report()[0].timeline == []
     report_dialog.close()
+
+
+def test_dialog_gets_out_of_the_way_of_the_map(dlg, window, boxes, qtbot):
+    from qgis.PyQt.QtCore import QPoint, Qt
+    from qgis.PyQt.QtTest import QTest
+
+    window.show()
+    dlg.show()
+    _run(dlg, qtbot)
+    second = {**dlg.summary["passes"][0], "index": 3, "time": "08/04/2026 05:05", "ships": 1}
+    dlg.summary["passes"].append(second)  # a cloudy day without image lies between the two
+    dlg.table.setRowCount(3)
+
+    def click(row, column):
+        center = dlg.table.visualRect(dlg.table.model().index(row, column)).center()
+        QTest.mouseClick(dlg.table.viewport(), Qt.MouseButton.LeftButton, pos=center)
+
+    click(0, 3)
+    click(1, 0)
+    assert dlg.isVisible() and dlg.panel is None  # only selects; nothing to see on that day
+    click(0, 0)
+    panel = dlg.panel
+    assert not dlg.isVisible() and panel.isVisible()
+    assert "06/04/2026 05:05" in panel.label.text() and "2 tàu" in panel.label.text()
+    corner = window.map_canvas.mapToGlobal(QPoint(window.map_canvas.width(), window.map_canvas.height()))
+    gap = corner - panel.frameGeometry().bottomRight()
+    assert 0 <= gap.x() <= 20 and 0 <= gap.y() <= 20
+    assert not panel.previous_btn.isEnabled()
+    panel.next_btn.click()
+    assert "08/04/2026" in panel.label.text() and dlg.table.currentRow() == 2 and not panel.next_btn.isEnabled()
+    panel.previous_btn.click()
+    assert "06/04/2026" in panel.label.text()
+    panel.expand_btn.click()
+    assert dlg.isVisible() and not panel.isVisible()
+    dlg.show_btn.click()
+    assert not dlg.isVisible()
+    panel.close()  # its X brings the dialog back too
+    assert dlg.isVisible() and not panel.isVisible()
+    dlg.close()
+    assert dlg.panel is None
+
+
+def test_minimize_button_while_running(dlg, window, boxes, qtbot, monkeypatch):
+    from qgis.PyQt.QtCore import Qt
+
+    window.show()
+    dlg.show()
+    flags = dlg.windowFlags()
+    assert flags & Qt.WindowType.WindowMinimizeButtonHint and flags & Qt.WindowType.WindowCloseButtonHint
+
+    def minimize():
+        dlg.showMinimized()  # what the button of the title bar does
+        qtbot.waitUntil(lambda: dlg.panel is not None and dlg.panel.isVisible())
+
+    minimize()  # before any result
+    panel = dlg.panel
+    assert not dlg.isVisible() and panel.isVisible() and panel.label.text() == "Sẵn sàng"
+    assert not panel.previous_btn.isEnabled() and not panel.next_btn.isEnabled()
+    panel.expand_btn.click()
+    assert dlg.isVisible() and not dlg.isMinimized()
+    dlg.run_btn.click()
+    minimize()
+    qtbot.waitUntil(lambda: not dlg._running() and dlg.summary is not None, timeout=30000)
+    assert "2 lượt chụp" in panel.label.text() and panel.next_btn.isEnabled()  # the results can be looked at from here
+    panel.next_btn.click()
+    assert "06/04/2026" in panel.label.text() and not dlg.isVisible()
+    panel.expand_btn.click()
+    monkeypatch.setenv("SEA_MODE", "error")
+    dlg.run_btn.click()
+    minimize()
+    qtbot.waitUntil(lambda: bool(boxes), timeout=30000)
+    assert dlg.isVisible() and not panel.isVisible()  # a failure is not left hidden
+    dlg.close()
 
 
 def test_dialog_reads_a_moved_result(dlg, boxes, qtbot, tmp_path):

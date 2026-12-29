@@ -67,6 +67,7 @@ Các thư mục sau quá lớn nên không có trong git. Lấy từ máy/app c�
 | Thư mục | Nội dung | Cần cho |
 |---|---|---|
 | `models\` | model AI (`vGeoInt_v2\models` của app cũ) | các chức năng AI |
+| `models_extra\` | model thêm sau, ví dụ `ship_sentinel1_ai2.pth` (122 MB: file `best.pth` của mô hình phát hiện tàu Sentinel-1 `3dff445` trong https://github.com/allenai/vessel-detection-sentinels) | Giám sát biển (tùy chọn), nhận diện tòa nhà |
 | `data\catalog\` | bản đồ nền (`vGeoCatalog\data` của app cũ: `Data.shp`, `Data.ras`...) | vGeoCatalog |
 
 Có thể copy vào, hoặc tạo junction tới thư mục sẵn có (trong `cmd`):

@@ -71,6 +71,11 @@ QAbstractSpinBox::down-button { subcontrol-position: bottom right; border-bottom
 QAbstractSpinBox::up-button:hover, QAbstractSpinBox::down-button:hover { background: ${surface_alt}; }
 QAbstractSpinBox::up-arrow { image: url(${assets}/chevron-up.svg); width: 10px; height: 10px; }
 QAbstractSpinBox::down-arrow { image: url(${assets}/chevron-down.svg); width: 10px; height: 10px; }
+/* Ô ngày có lịch thả xuống được vẽ như QComboBox: không có quy tắc riêng thì chữ bị cắt, nút có viền đen */
+QDateTimeEdit::drop-down { subcontrol-origin: padding; subcontrol-position: center right; width: 22px; border: none; }
+QDateTimeEdit::down-arrow { image: url(${assets}/chevron-down.svg); width: 12px; height: 12px; }
+QDateTimeEdit { min-width: 76px; padding-right: 4px; }
+QDateTimeEdit QLineEdit { border: none; padding: 0; background: transparent; }
 
 QCheckBox, QRadioButton { spacing: 6px; background: transparent; }
 

@@ -228,3 +228,25 @@ def test_preview_empty_state_survives_list_deleted_first(qgis_app, qtbot):
     assert not empty.isVisibleTo(page)
     sip.delete(image_list)  # ~QListWidget xóa các mục -> tín hiệu model tới refresh()
     assert not sip.isdeleted(empty)
+
+
+def test_dates_not_clipped(theme, window, qtbot):
+    """A QDateEdit with a calendar is drawn like a combo box: the whole date must fit next to its arrow."""
+    from qgis.PyQt.QtWidgets import QDateEdit, QLineEdit, QStyle, QStyleOptionFrame
+
+    from vgeoint.app.dialogs.sea_monitor import SeaMonitorDialog
+
+    theme.apply(theme.MODERN)
+    dlg = SeaMonitorDialog(window, window.map_canvas, window.layer_tree_view)
+    dlg.show()
+    qtbot.waitExposed(dlg)
+    edits = dlg.findChildren(QDateEdit)
+    assert len(edits) == 2
+    for edit in edits:
+        line = edit.findChild(QLineEdit)
+        option = QStyleOptionFrame()
+        line.initStyleOption(option)
+        shown = line.style().subElementRect(QStyle.SubElement.SE_LineEditContents, option, line)  # without the padding
+        assert shown.width() >= line.fontMetrics().horizontalAdvance("28/08/2028") + 4  # Qt keeps 2 pixels a side
+        assert line.geometry().right() < edit.width() - 22  # clear of the arrow
+    dlg.close()
