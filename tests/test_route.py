@@ -241,12 +241,13 @@ class FakeRunner:
 
 @pytest.fixture
 def dialog(window, monkeypatch):
+    from vgeoint.app.dialogs import _map_run
     from vgeoint.app.dialogs import route as module
     from vgeoint.common.utils import settings
 
     settings().remove("Route")
     FakeRunner.made = []
-    monkeypatch.setattr(module, "ScriptRunner", FakeRunner)
+    monkeypatch.setattr(_map_run, "ScriptRunner", FakeRunner)
     before = window.map_canvas.mapSettings().destinationCrs()
     window.map_canvas.setDestinationCrs(QgsCoordinateReferenceSystem("EPSG:3857"))
     d = module.RouteDialog(window, window.map_canvas, window.layer_tree_view)

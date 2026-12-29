@@ -254,6 +254,7 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
     img.group("Phân tích").large(act("Phát hiện thay đổi"), "Phát hiện\nthay đổi").large(
         act("Phát hiện biến động"), "Phát hiện\nbiến động").large(act("Phân loại tự động"), "Phân loại\ntự động").large(
         act("Phân tích địa hình..."), "Phân tích\nđịa hình").large(
+        act("Nhiều điểm đứng chân..."), "Nhiều điểm\nđứng chân").large(
         act("Đường cơ động..."), "Đường\ncơ động")
 
     ai = ribbon.page("AI")

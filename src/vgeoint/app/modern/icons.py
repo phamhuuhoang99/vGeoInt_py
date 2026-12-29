@@ -99,6 +99,7 @@ ICON_BY_TEXT = {
     "Giám sát ngập lụt bằng ảnh radar miễn phí...": "flood",
     "Vùng cảnh báo...": "alert_zone",
     "Tọa độ VN-2000, UTM, MGRS...": "coordinates",
+    "Nhiều điểm đứng chân...": "posts",
     "Đường cơ động...": "route",
     # Trợ giúp
     "Thông tin chương trình": "info",

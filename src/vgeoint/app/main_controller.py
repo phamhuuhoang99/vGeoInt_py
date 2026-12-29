@@ -262,6 +262,9 @@ class MainController:
     def coordinates(self):
         self._modeless_dialog("coordinates", "CoordinatesDialog")
 
+    def posts(self):
+        self._modeless_dialog("posts", "PostsDialog")
+
     def route(self):
         self._modeless_dialog("route", "RouteDialog")
 
