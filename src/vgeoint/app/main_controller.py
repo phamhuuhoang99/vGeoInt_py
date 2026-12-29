@@ -259,6 +259,9 @@ class MainController:
     def fire_monitor(self):
         self._modeless_dialog("fire_monitor", "FireMonitorDialog")
 
+    def construction_monitor(self):
+        self._modeless_dialog("construction_monitor", "ConstructionMonitorDialog")
+
     def alert_zones(self):
         self._modeless_dialog("alert_zones", "AlertZonesDialog")
 

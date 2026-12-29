@@ -213,6 +213,9 @@ class MenuBar:
         self.fire_monitor_act = _action("mIconWarning.svg", "Giám sát cháy bằng ảnh vệ tinh miễn phí...",
                                         self.satellite_menu)
         self.satellite_menu.addAction(self.fire_monitor_act)
+        self.construction_monitor_act = _action("BuildingSegmentation.svg", "Giám sát công trình mới bằng ảnh miễn phí...",
+                                                self.satellite_menu)
+        self.satellite_menu.addAction(self.construction_monitor_act)
         self.alert_zones_act = _action("mIconWarning.svg", "Vùng cảnh báo...", self.satellite_menu)
         self.satellite_menu.addAction(self.alert_zones_act)
         self.satellite_menu.addSeparator()

@@ -284,6 +284,7 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
     sat.group("Giám sát").large(act("Giám sát biển bằng ảnh miễn phí..."), "Giám sát\nbiển").large(
         act("Giám sát ngập lụt bằng ảnh radar miễn phí..."), "Giám sát\nngập lụt").large(
         act("Giám sát cháy bằng ảnh vệ tinh miễn phí..."), "Giám sát\ncháy").large(
+        act("Giám sát công trình mới bằng ảnh miễn phí..."), "Giám sát\ncông trình mới").large(
         act("Vùng cảnh báo..."), "Vùng\ncảnh báo")
     sat.group("Ảnh nền trực tuyến").large(basemap, "Ảnh nền\n(chỉ xem)")
 

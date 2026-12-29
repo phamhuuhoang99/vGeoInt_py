@@ -127,7 +127,7 @@ class PassPanel(QWidget):
 
 
 class SeaMonitorDialog(QDialog):
-    """Also the base of Giám sát ngập lụt and Giám sát cháy, which replace the attributes and the methods below."""
+    """Also the base of Giám sát ngập lụt, cháy, công trình mới, which replace the attributes and the methods below."""
 
     title, panel_title, icon = TITLE, "Giám sát biển", "ship_detection.svg"
     script, settings_group, folder_name = SCRIPT, SETTINGS_GROUP, "GiamSatBien"

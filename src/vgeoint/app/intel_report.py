@@ -64,6 +64,7 @@ TIMELINE_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Số t
 ALERT_HEADERS = ["Thời gian chụp", "Ảnh", "Vùng", "Trong vùng", "Vào vùng", "Rời vùng", "Ghi chú"]
 FLOOD_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Ngập (ha)", "Tăng, giảm (ha)", "Ruộng ngập (ha)", "Ghi chú"]
 FIRE_HEADERS = ["Thời gian", "Nguồn", "Quan sát được", "Điểm cháy", "Đã cháy (ha)", "Cháy thêm (ha)", "Ghi chú"]
+CONSTRUCTION_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Mới (ha)", "Thêm (ha)", "Số vùng", "Ghi chú"]
 MAX_NUMBERED = 300  # more numbers than this only hide the map
 
 
@@ -94,6 +95,11 @@ TEMPLATES = {
                      "Điểm cháy là ô ảnh có nhiệt độ cao bất thường, một đám cháy có thể gồm nhiều điểm; diện tích đã cháy "
                      "là phần đất mất lớp phủ so với ảnh trước thời gian giám sát. Vệ tinh có thể bỏ sót đám cháy nhỏ, "
                      "cháy dưới mây hoặc cháy giữa hai lượt bay.", "lượt quan sát"),
+    "construction": Template(
+        "Công trình mới", "Kết quả theo dõi xây dựng công trình mới bằng ảnh vệ tinh", "vùng nghi công trình mới",
+        "Khu vực theo dõi", tuple(CONSTRUCTION_HEADERS),
+        "Vùng mới là nơi trong năm trước còn cây xanh hoặc mặt nước, sau đó trơ đất hoặc đã xây và giữ nguyên đến ảnh cuối. "
+        "Khai thác rừng, sạt lở, ruộng bỏ hoang có thể bị nhầm là công trình; công trình nhỏ có thể bị sót."),
     "alert": Template("Vùng cảnh báo", "Kết quả theo dõi các đối tượng trong vùng cảnh báo", "đối tượng",
                       "Khu vực theo dõi", tuple(ALERT_HEADERS),
                       "Cột vào vùng gồm cả đối tượng mới xuất hiện, cột rời vùng gồm cả đối tượng không còn thấy, so với "
@@ -213,6 +219,7 @@ def read_targets(layer: QgsVectorLayer) -> list[Target]:
     length_field = _first(names, ("length_m",))
     area_field = _first(names, ("dien_tich_ha",))
     alert_field = _first(names, ("canh_bao",))  # Vùng cảnh báo
+    since_field = _first(names, ("xuat_hien",))  # Giám sát công trình mới
     default_type = ID_FIELD_TYPES[id_field.lower()] if id_field else DEFAULT_TYPE
     track_field = _first(names, TRACK_FIELDS)
     if track_field is None and id_field and _first(names, ("date_mark",)):
@@ -250,7 +257,8 @@ def read_targets(layer: QgsVectorLayer) -> list[Target]:
         area = _number(feature[area_field]) if area_field else None
         size = f"Dài khoảng {length:.0f} m" if length else f"Rộng khoảng {area:.0f} ha" if area else ""
         alert = _text(feature[alert_field]) if alert_field else ""
-        size = ". ".join(t for t in (alert[:1].upper() + alert[1:], size) if t)
+        since = f"Thấy từ ảnh {_text(feature[since_field])}" if since_field else ""
+        size = ". ".join(t for t in (alert[:1].upper() + alert[1:], since, size) if t)
         target = Target(
             (layer.id(), feature.id()), name[:1].upper() + name[1:], position, kind,
             _number(feature[conf_field]) if conf_field else None,
