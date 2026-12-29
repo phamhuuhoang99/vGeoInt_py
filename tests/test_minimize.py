@@ -4,9 +4,11 @@ import re
 from pathlib import Path
 
 import pytest
-from qgis.PyQt.QtCore import QSize, Qt, QTimer
+from qgis.PyQt.QtCore import Qt, QTimer
 from qgis.PyQt.QtTest import QTest
-from qgis.PyQt.QtWidgets import QDialog, QLineEdit, QPushButton, QToolButton, QVBoxLayout
+from qgis.PyQt.QtWidgets import QDialog, QLineEdit, QPushButton, QVBoxLayout
+
+from vgeoint.common.minimize import SIZE
 
 SRC = Path(__file__).parents[1] / "src" / "vgeoint"
 
@@ -28,85 +30,96 @@ def dialog(window, qtbot):
 
 
 def _minimize(dlg, qtbot):
+    from vgeoint.common.minimize import _Bar
+
     dlg.showMinimized()  # what the button of the title bar does
-    qtbot.waitUntil(lambda: dlg.width() <= 240 and not dlg.isMinimized())
+    qtbot.waitUntil(lambda: any(b.isVisible() for b in dlg.findChildren(_Bar)))
+    qtbot.wait(100)  # Windows may answer with another place
+    bar = next(b for b in dlg.findChildren(_Bar) if b.isVisible())
+    assert bar.size() == SIZE and dlg.isVisible() and not dlg.isMinimized()
+    assert not dlg.screen().virtualGeometry().intersects(dlg.frameGeometry())
+    return bar
 
 
-def _expand_button(dlg):
-    return dlg.findChildren(QToolButton, "vgExpandButton")[-1]
-
-
-def test_small_at_the_corner_of_the_map_then_back(dialog, window, qtbot):
+def test_bar_at_the_corner_of_the_map_then_back(dialog, window, qtbot):
     flags = dialog.windowFlags()
     assert flags & Qt.WindowType.WindowMinimizeButtonHint and flags & Qt.WindowType.WindowCloseButtonHint
+    dialog.setWindowTitle("Xuất bản đồ")
     dialog.show()
     dialog.resize(500, 400)
+    qtbot.wait(50)
     dialog.edit.setText("abc")
-    before, run_at = dialog.geometry(), dialog.run.geometry()
-    _minimize(dialog, qtbot)
-    canvas = window.map_canvas
-    corner = canvas.mapToGlobal(canvas.rect().bottomRight())
-    assert dialog.isVisible() and dialog.height() < 100
-    assert abs(dialog.frameGeometry().right() - corner.x()) < 30 and abs(dialog.frameGeometry().bottom() - corner.y()) < 30
-    assert dialog.run.geometry() == run_at  # the content is not squeezed
-    QTest.keyClick(dialog, Qt.Key.Key_Escape)
-    assert dialog.isVisible()
-    button = _expand_button(dialog)
-    assert button.text() == "" and not button.icon().isNull() and button.toolTip()
-    button.click()
-    assert dialog.geometry() == before and dialog.edit.text() == "abc" and dialog.minimumSize() == QSize(420, 300)
-    dialog.resize(700, 450)  # the layout works again
-    QTest.qWait(20)
-    assert dialog.edit.width() > 600
+    before = dialog.geometry()
+    for _ in range(2):
+        bar = _minimize(dialog, qtbot)
+        canvas = window.map_canvas
+        corner = canvas.mapToGlobal(canvas.rect().bottomRight())
+        assert abs(bar.geometry().right() - corner.x()) < 30 and abs(bar.geometry().bottom() - corner.y()) < 30
+        assert bar.title.text() == "Xuất bản đồ"
+        assert bar.expand_btn.text() == "" and not bar.expand_btn.icon().isNull() and bar.expand_btn.toolTip()
+        bar.expand_btn.click()
+        assert not bar.isVisible()
+        qtbot.wait(100)
+        assert dialog.geometry() == before and dialog.edit.text() == "abc"
 
 
 def test_dialog_run_by_exec_goes_on(dialog, qtbot):
     seen = []
 
     def steps():
-        _minimize(dialog, qtbot)
-        seen.append(dialog.isVisible())
-        _expand_button(dialog).click()
-        seen.append(dialog.width() >= 420)
+        bar = _minimize(dialog, qtbot)
+        QTest.mouseClick(bar.expand_btn, Qt.MouseButton.LeftButton)  # not blocked by the modal dialog
+        seen.append(dialog.screen().virtualGeometry().intersects(dialog.frameGeometry()))
         dialog.accept()
 
     QTimer.singleShot(50, steps)
-    assert dialog.exec() == QDialog.DialogCode.Accepted and seen == [True, True]
+    assert dialog.exec() == QDialog.DialogCode.Accepted and seen == [True]
 
 
-def test_minimize_again_or_close_gives_the_size_back(dialog, qtbot):
+def test_close_from_the_bar_then_show_again(dialog, qtbot):
     dialog.show()
-    dialog.resize(500, 400)
-    _minimize(dialog, qtbot)
-    dialog.showMinimized()
-    qtbot.waitUntil(lambda: dialog.size() == QSize(500, 400) and not dialog.isMinimized())
-    _minimize(dialog, qtbot)
-    dialog.close()
-    assert dialog.size() == QSize(500, 400)
+    qtbot.wait(50)
+    before = dialog.geometry()
+    bar = _minimize(dialog, qtbot)
+    bar.close_btn.click()
+    assert not dialog.isVisible() and not bar.isVisible()
     dialog.show()  # e.g. the measuring dialog, used again
-    assert dialog.size() == QSize(500, 400) and dialog.run.isVisible()
+    qtbot.wait(50)
+    assert dialog.geometry() == before
 
 
-def test_enter_opens_the_dialog_again_and_runs_nothing(dialog, qtbot):
+def test_maximized_dialog_comes_back_maximized(dialog, qtbot):
+    dialog.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
+    dialog.showMaximized()
+    qtbot.wait(100)
+    bar = _minimize(dialog, qtbot)
+    bar.expand_btn.click()
+    qtbot.wait(100)
+    assert dialog.isMaximized()
+
+
+def test_keys_on_the_bar(dialog, qtbot):
     dialog.run.setDefault(True)
     pressed = []
     dialog.run.clicked.connect(lambda *_: pressed.append(1))
     dialog.show()
-    _minimize(dialog, qtbot)
-    QTest.keyClick(_expand_button(dialog), Qt.Key.Key_Return)
-    assert dialog.width() >= 420 and pressed == []
+    bar = _minimize(dialog, qtbot)
+    QTest.keyClick(bar.expand_btn, Qt.Key.Key_Escape)
+    assert dialog.isVisible() and bar.isVisible()
+    QTest.keyClick(bar.expand_btn, Qt.Key.Key_Return)
+    assert not bar.isVisible() and dialog.isVisible() and pressed == []
 
 
-def test_two_small_dialogs_do_not_overlap(dialog, window, qtbot):
+def test_two_bars_do_not_overlap(dialog, window, qtbot):
     from vgeoint.common.minimize import add_minimize_button
 
     other = add_minimize_button(QDialog(window))
     qtbot.addWidget(other)
-    other.resize(400, 300)
+    bars = []
     for dlg in (dialog, other):
         dlg.show()
-        _minimize(dlg, qtbot)
-    assert not dialog.frameGeometry().intersects(other.frameGeometry())
+        bars.append(_minimize(dlg, qtbot))
+    assert not bars[0].geometry().intersects(bars[1].geometry())
 
 
 def test_every_dialog_gets_the_button():
