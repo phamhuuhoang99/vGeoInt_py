@@ -127,13 +127,14 @@ class PassPanel(QWidget):
 
 
 class SeaMonitorDialog(QDialog):
-    """Also the base of Giám sát ngập lụt (flood_monitor), which replaces the attributes and the methods below."""
+    """Also the base of Giám sát ngập lụt and Giám sát cháy, which replace the attributes and the methods below."""
 
     title, panel_title, icon = TITLE, "Giám sát biển", "ship_detection.svg"
     script, settings_group, folder_name = SCRIPT, SETTINGS_GROUP, "GiamSatBien"
     headers, note, max_side_km = HEADERS, NOTE, MAX_SIDE_KM
     area_example, default_region = "vùng biển Vũng Tàu", (106.95, 10.15, 107.25, 10.40)
     result_key, result_layer, result_name = "ships", "ships", "Tàu"  # in summary.json, in its .gpkg, on the map
+    sources = SOURCES  # sensor: words of the report
 
     def __init__(self, parent=None, map_canvas=None, layer_tree_view=None):
         super().__init__(parent)
@@ -688,7 +689,7 @@ class SeaMonitorDialog(QDialog):
         add_input_note(dialog)
         add_minimize_button(dialog)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.prefill(image=layers[0], source=SOURCES[p["sensor"]], image_date=p["time"],
+        dialog.prefill(image=layers[0], source=self.sources[p["sensor"]], image_date=p["time"],
                        area=self.area_edit.text().strip(), timeline=[self.pass_row(q) for q in self.summary["passes"]],
                        **self._report_values(p, layers[1]))
         dialog.show()

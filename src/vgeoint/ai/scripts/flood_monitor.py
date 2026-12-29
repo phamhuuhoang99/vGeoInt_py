@@ -145,7 +145,12 @@ def read_pass(items, grid):
 def heights(bbox, grid):
     items, _ = pc.search(SimpleNamespace(collection="cop-dem-glo-30", start=None, end=None, platform=None,
                                          max_cloud=None), bbox, 50)
-    return sea.read_many(items, [("data", 30, "bilinear")], grid)[0]
+    return join_tiles(sea.read_many(items, [("data", 30, "bilinear")], grid)[0])
+
+
+def join_tiles(dem):
+    """Fills the line without data between two tiles, which would look like a trench; the sea (wide) stays 0."""
+    return np.where(dem == 0, cv2.morphologyEx(dem, cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8)), dem)
 
 
 # ---------------------------------------------------------------------- output

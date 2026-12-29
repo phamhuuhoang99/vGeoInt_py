@@ -145,6 +145,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Mô hình AI cho ảnh Sentinel-1 là tùy chọn, cần gói AI và file <i>ship_sentinel1_ai2.pth</i>.",
         "Chỉ tìm tàu lớn (từ khoảng 100 m). Kết quả từng ngày đưa được sang Lập báo cáo tin.",
     ],
+    "FireMonitorDialog": [
+        "Khu vực đất liền (tối đa 50 × 50 km) và thời gian giám sát, dài nhất một năm.",
+        "Không cần tài khoản, cần Internet: điểm cháy của VIIRS, MODIS và ảnh Sentinel-2 được tự tải về.",
+        "7 ngày gần nhất dùng VIIRS (375 m); trước đó dùng MODIS (1 km), số liệu ra chậm khoảng 10 đến 20 ngày.",
+    ],
     "FloodMonitorDialog": [
         "Khu vực đất liền (tối đa 50 × 50 km), thời gian giám sát và một khoảng thời gian khô để so sánh.",
         "Không cần tài khoản, cần Internet: ảnh radar Sentinel-1 được tự tải về, chụp được qua mây và ban đêm.",
@@ -227,7 +232,7 @@ ANCHORS: dict[str, str] = {
     "SatelliteTrajectoryDialog": "edits:input_dir", "TankObjectDialog": "edits:source",
     "AircraftObjectDialog": "edits:source",
     "IntelReportDialog": "image_combo", "SeaMonitorDialog": "area_edit",
-    "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
+    "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo",
     "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "PostsDialog": "target_spin",
 }

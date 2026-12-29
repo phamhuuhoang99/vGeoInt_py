@@ -63,6 +63,7 @@ DEFAULT_TYPE = "Đối tượng"
 TIMELINE_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Số tàu", "Xuất hiện", "Rời đi", "Ghi chú"]
 ALERT_HEADERS = ["Thời gian chụp", "Ảnh", "Vùng", "Trong vùng", "Vào vùng", "Rời vùng", "Ghi chú"]
 FLOOD_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Ngập (ha)", "Tăng, giảm (ha)", "Ruộng ngập (ha)", "Ghi chú"]
+FIRE_HEADERS = ["Thời gian", "Nguồn", "Quan sát được", "Điểm cháy", "Đã cháy (ha)", "Cháy thêm (ha)", "Ghi chú"]
 MAX_NUMBERED = 300  # more numbers than this only hide the map
 
 
@@ -75,6 +76,7 @@ class Template:
     timeline_headers: tuple = tuple(TIMELINE_HEADERS)
     timeline_text: str = ("Số tàu xuất hiện, rời đi được tính bằng cách so vị trí (trong phạm vi 500 m) với lượt trước "
                           "của cùng loại ảnh, không phải nhận dạng từng tàu.")
+    timeline_unit: str = "lượt chụp"
 
 
 TEMPLATES = {
@@ -87,6 +89,11 @@ TEMPLATES = {
                       "Khu vực theo dõi", tuple(FLOOD_HEADERS),
                       "Diện tích ngập là phần đất có nước so với thời gian khô; cột tăng, giảm so với lượt trước, trên "
                       "phần đất cả hai lượt cùng chụp được. Radar không thấy nước trong khu dân cư và dưới tán cây."),
+    "fire": Template("Cháy", "Kết quả theo dõi tình hình cháy bằng ảnh vệ tinh", "điểm cháy, vùng cháy",
+                     "Khu vực theo dõi", tuple(FIRE_HEADERS),
+                     "Điểm cháy là ô ảnh có nhiệt độ cao bất thường, một đám cháy có thể gồm nhiều điểm; diện tích đã cháy "
+                     "là phần đất mất lớp phủ so với ảnh trước thời gian giám sát. Vệ tinh có thể bỏ sót đám cháy nhỏ, "
+                     "cháy dưới mây hoặc cháy giữa hai lượt bay.", "lượt quan sát"),
     "alert": Template("Vùng cảnh báo", "Kết quả theo dõi các đối tượng trong vùng cảnh báo", "đối tượng",
                       "Khu vực theo dõi", tuple(ALERT_HEADERS),
                       "Cột vào vùng gồm cả đối tượng mới xuất hiện, cột rời vùng gồm cả đối tượng không còn thấy, so với "
@@ -604,10 +611,10 @@ def _timeline_blocks(report: Report, section: int, number: int) -> list:
         blocks.append(Paragraph(f"{section}. Diễn biến trong thời gian giám sát", "heading"))
         first, last = report.timeline[0][0].split()[0], report.timeline[-1][0].split()[0]
         blocks.append(Paragraph(
-            f"Từ ngày {first} đến ngày {last} có {len({tuple(r[:2]) for r in report.timeline})} lượt chụp. Số liệu trong bảng là kết quả phát "
+            f"Từ ngày {first} đến ngày {last} có {len({tuple(r[:2]) for r in report.timeline})} {template.timeline_unit}. Số liệu trong bảng là kết quả phát "
             f"hiện tự động. {template.timeline_text}"
             + (f" {report.timeline_note}" if report.timeline_note else ""), "body"))
-        blocks.append(Paragraph(f"Bảng {number}. Kết quả từng lượt chụp", "caption"))
+        blocks.append(Paragraph(f"Bảng {number}. Kết quả từng {template.timeline_unit}", "caption"))
         blocks.append(Table(list(template.timeline_headers), report.timeline, [19, 15, 12, 9, 11, 9, 25], "clccccl"))
     return blocks
 

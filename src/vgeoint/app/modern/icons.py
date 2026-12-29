@@ -97,6 +97,7 @@ ICON_BY_TEXT = {
     "Tải ảnh từ Google Earth Engine...": "globe_down",
     "Giám sát biển bằng ảnh miễn phí...": "ship",
     "Giám sát ngập lụt bằng ảnh radar miễn phí...": "flood",
+    "Giám sát cháy bằng ảnh vệ tinh miễn phí...": "fire",
     "Vùng cảnh báo...": "alert_zone",
     "Tọa độ VN-2000, UTM, MGRS...": "coordinates",
     "Nhiều điểm đứng chân...": "posts",

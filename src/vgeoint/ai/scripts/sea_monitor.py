@@ -178,7 +178,10 @@ def read_many(items, requests, grid, offsets=None):
     out = [np.zeros((grid.height, grid.width), np.float32) for _ in requests]
     for (band, scene, (r0, r1), resample), a in zip(places, run_parallel(jobs)):
         way = cv2.INTER_NEAREST if resample == "near" else cv2.INTER_LINEAR
-        a = cv2.resize(a, (grid.width, r1 - r0), interpolation=way)
+        if a.shape != (r1 - r0, grid.width):
+            seen = cv2.resize((a > 0).astype(np.float32), (grid.width, r1 - r0), interpolation=way)
+            a = cv2.resize(a, (grid.width, r1 - r0), interpolation=way)
+            a[seen < 0.999] = 0  # mixed with "no data" at the edge of a scene: the next scene fills it
         if offsets and offsets[scene]:
             a = np.where(a > 0, np.maximum(a - offsets[scene], 1), 0)
         target = out[band][r0:r1]

@@ -258,3 +258,12 @@ def test_menu_action(window):
     dialog = window.findChildren(FloodMonitorDialog)[-1]
     assert dialog.isVisible()
     dialog.close()
+
+
+def test_no_trench_between_height_tiles():
+    from vgeoint.ai.scripts import flood_monitor as fm
+
+    dem = np.full((100, 100), 50, np.float32)
+    dem[:, 40:43], dem[:, 80:] = 0, 0  # edge of two tiles; the sea
+    joined = fm.join_tiles(dem)
+    assert (joined[:, :80] == 50).all() and (joined[:, 80:] == 0).all()

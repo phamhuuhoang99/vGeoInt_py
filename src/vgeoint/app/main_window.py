@@ -1270,6 +1270,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.free_imagery_act: mc.free_imagery,
             mb.sea_monitor_act: mc.sea_monitor,
             mb.flood_monitor_act: mc.flood_monitor,
+            mb.fire_monitor_act: mc.fire_monitor,
             mb.alert_zones_act: mc.alert_zones,
             mb.coordinates_act: mc.coordinates,
             mb.terrain_act: mc.terrain,
