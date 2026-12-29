@@ -199,7 +199,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         theme.bind(self, TOOL_BUTTON_STYLE + MENU_BAR_STYLE)  # Hiện đại: stylesheet chung của chủ đề
 
         # Thiết lập map tool mặc định
-        self.map_canvas.setMapTool(self.tool_identify_feature)
+        self.map_canvas.setMapTool(self.tool_pan_map)  # the C++ app starts with Chọn đối tượng
 
         # Hệ tọa độ mặc định ban đầu
         epsg_id = int(settings().value("MapCanvas/EPSG", 4326))
@@ -1270,6 +1270,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.free_imagery_act: mc.free_imagery,
             mb.sea_monitor_act: mc.sea_monitor,
             mb.flood_monitor_act: mc.flood_monitor,
+            mb.alert_zones_act: mc.alert_zones,
+            mb.terrain_act: mc.terrain,
             mb.uav_trajectory_act: mc.uav_trajectory,
             mb.object_tank_act: mc.object_tank,
             mb.object_aircraft_act: mc.object_aircraft,

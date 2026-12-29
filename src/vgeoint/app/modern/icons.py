@@ -73,6 +73,7 @@ ICON_BY_TEXT = {
     "Phân tích thành phần chính (PCA)": "chart_multiple",
     "Phát hiện thay đổi": "compare",
     "Phát hiện biến động": "earth",
+    "Phân tích địa hình...": "terrain",
     "Theo dõi đối tượng": "video",
     "Theo dõi tàu thuyền": "ship",
     "Theo dõi phương tiện": "car",
@@ -87,7 +88,7 @@ ICON_BY_TEXT = {
     "Đo độ dài": "ruler",
     "Đo diện tích": "resize",
     # Phát hiện đối tượng, quỹ đạo, ảnh vệ tinh
-    "Xe tăng...": "truck",
+    "Xe tăng...": "tank",
     "Máy bay...": "airplane",
     "Tàu thuyền...": "ship",
     "Phát hiện quỹ đạo trên ảnh UAV...": "takeoff",
@@ -96,6 +97,7 @@ ICON_BY_TEXT = {
     "Tải ảnh từ Google Earth Engine...": "globe_down",
     "Giám sát biển bằng ảnh miễn phí...": "ship",
     "Giám sát ngập lụt bằng ảnh radar miễn phí...": "flood",
+    "Vùng cảnh báo...": "alert_zone",
     # Trợ giúp
     "Thông tin chương trình": "info",
     "Liên hệ": "call",

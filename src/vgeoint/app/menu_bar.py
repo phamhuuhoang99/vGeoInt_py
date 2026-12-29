@@ -128,6 +128,7 @@ class MenuBar:
         self.pca_act = _action("Band.svg", "Phân tích thành phần chính (PCA)", m)
         self.change_detection_act = _action("ChangeDetection.svg", "Phát hiện thay đổi", m)
         self.motion_detection_act = _action("LandCoverChange.svg", "Phát hiện biến động", m)
+        self.terrain_act = _action("mActionElevationProfile.svg", "Phân tích địa hình...", m)
         self.object_tracking_act = _action("tracking.svg", "Theo dõi đối tượng", m)
         self.ship_detection_act = _action("ship_detection.svg", "Phát hiện tàu thuyền", m)
         self.ship_tracking_act = _action("Engine/Warship.svg", "Theo dõi tàu thuyền", m)
@@ -153,6 +154,7 @@ class MenuBar:
             self.pca_act,
             self.change_detection_act,
             self.motion_detection_act,
+            self.terrain_act,
             self.object_tracking_act,
             self.ship_tracking_act,
             self.vehicle_tracking_act,
@@ -202,6 +204,8 @@ class MenuBar:
         self.flood_monitor_act = _action("ChangeDetection.svg", "Giám sát ngập lụt bằng ảnh radar miễn phí...",
                                          self.satellite_menu)
         self.satellite_menu.addAction(self.flood_monitor_act)
+        self.alert_zones_act = _action("mIconWarning.svg", "Vùng cảnh báo...", self.satellite_menu)
+        self.satellite_menu.addAction(self.alert_zones_act)
         self.satellite_menu.addSeparator()
         # Online basemaps: viewed on the map only (their terms do not allow saving the imagery).
         self.basemap_menu = self.satellite_menu.addMenu(get_icon("Earth.svg"), "Ảnh nền trực tuyến (chỉ xem)")

@@ -150,6 +150,16 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Thời gian khô nên ngay trước đợt mưa lũ, dài ít nhất 40 ngày, chưa có ngập.",
         "Kết quả từng ngày đưa được sang Lập báo cáo tin.",
     ],
+    "AlertZonesDialog": [
+        "Chọn kết quả, rồi vẽ vùng trên bản đồ: kết quả hiện ngay. Vùng được giữ lại cho lần sau.",
+        "Các lần Giám sát biển đã chạy có sẵn trong danh sách. File khác: summary.json, hoặc file điểm của các công cụ quỹ đạo và theo dõi (.shp, .geojson).",
+        "Kết quả phải có tọa độ địa lý; ảnh UAV không có tọa độ thì không xét được.",
+    ],
+    "TerrainDialog": [
+        "Khu vực tối đa 100 × 100 km. Độ cao Copernicus 30 m được tự tải về, không cần tài khoản, cần Internet.",
+        "Không có Internet: dùng file độ cao (DEM) của bạn, có hệ tọa độ, đơn vị mét.",
+        "Phân tích khu vực trước, sau đó mới chọn điểm đứng chân hoặc vẽ đường mặt cắt trên bản đồ.",
+    ],
     # ---- Phát hiện đối tượng / quỹ đạo
     "UavTrajectoryDialog": [
         "1 thư mục ảnh UAV chụp liên tiếp (ít nhất 2 ảnh: .tif, .jpg, .png) và thư mục lưu kết quả.",
@@ -202,7 +212,8 @@ ANCHORS: dict[str, str] = {
     "SatelliteTrajectoryDialog": "edits:input_dir", "TankObjectDialog": "edits:source",
     "AircraftObjectDialog": "edits:source",
     "IntelReportDialog": "image_combo", "SeaMonitorDialog": "area_edit",
-    "FloodMonitorDialog": "area_edit",
+    "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
+    "AlertZonesDialog": "source_combo",
 }
 
 

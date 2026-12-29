@@ -600,7 +600,7 @@ def run(args):
         writer = csv.DictWriter(f, rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
-    summary = {"region": args.region, "start": args.start, "end": args.end, "coast_m": args.coast,
+    summary = {"region": args.region, "area": getattr(args, "area", ""), "start": args.start, "end": args.end, "coast_m": args.coast,
                "min_length_m": args.min_length,
                "ships": os.path.abspath(ships_path), "passes": rows}
     with open(os.path.join(args.output, "summary.json"), "w", encoding="utf-8") as f:
@@ -629,6 +629,7 @@ def main():
     parser.add_argument("--sensors", default="s1,s2")
     parser.add_argument("--max_passes", type=int, default=8, help="Images analysed per sensor")
     parser.add_argument("--coast", type=int, default=200, help="Strip along the coast left out (m)")
+    parser.add_argument("--area", default="", help="Name of the region, kept with the result")
     parser.add_argument("--min_length", type=int, default=60, help="Shorter objects are not counted (m)")
     parser.add_argument("--ai_model", default="", help="Weights of sea_ai.py: Sentinel-1 is also searched with it")
     parser.add_argument("--ai_python", default=sys.executable, help="Python with PyTorch, for the model")

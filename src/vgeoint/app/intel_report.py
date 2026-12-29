@@ -59,6 +59,7 @@ TYPE_NAMES = {
 }
 DEFAULT_TYPE = "Đối tượng"
 TIMELINE_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Số tàu", "Xuất hiện", "Rời đi", "Ghi chú"]
+ALERT_HEADERS = ["Thời gian chụp", "Ảnh", "Vùng", "Trong vùng", "Vào vùng", "Rời vùng", "Ghi chú"]
 FLOOD_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Ngập (ha)", "Tăng, giảm (ha)", "Ruộng ngập (ha)", "Ghi chú"]
 MAX_NUMBERED = 300  # more numbers than this only hide the map
 
@@ -84,6 +85,10 @@ TEMPLATES = {
                       "Khu vực theo dõi", tuple(FLOOD_HEADERS),
                       "Diện tích ngập là phần đất có nước so với thời gian khô; cột tăng, giảm so với lượt trước, trên "
                       "phần đất cả hai lượt cùng chụp được. Radar không thấy nước trong khu dân cư và dưới tán cây."),
+    "alert": Template("Vùng cảnh báo", "Kết quả theo dõi các đối tượng trong vùng cảnh báo", "đối tượng",
+                      "Khu vực theo dõi", tuple(ALERT_HEADERS),
+                      "Cột vào vùng gồm cả đối tượng mới xuất hiện, cột rời vùng gồm cả đối tượng không còn thấy, so với "
+                      "lượt trước. Giữa hai lượt chụp không biết được đối tượng có vào vùng rồi ra hay không."),
 }
 
 
@@ -194,6 +199,7 @@ def read_targets(layer: QgsVectorLayer) -> list[Target]:
     id_field = _first(names, ID_FIELD_TYPES)
     length_field = _first(names, ("length_m",))
     area_field = _first(names, ("dien_tich_ha",))
+    alert_field = _first(names, ("canh_bao",))  # Vùng cảnh báo
     default_type = ID_FIELD_TYPES[id_field.lower()] if id_field else DEFAULT_TYPE
     track_field = _first(names, TRACK_FIELDS)
     if track_field is None and id_field and _first(names, ("date_mark",)):
@@ -230,6 +236,8 @@ def read_targets(layer: QgsVectorLayer) -> list[Target]:
         length = _number(feature[length_field]) if length_field else None
         area = _number(feature[area_field]) if area_field else None
         size = f"Dài khoảng {length:.0f} m" if length else f"Rộng khoảng {area:.0f} ha" if area else ""
+        alert = _text(feature[alert_field]) if alert_field else ""
+        size = ". ".join(t for t in (alert[:1].upper() + alert[1:], size) if t)
         target = Target(
             (layer.id(), feature.id()), name[:1].upper() + name[1:], position, kind,
             _number(feature[conf_field]) if conf_field else None,
@@ -537,7 +545,7 @@ def build_blocks(report: Report) -> list:
         blocks.append(Paragraph(f"{section}. Diễn biến trong thời gian giám sát", "heading"))
         first, last = report.timeline[0][0].split()[0], report.timeline[-1][0].split()[0]
         blocks.append(Paragraph(
-            f"Từ ngày {first} đến ngày {last} có {len(report.timeline)} lượt chụp. Số liệu trong bảng là kết quả phát "
+            f"Từ ngày {first} đến ngày {last} có {len({tuple(r[:2]) for r in report.timeline})} lượt chụp. Số liệu trong bảng là kết quả phát "
             f"hiện tự động. {template.timeline_text}"
             + (f" {report.timeline_note}" if report.timeline_note else ""), "body"))
         blocks.append(Paragraph(f"Bảng {3 if targets else 1}. Kết quả từng lượt chụp", "caption"))

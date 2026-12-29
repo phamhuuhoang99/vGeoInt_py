@@ -195,3 +195,17 @@ def add_minimize_button(dialog):
         dialog.setWindowFlag(Qt.WindowType.WindowMinimizeButtonHint, True)
         _Minimizer(dialog)
     return dialog
+
+
+def minimize(dialog):
+    """As a click on the "_". Without that button the dialog stays where it is."""
+    minimizer = dialog.findChild(_Minimizer)
+    if minimizer is not None:
+        minimizer.collapse()
+
+
+def restore(dialog):
+    """The dialog in front again, if it was put away."""
+    minimizer = dialog.findChild(_Minimizer)
+    if minimizer is not None and minimizer.bar is not None:
+        minimizer.expand()

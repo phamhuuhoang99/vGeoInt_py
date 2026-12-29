@@ -32,6 +32,12 @@ def notify_success(title: str, text: str, path: str | None = None):
     bar.pushMessage(title, text, Qgis.MessageLevel.Success, DURATION)
 
 
+def notify_info(title: str, text: str):
+    bar = _message_bar()
+    if bar is not None:
+        bar.pushMessage(title, text, Qgis.MessageLevel.Info, DURATION)
+
+
 def notify_failure(title: str, text: str):
     bar = _message_bar()
     if bar is not None:

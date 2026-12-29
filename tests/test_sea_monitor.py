@@ -415,7 +415,7 @@ from vgeoint.ai.scripts._events import progress, result
 gdal.UseExceptions()
 p = argparse.ArgumentParser()
 for k in ("--region", "--start", "--end", "--sensors", "--max_passes", "--coast", "--min_length", "--output",
-          "--ai_model", "--ai_python"):
+          "--ai_model", "--ai_python", "--area"):
     p.add_argument(k)
 a = p.parse_args()
 json.dump(sys.argv[1:], open(os.environ["SEA_ARGS"], "w"))

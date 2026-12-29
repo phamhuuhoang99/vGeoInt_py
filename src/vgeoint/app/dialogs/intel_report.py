@@ -257,7 +257,10 @@ class IntelReportDialog(QDialog):
         for layer in layers:
             if not rep.can_report(layer):
                 continue
-            item = QListWidgetItem(f"{layer.name()} ({layer.featureCount()})")
+            count = layer.featureCount()
+            if count < 0:  # SQLite can fail to count when several layers of the same GeoPackage are open
+                count = sum(1 for _ in layer.getFeatures())
+            item = QListWidgetItem(f"{layer.name()} ({count})")
             item.setData(Qt.ItemDataRole.UserRole, layer.id())
             item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
             checked = self._layer_checks.get(layer.id(), rep.is_detection_layer(layer))
@@ -280,13 +283,14 @@ class IntelReportDialog(QDialog):
 
     def prefill(self, image, targets, source: str, image_date: str, area: str, timeline: list[list[str]],
                 timeline_note: str = "", template: str = "sea", assessment: str = ""):
-        """Report on one image of Giám sát biển / ngập lụt: only its ships / flooded zones are ticked."""
+        """Report on one image of Giám sát biển / ngập lụt / Vùng cảnh báo (`image` None: no image): only the layer
+        `targets` is ticked."""
         for i in range(self.layer_list.count()):
             layer_id = self.layer_list.item(i).data(Qt.ItemDataRole.UserRole)
             self._layer_checks[layer_id] = layer_id == targets.id()
         self.reload_layers()
         self.template_combo.setCurrentIndex(self.template_combo.findData(template))
-        self.image_combo.setCurrentIndex(self.image_combo.findData(image.id()))
+        self.image_combo.setCurrentIndex(self.image_combo.findData(image.id() if image is not None else ""))
         self.source_edit.setText(source)
         self.image_date_edit.setText(image_date)
         self.area_edit.setText(area)

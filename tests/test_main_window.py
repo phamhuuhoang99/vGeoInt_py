@@ -420,9 +420,9 @@ def test_start_editing_without_vector_layers_warns(window):
 
 
 def test_active_map_tool_button_is_checked(window):
-    assert window.tool_identify_feature.action().isChecked()
-    window.map_canvas.setMapTool(window.tool_pan_map)
-    assert window.tool_pan_map.action().isChecked() and not window.tool_identify_feature.action().isChecked()
+    assert window.tool_pan_map.action().isChecked()
+    window.map_canvas.setMapTool(window.tool_identify_feature)
+    assert window.tool_identify_feature.action().isChecked() and not window.tool_pan_map.action().isChecked()
     assert "QToolButton:checked" in window.styleSheet()
 
 
@@ -437,7 +437,7 @@ def test_satellite_menu_opens_gee_dialog(window, monkeypatch):
     mb = window.menu_bar_
     assert [a.text() for a in mb.satellite_menu.actions() if not a.isSeparator()] == [
         "Tải ảnh miễn phí (không cần tài khoản)...", "Tải ảnh từ Google Earth Engine...",
-        "Giám sát biển bằng ảnh miễn phí...", "Giám sát ngập lụt bằng ảnh radar miễn phí...",
+        "Giám sát biển bằng ảnh miễn phí...", "Giám sát ngập lụt bằng ảnh radar miễn phí...", "Vùng cảnh báo...",
         "Ảnh nền trực tuyến (chỉ xem)",
     ]
     assert mb.google_earth_engine_act not in mb.tool_menu.actions()
@@ -500,3 +500,8 @@ def test_basemap_on_empty_map_zooms_to_viet_nam(window):
     to_wgs84 = QgsCoordinateTransform(canvas.mapSettings().destinationCrs(), WGS84, QgsProject.instance())
     extent = to_wgs84.transformBoundingBox(canvas.extent())
     assert extent.contains(VIET_NAM) and extent.height() < 30
+
+
+def test_starts_with_the_pan_tool(window):
+    assert window.map_canvas.mapTool() is window.tool_pan_map
+    assert window.menu_bar_.pan_map_act.isChecked() and not window.menu_bar_.cursor_click_act.isChecked()

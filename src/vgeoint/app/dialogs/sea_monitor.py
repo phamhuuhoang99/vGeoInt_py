@@ -222,6 +222,10 @@ class SeaMonitorDialog(QDialog):
         self.show_btn = QPushButton("Xem trên bản đồ", self)
         self.show_btn.setToolTip("Hộp thoại thu nhỏ xuống góc dưới bên phải để nhìn bản đồ; bấm vào ngày chụp cũng được")
         self.show_btn.clicked.connect(self._show_clicked)
+        self.alert_btn = QPushButton("Vùng cảnh báo...", self)
+        self.alert_btn.setToolTip("Vẽ một vùng trên bản đồ để biết tàu nào ở trong, mới vào hoặc đã rời vùng")
+        self.alert_btn.clicked.connect(self._alert_clicked)
+        self.alert_btn.setVisible(self.result_key == "ships")
         self.report_btn = QPushButton("Lập báo cáo tin...", self)
         self.report_btn.setToolTip("Báo cáo tin của lượt chụp đang chọn, kèm bảng diễn biến cả thời gian giám sát")
         self.report_btn.clicked.connect(self._report_clicked)
@@ -232,6 +236,7 @@ class SeaMonitorDialog(QDialog):
         row.addWidget(self.open_btn)
         row.addStretch(1)
         row.addWidget(self.show_btn)
+        row.addWidget(self.alert_btn)
         row.addWidget(self.report_btn)
         v.addLayout(row)
         note = QLabel(self.note, self)
@@ -255,7 +260,7 @@ class SeaMonitorDialog(QDialog):
         self.stop_btn.clicked.connect(self.stop)
         close_btn = QPushButton("Đóng", self)
         close_btn.clicked.connect(self.close)
-        for button in (self.open_btn, self.show_btn, self.report_btn, self.stop_btn, close_btn):
+        for button in (self.open_btn, self.show_btn, self.alert_btn, self.report_btn, self.stop_btn, close_btn):
             button.setAutoDefault(False)
 
         left = QVBoxLayout()
@@ -404,6 +409,8 @@ class SeaMonitorDialog(QDialog):
         usable = p is not None and not p["reason"] and bool(p["picture"])
         self.show_btn.setEnabled(p is not None and bool(p["picture"]))
         self.report_btn.setEnabled(usable)
+        self.alert_btn.setEnabled(self.map_canvas is not None and self.summary is not None
+                                  and any(not q["reason"] for q in self.summary["passes"]))
 
     # -------------------------------------------------------------------- run
     def _browse(self, *_):
@@ -432,7 +439,7 @@ class SeaMonitorDialog(QDialog):
     def _script_options(self) -> list[str]:
         sensors = [key for key, check in (("s1", self.s1_check), ("s2", self.s2_check)) if check.isChecked()]
         return ["--sensors", ",".join(sensors), "--coast", str(self.coast_spin.value()),
-                "--min_length", str(self.length_spin.value()), *(
+                "--min_length", str(self.length_spin.value()), f"--area={self.area_edit.text().strip()}", *(
                     ["--ai_model", str(model_path(AI_MODEL)), "--ai_python", python_for("ai")]
                     if self.ai_check.isChecked() else [])]
 
@@ -650,6 +657,21 @@ class SeaMonitorDialog(QDialog):
         self.map_canvas.refresh()
         self._shown_row = self.table.currentRow()
         return True
+
+    def _alert_clicked(self, *_):
+        """Vùng cảnh báo on the result shown here, which makes room for it."""
+        from vgeoint.app.dialogs._input_notes import add_input_note
+        from vgeoint.app.dialogs.alert_zones import AlertZonesDialog
+
+        for other in self.parentWidget().findChildren(AlertZonesDialog) if self.parentWidget() is not None else ():
+            other.close()
+        dialog = AlertZonesDialog(self.parentWidget(), self.map_canvas, None)
+        add_input_note(dialog)
+        add_minimize_button(dialog)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.collapse()
+        dialog.set_source(str(Path(self.summary[self.result_key]).parent / "summary.json"))
+        dialog.show()
 
     def _report_clicked(self, *_):
         p = self.selected_pass()
