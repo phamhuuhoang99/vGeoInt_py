@@ -39,6 +39,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from vgeoint.app import intel_report as rep
+from vgeoint.app import report_sections
 from vgeoint.app.dialogs._feedback import notify_success
 from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.utils import get_icon, settings
@@ -48,6 +49,19 @@ SETTINGS_GROUP = "IntelReport"
 SECRECY_LEVELS = ("", "MẬT", "TỐI MẬT", "TUYỆT MẬT")
 COL_TYPE, COL_LAT, COL_LON, COL_CONF, COL_NOTE = range(5)
 HEADERS = ["Loại", "Vĩ độ", "Kinh độ", "Độ tin cậy", "Ghi chú"]
+
+
+def open_section_report(parent, map_canvas, keys: list[str]):
+    """The report on results of the terrain tools alone, from the button of such a tool."""
+    from vgeoint.app.dialogs._input_notes import add_input_note
+
+    dialog = IntelReportDialog(parent, map_canvas, None)
+    add_input_note(dialog)
+    add_minimize_button(dialog)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    dialog.prefill_sections(keys)
+    dialog.show()
+    return dialog
 
 
 class IntelReportDialog(QDialog):
@@ -63,6 +77,7 @@ class IntelReportDialog(QDialog):
         self._notes: dict[tuple, str] = {}
         self._excluded: set[tuple] = set()
         self._layer_checks: dict[str, bool] = {}
+        self._section_checks: dict[str, bool] = {}
         self._loading = False
         self.timeline: list[list[str]] = []  # from Giám sát biển
         self.timeline_note = ""
@@ -81,6 +96,12 @@ class IntelReportDialog(QDialog):
         self.layer_list.itemChanged.connect(self._layer_checked)
         layers_box = QGroupBox("Lớp kết quả phát hiện", self)
         QVBoxLayout(layers_box).addWidget(self.layer_list)
+
+        self.section_list = QListWidget(self)
+        self.section_list.setMaximumHeight(90)
+        self.section_list.itemChanged.connect(self._section_checked)
+        self.sections_box = QGroupBox("Kết quả địa hình, cơ động, quan sát đưa vào báo cáo", self)
+        QVBoxLayout(self.sections_box).addWidget(self.section_list)
 
         self.table = QTableWidget(0, len(HEADERS), self)
         self.table.setHorizontalHeaderLabels(HEADERS)
@@ -197,6 +218,7 @@ class IntelReportDialog(QDialog):
         columns = QHBoxLayout()
         columns.addWidget(left, 4)
         right = QVBoxLayout()
+        right.addWidget(self.sections_box)
         right.addWidget(layers_box)
         right.addWidget(targets_box, 1)
         columns.addLayout(right, 6)
@@ -228,6 +250,8 @@ class IntelReportDialog(QDialog):
         for key, text in (("ParentAgency", self.parent_agency_edit.text()), ("Agency", self.agency_edit.text()),
                           ("Place", self.place_edit.text()), ("Template", self.template_combo.currentData()),
                           ("Folder", self.folder_edit.text())):
+            if text == "terrain":  # chosen by the button of a terrain tool, not for the next reports
+                continue
             s.setValue(f"{SETTINGS_GROUP}/{key}", text)
 
     def _disconnect(self, *_):
@@ -255,7 +279,7 @@ class IntelReportDialog(QDialog):
         self._loading = True
         self.layer_list.clear()
         for layer in layers:
-            if not rep.can_report(layer):
+            if not rep.can_report(layer) or report_sections.of_a_tool(layer):
                 continue
             count = layer.featureCount()
             if count < 0:  # SQLite can fail to count when several layers of the same GeoPackage are open
@@ -266,13 +290,22 @@ class IntelReportDialog(QDialog):
             checked = self._layer_checks.get(layer.id(), rep.is_detection_layer(layer))
             item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
             self.layer_list.addItem(item)
+        self.section_list.clear()
+        for section in report_sections.on_map():
+            item = QListWidgetItem(section.name)
+            item.setData(Qt.ItemDataRole.UserRole, section.key)
+            item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if self._section_checks.get(section.key, True) else Qt.CheckState.Unchecked)
+            self.section_list.addItem(item)
+        self.sections_box.setVisible(self.section_list.count() > 0)
         self._loading = False
 
         current = self.image_combo.currentData()
         self.image_combo.blockSignals(True)
         self.image_combo.clear()
         for layer in layers:
-            if isinstance(layer, QgsRasterLayer) and layer.isValid() and os.path.isfile(layer.source().split("|")[0]):
+            if isinstance(layer, QgsRasterLayer) and layer.isValid() \
+                    and os.path.isfile(layer.source().split("|")[0]) and not report_sections.of_a_tool(layer):
                 self.image_combo.addItem(layer.name(), layer.id())
         self.image_combo.addItem("(Không có)", "")
         self.image_combo.setCurrentIndex(max(0, self.image_combo.findData(current) if current else 0))
@@ -298,6 +331,24 @@ class IntelReportDialog(QDialog):
         self.timeline_check.setVisible(bool(timeline))
         if assessment:
             self.assessment_edit.setPlainText(assessment)
+
+    def prefill_sections(self, keys: list[str]):
+        """Only these results of the terrain tools, no detected targets."""
+        for i in range(self.layer_list.count()):
+            self._layer_checks[self.layer_list.item(i).data(Qt.ItemDataRole.UserRole)] = False
+        for section in report_sections.on_map():
+            self._section_checks[section.key] = section.key in keys
+        self.reload_layers()
+        self.template_combo.setCurrentIndex(self.template_combo.findData("terrain"))
+
+    def _section_checked(self, item: QListWidgetItem, *_):
+        if not self._loading:
+            self._section_checks[item.data(Qt.ItemDataRole.UserRole)] = item.checkState() == Qt.CheckState.Checked
+            self._update_count()
+
+    def checked_sections(self) -> list[report_sections.Section]:
+        """Read again from the map: the tools may have gone on since."""
+        return [s for s in report_sections.on_map() if self._section_checks.get(s.key, True)]
 
     def _layer_checked(self, item: QListWidgetItem, *_):
         if self._loading:
@@ -375,8 +426,13 @@ class IntelReportDialog(QDialog):
                 for t in self.targets if t.key not in self._excluded]
 
     def _update_count(self, *_):
-        report = rep.Report(template=self.template_combo.currentData(), targets=self.report_targets())
+        sections = self.checked_sections()
+        report = rep.Report(template=self.template_combo.currentData(), targets=self.report_targets(), sections=sections,
+                            detection=bool(self.checked_layers()) or not sections)
         self.count_label.setText(rep.summary(report))
+        for widget in (self.table, self.type_btn, self.image_combo, self.source_edit, self.image_date_edit, self.extent_combo,
+                       self.number_check):  # they are about the detected targets
+            widget.setEnabled(report.detection)
 
     # ----------------------------------------------------------------- report
     def _targets_extent(self, targets, crs) -> QgsRectangle:
@@ -424,17 +480,18 @@ class IntelReportDialog(QDialog):
         return layers
 
     def make_report(self):
-        """(report, map sheet); None after a message when something is missing."""
-        if not self.checked_layers():
-            QMessageBox.warning(self, TITLE, "Chưa chọn lớp kết quả phát hiện nào.")
+        """(report, map sheet or None without detected targets); None after a message when something is missing."""
+        sections, detection = self.checked_sections(), bool(self.checked_layers())
+        if not detection and not sections:
+            QMessageBox.warning(self, TITLE, "Chưa chọn lớp kết quả phát hiện hoặc kết quả địa hình nào.")
             return None
         targets = self.report_targets()
         crs = self.map_canvas.mapSettings().destinationCrs()
         try:
-            extent = self.map_extent(targets, crs)
+            extent = self.map_extent(targets, crs) if detection else QgsRectangle()
         except QgsCsException:
             extent = QgsRectangle()
-        if extent.isEmpty() or not extent.isFinite():
+        if detection and (extent.isEmpty() or not extent.isFinite()):
             QMessageBox.warning(self, TITLE, "Không xác định được phạm vi tờ bản đồ. Hãy chọn phạm vi khác.")
             return None
         day = self.day_edit.date()
@@ -447,13 +504,16 @@ class IntelReportDialog(QDialog):
             number=self.number_edit.text().strip(), place=self.place_edit.text().strip(), day=day.toPyDate(),
             area=self.area_edit.text().strip(), source=self.source_edit.text().strip(),
             image_date=self.image_date_edit.text().strip(),
-            extent_text=rep.extent_text(extent, crs) if geographic else "",
+            extent_text=rep.extent_text(extent, crs) if geographic and detection else "",
             assessment=self.assessment_edit.toPlainText(), targets=targets,
             timeline=self.timeline if self.timeline_check.isChecked() else [],
-            timeline_note=self.timeline_note)
+            timeline_note=self.timeline_note, sections=sections, detection=detection)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
-            sheet = rep.render_sheet(report, self.background_layers(), extent, crs, self.number_check.isChecked())
+            sheet = rep.render_sheet(report, self.background_layers(), extent, crs, self.number_check.isChecked()) \
+                if detection else None
+            for section in sections:
+                report_sections.draw(section, [f"Nguồn: {section.source}"] + rep.agency_lines(report))
         finally:
             QApplication.restoreOverrideCursor()
         return report, sheet
@@ -489,8 +549,12 @@ class IntelReportDialog(QDialog):
     def output_paths(self) -> dict[str, Path]:
         base = Path(self.folder_edit.text().strip()) / self.name_edit.text().strip()
         endings = {"docx": ".docx", "pdf": ".pdf", "png": "_bando.png"}
-        return {key: base.with_name(base.name + endings[key])
-                for key, check in self.format_checks.items() if check.isChecked()}
+        paths = {key: base.with_name(base.name + endings[key])
+                 for key, check in self.format_checks.items() if check.isChecked()}
+        if "png" in paths:  # one picture for each map
+            maps = bool(self.checked_layers()) + sum("profile" not in f for s in self.checked_sections() for f in s.figures)
+            paths |= {f"png{i}": base.with_name(f"{base.name}_bando_{i}.png") for i in range(2, maps + 1)}
+        return paths
 
     def _export_clicked(self, *_):
         self.export_report()
@@ -516,6 +580,8 @@ class IntelReportDialog(QDialog):
         if made is None:
             return []
         report, sheet = made
+        maps = [] if sheet is None else [sheet]
+        maps += [image for s in report.sections for f, (_, image) in zip(s.figures, s.images) if "profile" not in f]
         path = None
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         error = ""
@@ -527,7 +593,7 @@ class IntelReportDialog(QDialog):
                 elif key == "pdf":
                     rep.write_pdf(str(path), report, sheet)
                 else:
-                    path.write_bytes(rep.png_bytes(sheet))
+                    path.write_bytes(rep.png_bytes(maps[int(key.removeprefix("png") or 1) - 1]))
         except PermissionError:
             error = f"Không ghi được {path or self.folder_edit.text()}.\nFile đang mở ở chương trình khác (Word, trình " \
                     "đọc PDF) hoặc thư mục không cho phép ghi."
@@ -540,7 +606,7 @@ class IntelReportDialog(QDialog):
             return []
         self._save_settings()
         first = next(iter(paths.values()))
-        kinds = ", ".join(key.upper() for key in paths)
+        kinds = ", ".join(key.upper() for key, check in self.format_checks.items() if check.isChecked())
         notify_success(TITLE, f"Đã xuất báo cáo ({kinds}), {rep.summary(report).lower()}", str(first))
         QMessageBox.information(self, TITLE, "Đã xuất báo cáo:\n" + "\n".join(
             QDir.toNativeSeparators(str(p)) for p in paths.values()))

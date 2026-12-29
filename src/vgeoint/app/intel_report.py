@@ -43,6 +43,8 @@ from qgis.PyQt.QtGui import (
     QTextDocument,
 )
 
+from vgeoint.app.report_sections import Section
+
 # Set on result layers drawn in pixel coordinates (image without georeferencing): their CRS is a stand-in,
 # so their positions must never be reported as latitude / longitude.
 PIXEL_PROPERTY = "vgeoint/pixel_coordinates"
@@ -89,6 +91,8 @@ TEMPLATES = {
                       "Khu vực theo dõi", tuple(ALERT_HEADERS),
                       "Cột vào vùng gồm cả đối tượng mới xuất hiện, cột rời vùng gồm cả đối tượng không còn thấy, so với "
                       "lượt trước. Giữa hai lượt chụp không biết được đối tượng có vào vùng rồi ra hay không."),
+    "terrain": Template("Địa hình, cơ động, quan sát", "Kết quả phân tích địa hình phục vụ cơ động, quan sát", "mục tiêu",
+                        "Khu vực"),
 }
 
 
@@ -122,6 +126,8 @@ class Report:
     # Giám sát biển / ngập lụt: one row per image of the period (Template.timeline_headers)
     timeline: list[list[str]] = field(default_factory=list)
     timeline_note: str = ""
+    sections: list[Section] = field(default_factory=list)  # of the terrain tools
+    detection: bool = True  # False: only the sections, no image was searched
 
 
 # ------------------------------------------------------------------ positions
@@ -264,6 +270,8 @@ def _lower_first(text: str) -> str:
 def summary(report: Report) -> str:
     """"15 đối tượng: 15 tàu thuyền"."""
     noun = TEMPLATES[report.template].noun
+    if not report.detection:
+        return "Kết quả địa hình: " + "; ".join(s.name for s in report.sections)
     if not report.targets:
         return f"Chưa phát hiện {noun}"
     parts = ", ".join(f"{n} {_lower_first(name)}" for name, n in count_types(report.targets))
@@ -295,6 +303,11 @@ def image_source(layer: QgsRasterLayer) -> str:
 
 
 # ------------------------------------------------------------------ map sheet
+def agency_lines(report: Report) -> list[str]:
+    return [f"{label}: {value}" for label, value in (("Cơ quan phân tích", report.agency),
+                                                     ("Ngày phân tích", f"{report.day:%d/%m/%Y}")) if value]
+
+
 def sheet_lines(report: Report) -> list[str]:
     rows = (
         ("Ảnh vệ tinh", report.source), ("Ngày khai thác ảnh", report.image_date),
@@ -316,14 +329,14 @@ def _fit_extent(extent: QgsRectangle, min_ratio=0.45, max_ratio=0.95) -> tuple[Q
     return QgsRectangle(c.x() - width / 2, c.y() - height / 2, c.x() + width / 2, c.y() + height / 2), ratio
 
 
-def _render_layers(layers, extent, crs, size: QSize) -> QImage:
+def _render_layers(layers, extent, crs, size: QSize, dpi: int = 150) -> QImage:
     project = QgsProject.instance()
     ms = QgsMapSettings()
     ms.setLayers(layers)
     ms.setDestinationCrs(crs)
     ms.setExtent(extent)
     ms.setOutputSize(size)
-    ms.setOutputDpi(150)
+    ms.setOutputDpi(dpi)
     ms.setBackgroundColor(QColor("white"))
     ms.setTransformContext(project.transformContext())
     ms.setPathResolver(project.pathResolver())
@@ -398,19 +411,15 @@ def _draw_targets(p: QPainter, report: Report, frame: QRectF, extent: QgsRectang
     p.restore()
 
 
-def render_sheet(report: Report, layers, extent: QgsRectangle, crs, numbered: bool = True, width: int = 2000) -> QImage:
-    """The report map sheet: title, image facts, framed map with the numbered targets, summary box.
-
-    `layers` are the background layers (top first), without the detection layers: the targets of the report
-    are drawn here, so one that the user left out of the list is not on the map either.
-    """
+def map_frame(title: str, lines: list[str], layers, extent: QgsRectangle, crs, width: int = 2000,
+              dpi: int = 150) -> tuple[QImage, QRectF, QgsRectangle]:
+    """(picture with title, lines and map; frame of the map in it; what the frame shows)."""
     extent, ratio = _fit_extent(extent)
     margin = 16
     body = QFont("Tahoma")
     body.setPixelSize(32)
     title_font = QFont("Tahoma")
     title_font.setBold(True)
-    title = (report.area or TEMPLATES[report.template].label).upper()
     for size in range(60, 27, -2):  # long names: smaller first, wrapped only if still too wide
         title_font.setPixelSize(size)
         if QFontMetricsF(title_font).horizontalAdvance(title) <= width - 2 * margin:
@@ -419,7 +428,6 @@ def render_sheet(report: Report, layers, extent: QgsRectangle, crs, numbered: bo
     text_area = QRectF(margin, 0, width - 2 * margin, 4000)
     title_flags = Qt.AlignmentFlag.AlignHCenter.value | wrap
     text_flags = Qt.AlignmentFlag.AlignLeft.value | wrap
-    lines = sheet_lines(report)
     title_height = QFontMetricsF(title_font).boundingRect(text_area, title_flags, title).height()
     heights = [QFontMetricsF(body).boundingRect(text_area, text_flags, line).height() + 6 for line in lines]
     top = int(margin * 2 + title_height + sum(heights) + 8)
@@ -427,7 +435,7 @@ def render_sheet(report: Report, layers, extent: QgsRectangle, crs, numbered: bo
 
     image = QImage(width, int(frame.bottom()) + 3, QImage.Format.Format_RGB32)
     image.fill(QColor("white"))
-    rendered = _render_layers(layers, extent, crs, frame.size().toSize())
+    rendered = _render_layers(layers, extent, crs, frame.size().toSize(), dpi)
     p = QPainter(image)
     p.setPen(QColor("black"))
     p.setFont(title_font)
@@ -438,6 +446,21 @@ def render_sheet(report: Report, layers, extent: QgsRectangle, crs, numbered: bo
         p.drawText(QRectF(margin, y, width - 2 * margin, height), text_flags, line)
         y += height
     p.drawImage(frame.topLeft(), rendered)
+    p.end()
+    return image, frame, extent
+
+
+def render_sheet(report: Report, layers, extent: QgsRectangle, crs, numbered: bool = True, width: int = 2000) -> QImage:
+    """The report map sheet: title, image facts, framed map with the numbered targets, summary box.
+
+    `layers` are the background layers (top first), without the detection layers: the targets of the report
+    are drawn here, so one that the user left out of the list is not on the map either.
+    """
+    title = (report.area or TEMPLATES[report.template].label).upper()
+    image, frame, extent = map_frame(title, sheet_lines(report), layers, extent, crs, width)
+    margin = 16
+    text_flags = Qt.AlignmentFlag.AlignLeft.value | Qt.TextFlag.TextWordWrap.value
+    p = QPainter(image)
     _draw_targets(p, report, frame, extent, crs, numbered)
     p.setBrush(Qt.BrushStyle.NoBrush)
     p.setPen(QPen(QColor("black"), 2))
@@ -486,13 +509,14 @@ class Table:
 
 @dataclass
 class Picture:
-    pass
+    image: QImage | None = None  # None: the map sheet
+    text: str = "Tờ bản đồ báo cáo tin khu vực trinh sát"
 
 
 def build_blocks(report: Report) -> list:
     """The report below its heading (secrecy, agencies, motto, number), in order."""
     template = TEMPLATES[report.template]
-    noun, targets = template.noun, report.targets
+    targets = report.targets
     d = report.day
     place = f"{report.place}, " if report.place else ""
     blocks: list = [
@@ -501,10 +525,40 @@ def build_blocks(report: Report) -> list:
         Paragraph(template.subtitle, "subtitle"),
         Paragraph("1. Thông tin chung", "heading"),
     ]
-    for label, value in ((template.area_label, report.area), ("Phạm vi", report.extent_text),
-                         ("Nguồn dữ liệu", report.source), ("Thời gian thu nhận ảnh", report.image_date)):
+    facts = [("Phạm vi", report.extent_text), ("Nguồn dữ liệu", report.source), ("Thời gian thu nhận ảnh", report.image_date)]
+    if not report.detection:
+        facts = [("Nguồn dữ liệu", "; ".join(dict.fromkeys(s.source for s in report.sections)))]
+    for label, value in [(template.area_label, report.area), *facts]:
         if value:
             blocks.append(Paragraph(f"- {label}: {value.rstrip('.')}.", "body"))
+    section, tables, figures = 1, 0, 0  # the last numbers in use
+    if report.detection:
+        blocks += _detection_blocks(report)
+        section, tables, figures = 2, 2 if targets else 0, 1
+    if report.detection and report.timeline:
+        section, tables = section + 1, tables + 1
+        blocks += _timeline_blocks(report, section, tables)
+    for part in report.sections:
+        section += 1
+        blocks.append(Paragraph(f"{section}. {part.heading}", "heading"))
+        blocks += [Paragraph(text, "body") for text in part.paragraphs]
+        for table in part.tables:
+            tables += 1
+            blocks.append(Paragraph(f"Bảng {tables}. {table['caption']}", "caption"))
+            blocks.append(Table(table["headers"], table["rows"], table["widths"], table["aligns"]))
+        for caption, image in part.images:
+            figures += 1
+            blocks += [Picture(image, caption), Paragraph(f"Hình {figures}. {caption}", "figure")]
+    if report.assessment.strip():
+        blocks.append(Paragraph(f"{section + 1}. Nhận định, kiến nghị", "heading"))
+        blocks += [Paragraph(line.strip(), "body") for line in report.assessment.splitlines() if line.strip()]
+    return blocks
+
+
+def _detection_blocks(report: Report) -> list:
+    template = TEMPLATES[report.template]
+    noun, targets = template.noun, report.targets
+    blocks: list = []
 
     blocks.append(Paragraph("2. Kết quả phát hiện", "heading"))
     sentence = f"Qua phân tích {_source_phrase(report.source)}"
@@ -540,7 +594,12 @@ def build_blocks(report: Report) -> list:
             [[str(i), t.type, *t.position, "" if t.confidence is None else f"{t.confidence * 100:.0f}%", t.note]
              for i, t in enumerate(targets, 1)],
             [8, 19, 19, 21, 10, 23], "clcccl"))
-    section = 3
+    return blocks
+
+
+def _timeline_blocks(report: Report, section: int, number: int) -> list:
+    template = TEMPLATES[report.template]
+    blocks: list = []
     if report.timeline:
         blocks.append(Paragraph(f"{section}. Diễn biến trong thời gian giám sát", "heading"))
         first, last = report.timeline[0][0].split()[0], report.timeline[-1][0].split()[0]
@@ -548,12 +607,8 @@ def build_blocks(report: Report) -> list:
             f"Từ ngày {first} đến ngày {last} có {len({tuple(r[:2]) for r in report.timeline})} lượt chụp. Số liệu trong bảng là kết quả phát "
             f"hiện tự động. {template.timeline_text}"
             + (f" {report.timeline_note}" if report.timeline_note else ""), "body"))
-        blocks.append(Paragraph(f"Bảng {3 if targets else 1}. Kết quả từng lượt chụp", "caption"))
+        blocks.append(Paragraph(f"Bảng {number}. Kết quả từng lượt chụp", "caption"))
         blocks.append(Table(list(template.timeline_headers), report.timeline, [19, 15, 12, 9, 11, 9, 25], "clccccl"))
-        section += 1
-    if report.assessment.strip():
-        blocks.append(Paragraph(f"{section}. Nhận định, kiến nghị", "heading"))
-        blocks += [Paragraph(line.strip(), "body") for line in report.assessment.splitlines() if line.strip()]
     return blocks
 
 
@@ -660,21 +715,24 @@ def _docx_table(table: Table) -> str:
             '</w:tbl>')
 
 
-def _docx_picture(sheet: QImage) -> str:
+def _docx_picture(sheet: QImage, number: int, text: str) -> str:
+    """`number`: 1 for the first picture; its relation is rId<number + 1>."""
     scale = min(_PICTURE_MAX[0] / sheet.width(), _PICTURE_MAX[1] / sheet.height())
     cx, cy = int(sheet.width() * scale), int(sheet.height() * scale)
     return (
         '<w:p><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing>'
         f'<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{cx}" cy="{cy}"/>'
-        '<wp:docPr id="1" name="Tờ bản đồ" descr="Tờ bản đồ báo cáo tin khu vực trinh sát"/>'
+        f'<wp:docPr id="{number}" name="Hình {number}" descr="{_clean(text).replace(chr(34), "")}"/>'
         '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr>'
-        '<pic:cNvPr id="1" name="map.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId2"/><a:stretch>'
+        f'<pic:cNvPr id="{number}" name="map{number}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>'
+        f'<a:blip r:embed="rId{number + 1}"/><a:stretch>'
         f'<a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{cx}" cy="{cy}"/>'
         '</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>'
         '</wp:inline></w:drawing></w:r></w:p>')
 
 
-def write_docx(path: str, report: Report, sheet: QImage) -> None:
+def write_docx(path: str, report: Report, sheet: QImage | None) -> None:
+    pictures: list[QImage] = []
     body = [_docx_heading(report)]
     for block in build_blocks(report):
         if isinstance(block, Paragraph):
@@ -682,7 +740,8 @@ def write_docx(path: str, report: Report, sheet: QImage) -> None:
         elif isinstance(block, Table):
             body.append(_docx_table(block))
         else:
-            body.append(_docx_picture(sheet))
+            pictures.append(sheet if block.image is None else block.image)
+            body.append(_docx_picture(pictures[-1], len(pictures), block.text))
     # Word needs a paragraph between the last table and the section: a tiny one, not to start a page for it
     end = ('<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/>'
            '<w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>')
@@ -712,11 +771,16 @@ def write_docx(path: str, report: Report, sheet: QImage) -> None:
         z.writestr("_rels/.rels", (f'{_XML}<Relationships xmlns="{rels}"><Relationship Id="rId1" '
                                    f'Type="{rel}/officeDocument" Target="word/document.xml"/></Relationships>'))
         z.writestr("word/_rels/document.xml.rels", (
-            f'{_XML}<Relationships xmlns="{rels}"><Relationship Id="rId1" Type="{rel}/styles" Target="styles.xml"/>'
-            f'<Relationship Id="rId2" Type="{rel}/image" Target="media/map.png"/></Relationships>'))
+            f'{_XML}<Relationships xmlns="{rels}"><Relationship Id="rId1" Type="{rel}/styles" Target="styles.xml"/>' + "".join(f'<Relationship Id="rId{i + 1}" Type="{rel}/image" Target="media/{_media(i)}"/>'
+                      for i in range(1, len(pictures) + 1)) + '</Relationships>'))
         z.writestr("word/document.xml", document)
         z.writestr("word/styles.xml", styles)
-        z.writestr("word/media/map.png", png_bytes(sheet), zipfile.ZIP_STORED)
+        for i, picture in enumerate(pictures, 1):
+            z.writestr(f"word/media/{_media(i)}", png_bytes(picture), zipfile.ZIP_STORED)
+
+
+def _media(number: int) -> str:
+    return "map.png" if number == 1 else f"map{number}.png"
 
 
 # --------------------------------------------------------------- pages (PDF, preview)
@@ -895,7 +959,7 @@ def _draw_pages(painter: QPainter, new_page, report: Report, sheet: QImage):
         elif isinstance(block, Table):
             pages.table(block)
         else:
-            pages.picture(sheet)
+            pages.picture(sheet if block.image is None else block.image)
 
 
 def write_pdf(path: str, report: Report, sheet: QImage) -> None:

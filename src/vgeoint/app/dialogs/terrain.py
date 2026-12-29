@@ -64,6 +64,7 @@ from qgis.PyQt.QtWidgets import (
 
 from vgeoint.ai.runner import GUI_ENV, ScriptRunner
 from vgeoint.ai.scripts import terrain
+from vgeoint.app import report_sections
 from vgeoint.app.dialogs._feedback import notify_success
 from vgeoint.app.dialogs.google_earth_engine import EXTENT_WIDGET_TEXTS, WGS84, estimate, explain_error
 from vgeoint.app.maptools.pick import LINE, POINT, MapPicker
@@ -365,6 +366,9 @@ class TerrainDialog(QDialog):
         self.run_btn = QPushButton("▶ Phân tích khu vực", self)
         self.run_btn.setDefault(True)
         self.run_btn.clicked.connect(self._run_clicked)
+        self.report_btn = QPushButton("Báo cáo...", self)
+        self.report_btn.setToolTip("Lập báo cáo tin (Word, PDF) từ kết quả này")
+        self.report_btn.clicked.connect(self._report_clicked)
         self.stop_btn = QPushButton("Dừng", self)
         self.stop_btn.clicked.connect(self.stop)
         close_btn = QPushButton("Đóng", self)
@@ -380,7 +384,7 @@ class TerrainDialog(QDialog):
         buttons = QHBoxLayout()
         buttons.addWidget(self.status_label, 1)
         buttons.addWidget(self.progress_bar, 1)
-        for button in (self.open_btn, self.run_btn, self.stop_btn, close_btn):
+        for button in (self.open_btn, self.run_btn, self.stop_btn, self.report_btn, close_btn):
             buttons.addWidget(button)
         main = QVBoxLayout(self)
         main.addLayout(columns, 1)
@@ -556,6 +560,7 @@ class TerrainDialog(QDialog):
         self.pick_btn.setToolTip("Bấm rồi chọn một điểm trên bản đồ để xem từ đó nhìn thấy những đâu" if on_map else
                                  "Bấm “Phân tích khu vực” trước để có độ cao")
         self.show_btn.setEnabled(on_map)
+        self.report_btn.setEnabled(on_map and not running)
         self.pick_btn.setEnabled(on_map and not running)
         self.line_btn.setEnabled(on_map)
         self.show_view_btn.setEnabled(on_map and self.selected_view() is not None)
@@ -740,8 +745,65 @@ class TerrainDialog(QDialog):
         if layer is None or not layer.isValid():
             return None
         layer.setCustomProperty(LAYER_PROPERTY, key)
+        self._attach_report([*project.mapLayers().values(), layer])
         project.addMapLayer(layer)
+        self._attach_report(project.mapLayers().values())
         return layer
+
+    # ----------------------------------------------------------------- report
+    def _attach_report(self, layers):
+        """Kept on every layer of this result, since any of them may be the one that stays on the map."""
+        folder = str(self.folder)
+        own = [lyr for lyr in layers if str(Path(lyr.customProperty(LAYER_PROPERTY) or "").parent) == folder]
+        section = self.report_section({Path(lyr.customProperty(LAYER_PROPERTY)).name: lyr.id() for lyr in own})
+        for layer in own:
+            report_sections.attach(layer, section)
+
+    def report_section(self, layers: dict[str, str]) -> dict:
+        """`layers`: name of the result file -> id of its layer."""
+        from vgeoint.app.intel_report import lat_text, lon_text
+
+        s = self.summary
+        box = [float(v) for v in s["region"].split(",")]
+        shade = str(self.folder / "hillshade.tif")
+        ground = [layers[n] for n in ("dem.tif", "contours.gpkg") if n in layers]
+        low, high = s["lowest"], max(s["highest"], s["lowest"] + 1)
+        legend = [[HEIGHT_COLORS[i][1], "area", f"{number(low + HEIGHT_COLORS[i][0] * (high - low))} m"] for i in (5, 3, 2, 0)]
+        legend += [[SEA_COLOR, "area", "Biển"]] if s.get("sea") else []
+        legend += [["#5f3412", "line", f"Đường đồng mức ({s['interval']:g} m)"]] if "contours.gpkg" in layers else []
+        figures = [{"caption": "Địa hình khu vực", "title": "Bản đồ địa hình", "legend": legend, "layers": ground,
+                    "background": shade, "extent": box}]
+        for v in s["views"]:
+            if v["raster"] in layers:  # the ones that were shown on the map
+                far = v["radius"] / 110574
+                wide = far / math.cos(math.radians(v["lat"]))
+                figures.append({"caption": f"Vùng nhìn thấy từ {v['name']}", "title": f"Vùng nhìn thấy từ {v['name']}",
+                                "layers": [layers[n] for n in (v["raster"], v["point"]) if n in layers], "background": shade,
+                                "extent": [max(box[0], v["lon"] - wide), max(box[1], v["lat"] - far),
+                                           min(box[2], v["lon"] + wide), min(box[3], v["lat"] + far)],
+                                "legend": [["#e34948", "triangle", v["name"]], ["#ffe45c", "area", "Nhìn thấy"],
+                                           ["#8c8c8c", "area", "Bị che khuất"]]})
+        tables = [{"caption": "Độ dốc của khu vực", "headers": ["Độ dốc", "Loại", "Diện tích (ha)", "Tỷ lệ"],
+                   "rows": [[slope_range(r), name, number(r["ha"]), number(r["percent"], 1) + "%"]
+                            for r, name in zip(s["slopes"], SLOPE_NAMES)], "widths": [25, 31, 24, 20], "aligns": "clcc"}]
+        if s["views"]:
+            tables.append({"caption": "Vùng nhìn thấy từ các điểm quan sát (WGS-84)", "aligns": "lccccc",
+                           "headers": ["Điểm", "Vĩ độ", "Kinh độ", "Mắt / mục tiêu (m)", "Bán kính (km)", "Nhìn thấy"],
+                           "rows": [[v["name"], lat_text(v["lat"]), lon_text(v["lon"]),
+                                     f"{number(v['observer'], 1)} / {number(v['target'], 1)}", number(v["radius"] / 1000, 1),
+                                     f"{number(v['visible_ha'])} ha ({number(v['percent'])}%)"] for v in s["views"]],
+                           "widths": [17, 19, 20, 14, 12, 18]})
+        return {"key": f"{SCRIPT}:{self.folder}", "name": f"{TITLE}: {self.folder.name}", "heading": "Địa hình khu vực",
+                "source": s["source"], "tables": tables, "figures": figures, "paragraphs": [
+                    f"Độ cao từ {number(s['lowest'])} m đến {number(s['highest'])} m, trung bình {number(s['mean'])} m. Độ dốc "
+                    f"trung bình {number(s['mean_slope'], 1)}°.",
+                    NOTE if s["source"] == terrain.COPERNICUS else "Vùng nhìn thấy chỉ là gần đúng, cần kiểm tra lại ngoài thực địa."]}
+
+    def _report_clicked(self, *_):
+        from vgeoint.app.dialogs.intel_report import open_section_report
+
+        if self.show_terrain():
+            self.report_dialog = open_section_report(self.parentWidget(), self.map_canvas, [f"{SCRIPT}:{self.folder}"])
 
     def _hillshade(self, path):
         return QgsRasterLayer(path, "Bóng địa hình", "gdal")

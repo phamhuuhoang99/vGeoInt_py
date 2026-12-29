@@ -4,8 +4,8 @@ the app's own Python).
 """
 
 import json
+import re
 import shutil
-import tempfile
 from pathlib import Path
 
 from qgis.core import (
@@ -41,9 +41,11 @@ from qgis.PyQt.QtWidgets import (
 
 from vgeoint.ai.scripts import posts
 from vgeoint.app import coordinates as cd
+from vgeoint.app import report_sections
 from vgeoint.app.dialogs._feedback import notify_success
-from vgeoint.app.dialogs._map_run import RED, MapRunDialog, temporary_folder
+from vgeoint.app.dialogs._map_run import RED, MapRunDialog, keep_folder, temporary_folder
 from vgeoint.app.dialogs.terrain import number
+from vgeoint.app.intel_report import lat_text, lon_text
 from vgeoint.common.utils import get_icon, settings
 
 TITLE = "Nhiều điểm đứng chân"
@@ -53,7 +55,6 @@ LAYER_PROPERTY = "vgeoint/posts"  # "vung" or "diem"
 SEEN = ("#ffd600", "#ff8c00", "#c62828")  # by one post, by two, by more
 NOTE = ("Tính theo độ cao mặt đất 30 m (Copernicus DEM), có kể độ cong Trái Đất. Độ cao này gồm một phần cây và nhà nên ở "
         "rừng, khu dân cư chỉ là gần đúng; vật che nhỏ hơn 30 m không thấy được. Phải kiểm tra lại ngoài thực địa.")
-_folders: list[tempfile.TemporaryDirectory] = []  # what the map still shows after the dialog; gone with the app
 
 
 def area(hectares: float) -> str:
@@ -139,6 +140,7 @@ class PostsDialog(MapRunDialog):
         for button in (self.details_btn, self.undo_btn, self.clear_btn):
             row.addWidget(button)
         row.addStretch(1)
+        row.addWidget(self.report_btn)
         row.addWidget(self.save_btn)
         row.addWidget(close_btn)
         main.addLayout(row)
@@ -170,6 +172,7 @@ class PostsDialog(MapRunDialog):
         self.undo_btn.setEnabled(bool(self.points))
         self.clear_btn.setEnabled(bool(self.points))
         self.save_btn.setEnabled(self.found is not None and not self._running())
+        self.report_btn.setEnabled(self.save_btn.isEnabled())
         self.details_btn.setEnabled(self.found is not None or self.details_btn.isChecked())
 
     # ----------------------------------------------------------------- points
@@ -336,6 +339,7 @@ class PostsDialog(MapRunDialog):
             return
         self._paint(layer)
         layer.setCustomProperty(LAYER_PROPERTY, "vung")
+        report_sections.attach(layer, self.report_section(layer))
         QgsProject.instance().addMapLayer(layer, False)
         tree = QgsProject.instance().layerTreeRoot()
         nodes = [n for n in tree.children() if getattr(n, "layer", None) and n.layer() is not None
@@ -353,6 +357,36 @@ class PostsDialog(MapRunDialog):
             color.setAlpha(140)
             classes.append(QgsPalettedRasterRenderer.Class(posts.HIDDEN + n, color, f"{n} điểm thấy"))
         layer.setRenderer(QgsPalettedRasterRenderer(layer.dataProvider(), 1, classes))
+
+    # ----------------------------------------------------------------- report
+    def report_section(self, layer) -> dict:
+        f = self.found
+        points = next((lyr.id() for lyr in QgsProject.instance().mapLayers().values()
+                       if lyr.customProperty(LAYER_PROPERTY) == "diem"), "")
+        count = len(self.points)
+        text = re.sub("<.*?>", "", self.headline().replace("<br>", " "))
+        tables = [{"caption": "Các điểm đứng chân (WGS-84)", "aligns": "cccccc", "widths": [9, 20, 21, 11, 23, 16],
+                   "headers": ["Điểm", "Vĩ độ", "Kinh độ", "Mặt đất", "Nhìn thấy", "Chỉ điểm này thấy"],
+                   "rows": [[str(i), lat_text(lat), lon_text(lon), f"{number(p['ground'])} m",
+                             f"{area(p['seen_ha'])} ({number(p['percent'])}%)", area(p["alone_ha"])]
+                            for i, ((lon, lat), p) in enumerate(zip(self.points, f["posts"]), 1)]}]
+        if f["hidden"]:
+            tables.append({"caption": "Những chỗ khuất lớn nhất (WGS-84)", "aligns": "cccc", "widths": [10, 30, 32, 28],
+                           "headers": ["STT", "Vĩ độ", "Kinh độ", "Diện tích"],
+                           "rows": [[str(i), lat_text(h["lat"]), lon_text(h["lon"]), area(h["ha"])]
+                                    for i, h in enumerate(f["hidden"], 1)]})
+        legend = [["#2563eb", "triangle", "Điểm đứng chân"], ["#9a9a9a", "area", "Không điểm nào thấy"]]
+        for n in range(1, min(f["most"], len(SEEN)) + 1):
+            color = QColor(SEEN[n - 1])
+            legend.append([color.lighter(125).name(), "area", f"{n} điểm thấy" if n < len(SEEN) or f["most"] == n else f"Từ {n} điểm thấy"])
+        return {"key": SCRIPT, "name": f"{TITLE}: {count} điểm", "heading": "Điểm đứng chân và vùng quan sát",
+                "source": "Copernicus DEM (độ cao 30 m)", "tables": tables, "paragraphs": [
+                    f"Tính với tầm quan sát {number(self.radius_spin.value(), 1)} km, mắt quan sát cao "
+                    f"{number(self.observer_spin.value(), 1)} m và mục tiêu cao {number(self.target_spin.value(), 1)} m so với mặt "
+                    f"đất. {text}", NOTE],
+                "figures": [{"caption": "Vùng nhìn thấy từ các điểm đứng chân", "title": "Sơ đồ quan sát", "legend": legend,
+                             "layers": [layer.id(), points], "extent": list(posts.region_of(self.points, self._radius())),
+                             "background": str(Path(self._data.name) / posts.BACKGROUND)}]}
 
     # ------------------------------------------------------------------- save
     def _save_clicked(self, *_):
@@ -403,6 +437,6 @@ class PostsDialog(MapRunDialog):
             if self.found is None:
                 self._data.cleanup()
             else:
-                _folders.append(self._data)  # the map shows a raster of it
+                keep_folder(self._data)  # the map shows a raster of it
             self._data = None
         super().done(result)

@@ -39,6 +39,7 @@ MAX_RADIUS_KM = 30
 HIDDEN = 1  # in the raster; more = seen
 PLACES = 10  # hidden places listed
 SMALLEST_HA = 1.0  # of those
+BACKGROUND = "background.tif"  # for the figure of a report
 
 
 def region_of(points, radius, room=0.0):
@@ -83,6 +84,7 @@ def load_heights(folder, points, radius):
     grid = terrain.make_grid(bbox, terrain.SCALE)
     dem, _ = terrain.copernicus(bbox, grid)
     terrain.write_raster(path, dem, grid, terrain.NODATA)
+    terrain.write_background(os.path.join(folder, BACKGROUND), dem, grid)
     with open(meta, "w", encoding="utf-8") as f:
         json.dump({"bbox": bbox}, f)
     return path

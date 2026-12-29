@@ -45,6 +45,7 @@ MAX_KM = 60  # between the two points, as the crow flies
 MAX_CELLS = 600_000
 FINE = 3  # cells of the land cover in one cell of the grid, each way
 WATER_SHARE = 0.25  # of a cell; above, it is closed
+BACKGROUND = "background.tif"  # for the figure of a report
 REACH = 500  # metres from a point to the ground or the road where the way may begin
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
             "https://overpass-api.de/api/interpreter")
@@ -199,6 +200,7 @@ def load_area(folder, start, end):
             os.remove(meta_path)
     grid = grid_of(bbox)
     dem_path, cover_path, roads_path = (os.path.join(folder, n) for n in ("dem.tif", "cover.npz", "roads.json"))
+    background = os.path.join(folder, BACKGROUND)
     if usable:
         ds = gdal.Open(dem_path)
         dem = ds.GetRasterBand(1).ReadAsArray()
@@ -213,6 +215,7 @@ def load_area(folder, start, end):
         progress(30, "đường: tải sông nước, lớp phủ")
         log("INFO", "Tải lớp phủ mặt đất ESA WorldCover 10 m...")
         cover, water = land_cover(bbox, grid)
+        terrain.write_background(background, dem, grid, water)
         np.savez_compressed(cover_path, cover=cover, water=water)
         if os.path.exists(roads_path):
             os.remove(roads_path)
@@ -227,6 +230,9 @@ def load_area(folder, start, end):
         if roads is not None:
             with open(roads_path, "w", encoding="utf-8") as f:
                 json.dump(roads, f, ensure_ascii=False)
+            terrain.write_background(background, dem, grid, water, [
+                (r["xy"], 0 if r["kind"] in MAIN else 1 if r["kind"] in ("secondary", "tertiary") else 2)
+                for r in roads if r["kind"] not in PATHS])
             log("OK", f"{len(roads)} đoạn đường, {sum(r['bridge'] for r in roads)} cầu")
     with open(meta_path, "w", encoding="utf-8") as f:
         json.dump({"bbox": bbox}, f)

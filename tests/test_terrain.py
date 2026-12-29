@@ -256,6 +256,28 @@ def test_dialog_results_on_the_map(dlg, boxes, analysed):
     assert names["Độ cao (m)"] and not boxes
 
 
+def test_goes_into_the_report(dlg, boxes, analysed):
+    from vgeoint.ai.scripts import terrain
+    from vgeoint.app import report_sections
+
+    _, x, y = _west_of_wall(analysed)
+    terrain.view(_args(analysed.parent, view=f"{x},{y}", observer=2.0))
+    assert dlg.load_summary(str(analysed / "summary.json"))
+    dlg._show_clicked()
+    [section] = report_sections.on_map()
+    assert len(section.figures) == 1 and len(section.tables) == 2 and len(section.tables[0]["rows"]) == 6
+    dlg.view_table.selectRow(0)
+    dlg._show_view_clicked()
+    [section] = report_sections.on_map()  # one result, with the view that is on the map now
+    assert [f["title"] for f in section.figures] == ["Bản đồ địa hình", "Vùng nhìn thấy từ Điểm 1"]
+    dlg.report_btn.click()
+    assert dlg.report_dialog.section_list.count() == 1 and dlg.report_dialog.checked_layers() == []
+    assert dlg.report_dialog.image_layer() is None  # the heights are not a satellite image
+    report, sheet = dlg.report_dialog.make_report()
+    assert sheet is None and not report.detection and len(report.sections[0].images) == 2
+    dlg.report_dialog.close()
+
+
 def test_dialog_picks_on_the_map(dlg, boxes, analysed, monkeypatch):
     from vgeoint.app.dialogs import terrain as module
     from vgeoint.app.maptools.pick import PickTool

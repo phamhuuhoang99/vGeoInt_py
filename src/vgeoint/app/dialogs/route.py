@@ -3,6 +3,7 @@ C++ app. It is found by vgeoint.ai.scripts.route (a separate process of the app'
 """
 
 import json
+import re
 import tempfile
 from pathlib import Path
 
@@ -40,9 +41,11 @@ from qgis.PyQt.QtWidgets import (
 
 from vgeoint.ai.scripts import route, terrain
 from vgeoint.app import coordinates as cd
+from vgeoint.app import report_sections
 from vgeoint.app.dialogs._feedback import notify_success
-from vgeoint.app.dialogs._map_run import RED, MapRunDialog, temporary_folder
+from vgeoint.app.dialogs._map_run import RED, MapRunDialog, keep_folder, temporary_folder
 from vgeoint.app.dialogs.terrain import ProfileChart, number
+from vgeoint.app.intel_report import lat_text, lon_text
 from vgeoint.common.utils import get_icon, settings
 
 TITLE = "Đường cơ động"
@@ -140,6 +143,7 @@ class RouteDialog(MapRunDialog):
         row = QHBoxLayout()
         row.addWidget(self.details_btn)
         row.addStretch(1)
+        row.addWidget(self.report_btn)
         row.addWidget(self.save_btn)
         row.addWidget(close_btn)
         main.addLayout(row)
@@ -165,6 +169,7 @@ class RouteDialog(MapRunDialog):
         else:
             self.pick_btn.setText("⌖  1. Hãy bấm điểm xuất phát trên bản đồ" if active else "⌖  1. Chọn điểm xuất phát")
         self.save_btn.setEnabled(self.route is not None)
+        self.report_btn.setEnabled(self.route is not None)
         self.details_btn.setEnabled(self.route is not None or self.details_btn.isChecked())
 
     # ----------------------------------------------------------------- points
@@ -310,6 +315,7 @@ class RouteDialog(MapRunDialog):
             symbol.appendSymbolLayer(line)
             categories.append(QgsRendererCategory(name, symbol, name))
         layer.setRenderer(QgsCategorizedSymbolRenderer("loai", categories))
+        report_sections.attach(layer, self.report_section(layer))
         self._put(layer, "duong")
         if self.map_canvas is not None:
             self._zoom(layer.extent())
@@ -324,6 +330,60 @@ class RouteDialog(MapRunDialog):
         line = QgsGeometry.fromPolylineXY([QgsPointXY(*p) for p in self.route["sections"][item.row()]["points"]])
         self._zoom(line.boundingBox(), 0.3)
         self.map_canvas.flashGeometries([line], cd.geographic())
+
+    # ----------------------------------------------------------------- report
+    def report_rows(self) -> tuple[list[list[str]], bool]:
+        """(rows, whether short pieces were left out): the pieces of one road that follow each other are one row."""
+        merged: list[dict] = []
+        for s in self.route["sections"]:
+            last = merged[-1] if merged else None
+            if last and last["kind"] == s["kind"] != "ground" and last["name"] == s["name"]:
+                last["length"] += s["length"]
+                last["seconds"] += s["seconds"]
+            else:
+                merged.append(dict(s))
+        shown = merged
+        if len(merged) > report_sections.MOST_ROWS:
+            shown = [s for s in merged if s["kind"] == "bridge" or s["length"] >= 200]
+        rows = []
+        for i, s in enumerate(shown, 1):
+            name = s["name"] or "(chưa có tên)"
+            if s["kind"] == "ground":
+                name = f"{s['name']}, dốc nhất {number(s['slope'])}°"
+            rows.append([str(i), KINDS[s["kind"]], name, distance(s["length"]),
+                         duration(s["seconds"]) if s["seconds"] >= 60 else "dưới 1 phút"])
+        return rows, len(shown) < len(merged)
+
+    def report_section(self, layer) -> dict:
+        r = self.route
+        start, end = (f"{lat_text(lat)}, {lon_text(lon)}" for lon, lat in self.points)
+        text = re.sub("<.*?>", "", self.headline().replace("<br>", " "))
+        # What the dialog advises has no place in a report
+        text = text.split(" Hãy đổi loại")[0]
+        rows, shorter = self.report_rows()
+        used = {s["kind"] for s in r["sections"]}
+        legend = [["#0ca30c", "circle", "Xuất phát"], [RED, "square", "Đến"]]
+        legend += [[color, "line", name] for name, color, _ in LOOKS if name in {KINDS[k] for k in used}]
+        points = [p for s in r["sections"] for p in s["points"]] + [list(p) for p in self.points]
+        extent = [f(p[i] for p in points) for f, i in ((min, 0), (min, 1), (max, 0), (max, 1))]
+        marks = next((lyr.id() for lyr in QgsProject.instance().mapLayers().values()
+                      if lyr.customProperty(LAYER_PROPERTY) == "diem"), "")
+        figures = [{"caption": "Sơ đồ đường cơ động", "title": "Sơ đồ đường cơ động", "legend": legend,
+                    "layers": [layer.id(), marks], "extent": extent,
+                    "background": str(Path(self._data.name) / route.BACKGROUND) if self._data is not None else ""}]
+        if self.chart.distances is not None:
+            figures.append({"caption": "Độ cao dọc đường cơ động", "profile": {
+                "distances": report_sections.thinned(self.chart.distances),
+                "heights": report_sections.thinned(self.chart.heights)}})
+        return {"key": SCRIPT, "name": f"{TITLE}: {distance(r['length'])}, {duration(r['seconds'])}", "heading": TITLE,
+                "source": "Copernicus DEM (độ cao 30 m), ESA WorldCover (lớp phủ 10 m), © OpenStreetMap contributors (đường, cầu)",
+                "figures": figures, "paragraphs": [
+                    f"Điểm xuất phát: {start}. Điểm đến: {end} (WGS-84). Độ dốc tối đa khi đi ngoài đường: "
+                    f"{number(r['max_slope'])}°.", f"Kết quả: {text}", NOTE],
+                "tables": [{"caption": "Các đoạn của đường cơ động" + (" (không ghi các đoạn dưới 200 m, trừ cầu)" if shorter
+                                                                      else ""),
+                            "headers": ["STT", "Loại", "Đi qua", "Dài", "Thời gian"], "rows": rows,
+                            "widths": [8, 20, 40, 14, 18], "aligns": "cllcc"}]}
 
     # ------------------------------------------------------------------- save
     def _save_clicked(self, *_):
@@ -358,6 +418,9 @@ class RouteDialog(MapRunDialog):
         if self.route is None:
             self._remove_layers()
         if self._data is not None:
-            self._data.cleanup()
+            if self.route is None:
+                self._data.cleanup()
+            else:
+                keep_folder(self._data)  # its picture of the ground is for a report
             self._data = None
         super().done(result)

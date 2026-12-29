@@ -268,3 +268,22 @@ def test_real_script_name_exists():
 
     assert terrain.__file__.replace("terrain.py", SCRIPT) == posts.__file__
     assert area(99.5) == "99,5 ha" and area(1550) == "15,5 km²"
+
+
+def test_goes_into_the_report(dialog, tmp_path):
+    from vgeoint.app import report_sections
+
+    assert not dialog.report_btn.isEnabled()
+    _click(dialog, A, B)
+    FakeRunner.made[0].end(tmp_path)
+    assert report_sections.on_map() == []  # of one post only
+    FakeRunner.made[1].end(tmp_path)
+    [section] = report_sections.on_map()
+    posts_table, hidden = section.tables
+    assert section.name == "Nhiều điểm đứng chân: 2 điểm" and "5,0 km" in section.paragraphs[0] and "<" not in section.paragraphs[0]
+    assert posts_table["rows"][0][1] == "20°49'12.00\" B" and len(hidden["rows"]) == 2
+    assert set(section.figures[0]["layers"]) == {lyr.id() for lyr in _layers().values()}
+    dialog.report_btn.click()
+    report = dialog.report_dialog
+    assert [s.key for s in report.checked_sections()] == ["posts.py"] and report.checked_layers() == []
+    report.close()

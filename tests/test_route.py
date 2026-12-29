@@ -336,3 +336,30 @@ def test_real_script_name_exists():
 
     assert (terrain.__file__.replace("terrain.py", SCRIPT)) == route.__file__
     assert duration(59) == "1 phút" and duration(3660) == "1 giờ 01 phút"
+
+
+def test_goes_into_the_report(dialog, tmp_path):
+    from vgeoint.app import report_sections
+
+    assert not dialog.report_btn.isEnabled()
+    _click(dialog, A, B)
+    FakeRunner.made[-1].end(tmp_path, answer())
+    dialog.close()  # the report is made from the map, not from the dialog
+    [section] = report_sections.on_map()
+    assert section.name == "Đường cơ động: 4,6 km, 7 phút" and "<" not in "".join(section.paragraphs)
+    assert section.tables[0]["rows"][1][1:3] == ["Cầu", "Cầu Chương Dương"]
+    assert set(section.figures[0]["layers"]) == {lyr.id() for lyr in _layers().values()}
+
+
+def test_long_ways_are_shortened_in_the_report(dialog, tmp_path):
+    def piece(kind, name, length):
+        return {"kind": kind, "name": name, "length": length, "seconds": 70, "slope": 0, "xy": [], "points": [A, B]}
+
+    _click(dialog, A, B)
+    FakeRunner.made[-1].end(tmp_path, answer())
+    dialog.route["sections"] = [piece("road", "Đường 1", 500), piece("road", "Đường 1", 500)]
+    assert dialog.report_rows() == ([["1", "Đường có sẵn", "Đường 1", "1,0 km", "2 phút"]], False)
+    dialog.route["sections"] = [p for i in range(20) for p in (piece("road", f"Phố {i}", 50), piece("road", f"Đường {i}", 900))]
+    dialog.route["sections"].append(piece("bridge", "", 30))
+    rows, shorter = dialog.report_rows()
+    assert shorter and len(rows) == 21 and rows[-1][1:3] == ["Cầu", "(chưa có tên)"]

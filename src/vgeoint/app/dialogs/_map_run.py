@@ -25,10 +25,15 @@ from vgeoint.app.maptools.pick import MapClicks
 from vgeoint.common import theme
 
 RED = "#d03b3b"
+_kept: list[tempfile.TemporaryDirectory] = []  # what the map or a report still uses after a dialog; gone with the app
 
 
 def temporary_folder(prefix: str) -> tempfile.TemporaryDirectory:
     return tempfile.TemporaryDirectory(prefix=prefix, ignore_cleanup_errors=True)
+
+
+def keep_folder(folder: tempfile.TemporaryDirectory):
+    _kept.append(folder)
 
 
 class MapRunDialog(QDialog):
@@ -64,6 +69,9 @@ class MapRunDialog(QDialog):
         self.details_btn = QPushButton("Chi tiết", self)
         self.details_btn.setCheckable(True)
         self.details_btn.toggled.connect(self._show_details)
+        self.report_btn = QPushButton("Báo cáo...", self)
+        self.report_btn.setToolTip("Lập báo cáo tin (Word, PDF) từ kết quả này")
+        self.report_btn.clicked.connect(self._report_clicked)
         self.details = QWidget(self)
         self.details.hide()
 
@@ -90,6 +98,11 @@ class MapRunDialog(QDialog):
     def _shown_layer(self):
         """The layer that the map shows whole beside the dialog."""
         raise NotImplementedError
+
+    def _report_clicked(self, *_):
+        from vgeoint.app.dialogs.intel_report import open_section_report
+
+        self.report_dialog = open_section_report(self.parentWidget(), self.map_canvas, [self.SCRIPT])
 
     def _step(self, step: str) -> str:
         return f"Đang {step}..."

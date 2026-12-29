@@ -249,3 +249,73 @@ def test_preview_and_menu(dialog, window, qtbot):
     shown.close()
     actions = {a.text(): a for a in window.menu_bar_.file_menu.actions()}
     assert actions["Lập báo cáo tin..."] not in window.mainToolBar.actions()  # the classic toolbar is unchanged
+
+
+# ----------------------------------------------------------- results of the terrain tools
+def _with_section(key="route.py", figures=None):
+    from vgeoint.app import report_sections
+
+    layer = _layer("field=loai:string", [(500100, 2299900, ["x"])], name="Đường cơ động")
+    layer.setCustomProperty("vgeoint/route", "duong")
+    report_sections.attach(layer, {
+        "key": key, "name": "Đường cơ động: 5 km", "heading": "Đường cơ động", "source": "Copernicus DEM",
+        "paragraphs": ["Đi hết 9 phút."],
+        "tables": [{"caption": "Các đoạn", "headers": ["STT", "Đi qua"], "rows": [["1", "Quốc lộ 6"]], "widths": [20, 80],
+                    "aligns": "cl"}],
+        "figures": figures or [
+            {"caption": "Sơ đồ", "title": "Sơ đồ", "layers": [layer.id(), "gone"], "background": "", "extent": [105, 20.79, 105.01, 20.8],
+             "legend": [["#2a78d6", "line", "Đường có sẵn"], ["#d03b3b", "square", "Đến"]]},
+            {"caption": "Độ cao", "profile": {"distances": [0, 1000, 3000], "heights": [10, None, 40]}}]})
+    QgsProject.instance().addMapLayer(layer)
+    return layer
+
+
+def test_sections_beside_the_targets(dialog):
+    assert dialog.sections_box.isHidden()
+    layer = _with_section()
+    assert not dialog.sections_box.isHidden() and dialog.layer_list.count() == 1  # the way is not a detected target
+    paths = dialog.export_report()
+    assert [p.name for p in paths] == ["tin.docx", "tin.pdf", "tin_bando.png", "tin_bando_2.png"]
+    text = _docx_text(paths[0])
+    for expected in ("2. Kết quả phát hiện", "3. Đường cơ động", "Đi hết 9 phút.", "Quốc lộ 6", "Sơ đồ", "Độ cao"):
+        assert expected in text, expected
+    with zipfile.ZipFile(paths[0]) as z:
+        assert sum(n.startswith("word/media/") for n in z.namelist()) == 3
+    dialog.section_list.item(0).setCheckState(Qt.CheckState.Unchecked)
+    assert dialog.make_report()[0].sections == []
+    QgsProject.instance().removeMapLayer(layer.id())
+    assert dialog.sections_box.isHidden()
+
+
+def test_section_alone(dialog):
+    from vgeoint.common.utils import settings
+
+    layer = _with_section()
+    dialog.prefill_sections(["route.py"])
+    assert dialog.checked_layers() == [] and not dialog.table.isEnabled() and "Đường cơ động: 5 km" in dialog.count_label.text()
+    paths = dialog.export_report()
+    text = _docx_text(paths[0])
+    assert "phát hiện" not in text and "2. Đường cơ động" in text and "Nguồn dữ liệu: Copernicus DEM" in text
+    assert paths[1].read_bytes().startswith(b"%PDF") and [p.name for p in paths[2:]] == ["tin_bando.png"]
+    assert "terrain" not in [settings().value(k) for k in settings().allKeys() if k.endswith("Template")]
+    dialog.preview().close()
+    # A layer that was hidden or removed is only missing in the picture
+    QgsProject.instance().layerTreeRoot().findLayer(layer.id()).setItemVisibilityChecked(False)
+    assert dialog.make_report()[0].sections
+
+
+def test_unreadable_section_is_skipped(qgis_app):
+    from vgeoint.app import report_sections
+
+    layer = _ships()
+    layer.setCustomProperty(report_sections.PROPERTY, "{not json")
+    QgsProject.instance().addMapLayer(layer)
+    assert report_sections.on_map() == []
+    QgsProject.instance().removeMapLayer(layer.id())
+
+
+def test_thinned_keeps_the_ends():
+    from vgeoint.app.report_sections import thinned
+
+    got = thinned(list(range(5000)))
+    assert len(got) <= 401 and got[0] == 0 and got[-1] == 4999 and thinned([1, float("nan")])[0] == 1

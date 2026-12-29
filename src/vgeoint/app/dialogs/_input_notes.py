@@ -126,6 +126,7 @@ INPUT_NOTES: dict[str, list[str]] = {
     ],
     "IntelReportDialog": [
         "Ít nhất 1 lớp kết quả phát hiện (điểm hoặc đa giác) trên bản đồ: tàu thuyền, xe tăng, máy bay, tòa nhà, quỹ đạo...",
+        "Hoặc kết quả của Đường cơ động, Nhiều điểm đứng chân, Phân tích địa hình đang có trên bản đồ.",
         "Loại, vị trí, độ tin cậy lấy tự động từ lớp; bỏ dấu tích ở mục tiêu báo nhầm, sửa được loại và ghi chú.",
         "Tờ bản đồ dùng ảnh và các lớp đang bật, trừ ảnh nền trực tuyến. Kết quả: DOCX, PDF và ảnh PNG.",
     ],

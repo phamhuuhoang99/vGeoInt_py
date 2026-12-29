@@ -19,6 +19,7 @@ import sys
 import time
 from types import SimpleNamespace
 
+import cv2
 import numpy as np
 from osgeo import gdal, ogr, osr
 
@@ -133,6 +134,38 @@ def write_raster(path, a, grid, nodata, kind=gdal.GDT_Float32):
     band.SetNoDataValue(nodata)
     band.WriteArray(a)
     ds = None
+
+
+def write_background(path, dem, grid, water=None, roads=()):
+    """A pale picture of the ground to print a result on, since online maps may not be printed. `water`: share of each
+    cell; `roads`: [(points in the CRS of the grid, 0 for a main road, 1 or 2 for smaller ones)]."""
+    factor = int(np.clip(4000 // max(grid.width, grid.height), 1, 3))
+    size = (grid.width * factor, grid.height * factor)
+    ground = np.where(dem == NODATA, 0, dem).astype(np.float32)
+    low, high = np.percentile(ground, (2, 98))
+    ground = cv2.resize(ground, size, interpolation=cv2.INTER_CUBIC)
+    down, right = np.gradient(ground, grid.scale / factor)
+    down, right = 1.5 * down, 1.5 * right
+    light = ((right + down) / 2 + 0.7071) / np.sqrt(1 + right ** 2 + down ** 2) / 0.7071  # from the north-west; flat = 1
+    light = np.clip(0.5 + 0.5 * light, 0.45, 1.06)[..., None]
+    share = np.clip((ground - low) / max(high - low, 50), 0, 1)[..., None]
+    rgb = (np.array([228, 238, 220]) * (1 - share) + np.array([240, 224, 196]) * share) * light
+    rgb = np.ascontiguousarray(np.clip(rgb, 0, 255).astype(np.uint8))
+    if water is not None:
+        rgb[cv2.resize(np.asarray(water, np.float32), size, interpolation=cv2.INTER_LINEAR) >= 0.5] = (165, 204, 232)
+    looks = (((110, 110, 110), 3), ((140, 140, 140), 2), ((170, 170, 170), 1))
+    for points, rank in sorted(roads, key=lambda r: -r[1]):
+        at = (np.asarray(points, float) - (grid.transform[0], grid.transform[3])) / (grid.scale, -grid.scale) * factor
+        color, width = looks[rank]
+        cv2.polylines(rgb, [np.round(at).astype(np.int32)], False, color, width, cv2.LINE_AA)
+    out = gdal.GetDriverByName("GTiff").Create(path, *size, 3, gdal.GDT_Byte, options=[
+        "COMPRESS=JPEG", "PHOTOMETRIC=YCBCR", "JPEG_QUALITY=90", "INTERLEAVE=PIXEL", "TILED=YES"])
+    x, step, _, y, _, _ = grid.transform
+    out.SetGeoTransform((x, step / factor, 0, y, 0, -step / factor))
+    out.SetProjection(grid.wkt)
+    for i in range(3):
+        out.GetRasterBand(i + 1).WriteArray(rgb[..., i])
+    out = None
 
 
 def choose_interval(lowest, highest):
