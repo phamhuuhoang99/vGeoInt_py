@@ -253,7 +253,8 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
     img.group("Kênh ảnh").small(act("Tách kênh ảnh"), act("Gộp kênh ảnh"), act("Trộn ảnh"))
     img.group("Phân tích").large(act("Phát hiện thay đổi"), "Phát hiện\nthay đổi").large(
         act("Phát hiện biến động"), "Phát hiện\nbiến động").large(act("Phân loại tự động"), "Phân loại\ntự động").large(
-        act("Phân tích địa hình..."), "Phân tích\nđịa hình")
+        act("Phân tích địa hình..."), "Phân tích\nđịa hình").large(
+        act("Đường cơ động..."), "Đường\ncơ động")
 
     ai = ribbon.page("AI")
     ai.group("Phát hiện đối tượng").large(act("Xe tăng..."), "Xe tăng").large(act("Máy bay..."), "Máy bay").large(

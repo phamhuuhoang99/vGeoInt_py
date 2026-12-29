@@ -262,6 +262,9 @@ class MainController:
     def coordinates(self):
         self._modeless_dialog("coordinates", "CoordinatesDialog")
 
+    def route(self):
+        self._modeless_dialog("route", "RouteDialog")
+
     def terrain(self):
         self._modeless_dialog("terrain", "TerrainDialog")
 

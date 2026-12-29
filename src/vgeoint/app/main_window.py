@@ -1273,6 +1273,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.alert_zones_act: mc.alert_zones,
             mb.coordinates_act: mc.coordinates,
             mb.terrain_act: mc.terrain,
+            mb.route_act: mc.route,
             mb.uav_trajectory_act: mc.uav_trajectory,
             mb.object_tank_act: mc.object_tank,
             mb.object_aircraft_act: mc.object_aircraft,

@@ -26,6 +26,7 @@ MODULES = {
     "FloodMonitorDialog": "flood_monitor", "TerrainDialog": "terrain",
     "AlertZonesDialog": "alert_zones",
     "CoordinatesDialog": "coordinates",
+    "RouteDialog": "route",
 }
 
 

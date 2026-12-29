@@ -3,7 +3,7 @@ and the map goes there. Not in the C++ app. The conversions are in vgeoint.app.c
 """
 
 from qgis.core import QgsCoordinateTransform, QgsCsException, QgsPointXY, QgsProject, QgsRectangle
-from qgis.gui import QgsMapToolEmitPoint, QgsVertexMarker
+from qgis.gui import QgsVertexMarker
 from qgis.PyQt.QtCore import QPoint, Qt, QThread
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
@@ -20,7 +20,7 @@ from qgis.PyQt.QtWidgets import (
 
 from vgeoint.app import coordinates as cd
 from vgeoint.app.dialogs.terrain import PICK_STYLE
-from vgeoint.app.modern.start_screen import StartScreen
+from vgeoint.app.maptools.pick import MapClicks
 from vgeoint.common import theme
 from vgeoint.common.utils import get_icon, settings
 
@@ -40,17 +40,16 @@ class CoordinatesDialog(QDialog):
         self.map_canvas = map_canvas
         self.position: tuple[float, float] | None = None  # (lon, lat) in WGS 84
         self._placed = False
-        self._previous_tool = None
         self._marker = None
-        self._tool = None
+        self.clicks: MapClicks | None = None
         self.setWindowTitle(TITLE)
         self.setWindowIcon(get_icon("mActionCapturePoint.svg"))
         self._build_ui()
         if map_canvas is not None:
-            self._tool = QgsMapToolEmitPoint(map_canvas)
-            self._tool.setCursor(Qt.CursorShape.CrossCursor)
-            self._tool.canvasClicked.connect(self._map_clicked)
-            map_canvas.mapToolSet.connect(self._tool_changed)
+            self.clicks = MapClicks(self, map_canvas)
+            self.clicks.pointed.connect(self._map_clicked)
+            self.clicks.failed.connect(lambda text: self._say(text, wrong=True))
+            self.clicks.changed.connect(lambda on: self.pick_btn.setText(PICKING_TEXT if on else PICK_TEXT))
         else:
             self.pick_btn.setEnabled(False)
         self._text_changed()
@@ -208,50 +207,12 @@ class CoordinatesDialog(QDialog):
     # ---------------------------------------------------------------- the map
     def start_picking(self, *_):
         """Pressing the button never turns it off: it is on from the start, and is pressed to begin."""
-        if self._tool is None:
-            return
-        self._hide_start_screen()
-        view = self.map_canvas.mapSettings()
-        if view.destinationCrs().isValid() and not view.hasValidSettings():
-            # An empty map has no extent, and a click on it no position: Viet Nam is shown
-            self.map_canvas.setExtent(self._transform(to_map=True).transformBoundingBox(QgsRectangle(*cd.VIETNAM)))
-            self.map_canvas.refresh()
-        if self.map_canvas.mapTool() is not self._tool:
-            self._previous_tool = self.map_canvas.mapTool()
-            self.map_canvas.setMapTool(self._tool)
+        if self.clicks is not None:
+            self.clicks.start()
 
-    def _stop_picking(self):
-        if self.map_canvas.mapTool() is self._tool:
-            if self._previous_tool is not None:
-                self.map_canvas.setMapTool(self._previous_tool)
-            else:
-                self.map_canvas.unsetMapTool(self._tool)
-
-    def _tool_changed(self, tool, *_):
-        self.pick_btn.setText(PICKING_TEXT if tool is self._tool else PICK_TEXT)
-
-    def _hide_start_screen(self):
-        for screen in self.map_canvas.window().findChildren(StartScreen):
-            screen.hide()  # shown over an empty map; it comes back by itself
-
-    def _transform(self, to_map: bool) -> QgsCoordinateTransform:
-        crs = self.map_canvas.mapSettings().destinationCrs()
-        ends = (cd.geographic(), crs) if to_map else (crs, cd.geographic())
-        return QgsCoordinateTransform(*ends, QgsProject.instance())
-
-    def _map_clicked(self, point: QgsPointXY, *_):
-        if not self.map_canvas.mapSettings().destinationCrs().isValid():
-            self._say("Bản đồ không có hệ tọa độ nên không đọc được vị trí. Hãy mở ảnh có tọa độ.", wrong=True)
-            return
-        try:
-            p = self._transform(to_map=False).transform(point)
-            position = (p.x(), p.y())
-            cd.describe(*position)
-        except (QgsCsException, cd.CoordinateError):
-            self._say("Điểm này không có tọa độ địa lý.", wrong=True)
-            return
+    def _map_clicked(self, lon: float, lat: float, point: QgsPointXY, *_):
         self._mark(point)
-        self.set_position(position)
+        self.set_position((lon, lat))
 
     def _show_on_map(self, position, move: bool) -> bool:
         if self.map_canvas is None:
@@ -260,11 +221,12 @@ class CoordinatesDialog(QDialog):
             self._say("Bản đồ không có hệ tọa độ nên không đi tới được. Hãy mở ảnh có tọa độ.", wrong=True)
             return False
         try:
-            point = self._transform(to_map=True).transform(QgsPointXY(*position))
+            point = QgsCoordinateTransform(cd.geographic(), self.map_canvas.mapSettings().destinationCrs(),
+                                           QgsProject.instance()).transform(QgsPointXY(*position))
         except QgsCsException:
             self._say("Hệ tọa độ của bản đồ không dùng được cho điểm này.", wrong=True)
             return False
-        self._hide_start_screen()
+        self.clicks.hide_start_screen()
         self._mark(point)
         if move:
             if not self.map_canvas.mapSettings().hasValidSettings() or self.map_canvas.scale() > CLOSE_SCALE:  # too far, or an empty map, which has no extent
@@ -336,11 +298,8 @@ class CoordinatesDialog(QDialog):
     def done(self, result):
         settings().setValue(f"{SETTINGS_GROUP}/Plane", self.plane_combo.currentData())
         settings().setValue(f"{SETTINGS_GROUP}/Meridian", self.meridian_combo.currentText())
-        if self._tool is not None:
-            self._stop_picking()
-            self.map_canvas.mapToolSet.disconnect(self._tool_changed)
-            self._tool.deleteLater()
-            self._tool = None
+        if self.clicks is not None:
+            self.clicks.close()
         if self._marker is not None:
             self.map_canvas.scene().removeItem(self._marker)
             self._marker = None

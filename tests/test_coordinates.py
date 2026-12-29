@@ -175,10 +175,10 @@ def _value(d, key):
 
 
 def test_click_on_the_map(dialog, window, clipboard):
-    assert "Đang bật" in dialog.pick_btn.text() and window.map_canvas.mapTool() is dialog._tool  # nothing to press first
-    before = dialog._previous_tool
+    assert "Đang bật" in dialog.pick_btn.text() and window.map_canvas.mapTool() is dialog.clicks.tool  # nothing to press first
+    before = dialog.clicks.previous
     point = cd.convert(*HANOI, cd.geographic(), QgsCoordinateReferenceSystem("EPSG:3857"))
-    dialog._tool.canvasClicked.emit(QgsPointXY(*point), Qt.MouseButton.LeftButton)
+    dialog.clicks.tool.canvasClicked.emit(QgsPointXY(*point), Qt.MouseButton.LeftButton)
     assert _value(dialog, "mgrs") == "48Q WJ 88761 25539" and _value(dialog, "vn_utm") == "X = 2325647.34  Y = 588565.36"
     dialog.rows["mgrs"][2].click()
     assert clipboard.text() == "48Q WJ 88761 25539"
@@ -198,11 +198,11 @@ def test_click_on_the_map(dialog, window, clipboard):
 
 def test_the_button_only_turns_on(dialog, window):
     dialog.pick_btn.click()  # it is on already: people press it to begin
-    assert window.map_canvas.mapTool() is dialog._tool
-    window.map_canvas.setMapTool(dialog._previous_tool)
+    assert window.map_canvas.mapTool() is dialog.clicks.tool
+    window.map_canvas.setMapTool(dialog.clicks.previous)
     assert "Đang bật" not in dialog.pick_btn.text()
     dialog.pick_btn.click()
-    assert window.map_canvas.mapTool() is dialog._tool and "Đang bật" in dialog.pick_btn.text()
+    assert window.map_canvas.mapTool() is dialog.clicks.tool and "Đang bật" in dialog.pick_btn.text()
 
 
 def test_real_click_on_an_empty_map(dialog, window, qtbot):
@@ -257,5 +257,5 @@ def test_says_what_is_wrong(dialog, window):
     dialog.set_position((-77.0353, 38.8895))
     assert "ngoài Việt Nam" in dialog.message.text() and not dialog.rows["vn_utm"][2].isEnabled()
     window.map_canvas.setDestinationCrs(QgsCoordinateReferenceSystem())
-    dialog._tool.canvasClicked.emit(QgsPointXY(10, 10), Qt.MouseButton.LeftButton)
+    dialog.clicks.tool.canvasClicked.emit(QgsPointXY(10, 10), Qt.MouseButton.LeftButton)
     assert "không có hệ tọa độ" in dialog.message.text()
