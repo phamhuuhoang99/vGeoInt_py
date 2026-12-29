@@ -253,6 +253,9 @@ class MainController:
     def sea_monitor(self):
         self._modeless_dialog("sea_monitor", "SeaMonitorDialog")
 
+    def flood_monitor(self):
+        self._modeless_dialog("flood_monitor", "FloodMonitorDialog")
+
     def uav_trajectory(self):
         self._modeless_dialog("uav_trajectory", "UavTrajectoryDialog")
 

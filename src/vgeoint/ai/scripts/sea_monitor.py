@@ -611,6 +611,16 @@ def run(args):
     result(output=os.path.abspath(args.output), summary=os.path.abspath(os.path.join(args.output, "summary.json")))
 
 
+def configure_network():
+    pc.configure_gdal()
+    # The route to the image servers can go dead for some seconds: drop a silent connection early and open a new one
+    # (by default GDAL waits for it for minutes)
+    for key, value in {"GDAL_HTTP_CONNECTTIMEOUT": "6", "GDAL_HTTP_LOW_SPEED_TIME": "6",
+                       "GDAL_HTTP_LOW_SPEED_LIMIT": "500", "GDAL_HTTP_MAX_RETRY": "8", "GDAL_HTTP_RETRY_DELAY": "1",
+                       "GDAL_HTTP_RETRY_CODES": "ALL"}.items():
+        gdal.SetConfigOption(key, value)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Sea monitoring on free Sentinel images")
     parser.add_argument("--region", required=True, help="minLon,minLat,maxLon,maxLat (WGS 84)")
@@ -624,13 +634,7 @@ def main():
     parser.add_argument("--ai_python", default=sys.executable, help="Python with PyTorch, for the model")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    pc.configure_gdal()
-    # The route to the image servers can go dead for some seconds: drop a silent connection early and open a new one
-    # (by default GDAL waits for it for minutes)
-    for key, value in {"GDAL_HTTP_CONNECTTIMEOUT": "6", "GDAL_HTTP_LOW_SPEED_TIME": "6",
-                       "GDAL_HTTP_LOW_SPEED_LIMIT": "500", "GDAL_HTTP_MAX_RETRY": "8", "GDAL_HTTP_RETRY_DELAY": "1",
-                       "GDAL_HTTP_RETRY_CODES": "ALL"}.items():
-        gdal.SetConfigOption(key, value)
+    configure_network()
     try:
         run(args)
     except Exception as e:

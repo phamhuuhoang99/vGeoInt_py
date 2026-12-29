@@ -94,7 +94,7 @@ class PassPanel(QWidget):
     def __init__(self, dialog: "SeaMonitorDialog"):
         super().__init__(dialog.parentWidget(), Qt.WindowType.Tool)
         self.dialog = dialog
-        self.setWindowTitle("Giám sát biển")
+        self.setWindowTitle(dialog.panel_title)
         self.label = QLabel(self)
         self.label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.previous_btn = QPushButton("◀ Lượt trước", self)
@@ -127,11 +127,19 @@ class PassPanel(QWidget):
 
 
 class SeaMonitorDialog(QDialog):
+    """Also the base of Giám sát ngập lụt (flood_monitor), which replaces the attributes and the methods below."""
+
+    title, panel_title, icon = TITLE, "Giám sát biển", "ship_detection.svg"
+    script, settings_group, folder_name = SCRIPT, SETTINGS_GROUP, "GiamSatBien"
+    headers, note, max_side_km = HEADERS, NOTE, MAX_SIDE_KM
+    area_example, default_region = "vùng biển Vũng Tàu", (106.95, 10.15, 107.25, 10.40)
+    result_key, result_layer, result_name = "ships", "ships", "Tàu"  # in summary.json, in its .gpkg, on the map
+
     def __init__(self, parent=None, map_canvas=None, layer_tree_view=None):
         super().__init__(parent)
         self.map_canvas = map_canvas
-        self.setWindowTitle(TITLE)
-        self.setWindowIcon(get_icon("ship_detection.svg"))
+        self.setWindowTitle(self.title)
+        self.setWindowIcon(get_icon(self.icon))
         # The "_" beside the X of the title bar: changeEvent shows the small panel in place of the dialog
         self.setWindowFlag(Qt.WindowType.WindowMinimizeButtonHint, map_canvas is not None)
         self.setWindowFlag(Qt.WindowType.WindowMaximizeButtonHint, True)
@@ -164,7 +172,7 @@ class SeaMonitorDialog(QDialog):
         self.estimate_label = QLabel(self)
         self.estimate_label.setWordWrap(True)
         self.area_edit = QLineEdit(self)
-        self.area_edit.setPlaceholderText("dùng trong báo cáo tin, ví dụ: vùng biển Vũng Tàu")
+        self.area_edit.setPlaceholderText(f"dùng trong báo cáo tin, ví dụ: {self.area_example}")
         region_box = QGroupBox("1. Khu vực giám sát", self)
         v = QVBoxLayout(region_box)
         v.addWidget(self.extent_widget)
@@ -185,38 +193,7 @@ class SeaMonitorDialog(QDialog):
         dates.addWidget(QLabel("đến", self))
         dates.addWidget(self.end_date)
         dates.addStretch(1)
-        self.s1_check = QCheckBox("Sentinel-1 (radar, chụp xuyên mây, cả ban đêm)", self)
-        self.s2_check = QCheckBox("Sentinel-2 (quang học, cần trời quang)", self)
-        self.ai_check = QCheckBox("Kết hợp mô hình AI cho ảnh Sentinel-1", self)
-        self.max_spin = QSpinBox(self)
-        self.max_spin.setRange(1, 60)
-        self.max_spin.setToolTip("Nếu có nhiều ảnh hơn, chỉ phân tích chừng này ảnh, chọn trải đều trong thời gian giám sát")
-        self.coast_spin = QSpinBox(self)
-        self.coast_spin.setRange(0, 5000)
-        self.coast_spin.setSingleStep(100)
-        self.coast_spin.setSuffix(" m")
-        self.coast_spin.setToolTip("Không tìm tàu trong dải này: sóng, bãi cạn, cầu cảng dễ gây báo nhầm.\n"
-                                   "Giảm xuống (ví dụ 30 m) để xem sông và cảng. Sát cầu cảng, vật nào\n"
-                                   "chỉ CFAR thấy thì không đếm, vì khó phân biệt với cần cẩu, container.")
-        self.length_spin = QSpinBox(self)
-        self.length_spin.setRange(0, 400)
-        self.length_spin.setSingleStep(10)
-        self.length_spin.setSuffix(" m")
-        self.length_spin.setToolTip("Không đếm vật ngắn hơn: phần lớn là lồng bè, phao, thuyền nhỏ.\n"
-                                    "Chiều dài đo trên ảnh 10 m chỉ là ước lượng.")
-        time_box = QGroupBox("2. Thời gian và loại ảnh", self)
-        form = QFormLayout(time_box)
-        form.addRow("Từ ngày:", dates)
-        form.addRow("Loại ảnh:", self.s1_check)
-        form.addRow("", self.s2_check)
-        form.addRow("Nhận diện tàu:", self.ai_check)
-        form.addRow("Số ảnh tối đa mỗi loại:", self.max_spin)
-        form.addRow("Bỏ dải ven bờ:", self.coast_spin)
-        form.addRow("Chiều dài tàu tối thiểu:", self.length_spin)
-
-        self._ai_wanted = True
-        self.ai_check.clicked.connect(self._ai_clicked)
-        self.s1_check.toggled.connect(self._update_ai_check)
+        time_box = self._build_time_box(dates)
 
         self.folder_edit = QLineEdit(self)
         browse = QPushButton("Chọn...", self)
@@ -228,15 +205,15 @@ class SeaMonitorDialog(QDialog):
         row.addWidget(self.folder_edit, 1)
         row.addWidget(browse)
 
-        self.table = QTableWidget(0, len(HEADERS), self)
-        self.table.setHorizontalHeaderLabels(HEADERS)
+        self.table = QTableWidget(0, len(self.headers), self)
+        self.table.setHorizontalHeaderLabels(self.headers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().hide()
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(len(HEADERS) - 1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(len(self.headers) - 1, QHeaderView.ResizeMode.Stretch)
         self.table.itemSelectionChanged.connect(self._update_buttons)
         self.table.itemClicked.connect(self._item_clicked)
         self.table.itemDoubleClicked.connect(self._show_clicked)
@@ -257,7 +234,7 @@ class SeaMonitorDialog(QDialog):
         row.addWidget(self.show_btn)
         row.addWidget(self.report_btn)
         v.addLayout(row)
-        note = QLabel(NOTE, self)
+        note = QLabel(self.note, self)
         note.setWordWrap(True)
         v.addWidget(note)
 
@@ -298,39 +275,79 @@ class SeaMonitorDialog(QDialog):
         main.addWidget(self.log_group)
         main.addLayout(buttons)
 
+    def _build_time_box(self, dates) -> QGroupBox:
+        """Second box: `dates` (row of the period) and what is searched."""
+        self.s1_check = QCheckBox("Sentinel-1 (radar, chụp xuyên mây, cả ban đêm)", self)
+        self.s2_check = QCheckBox("Sentinel-2 (quang học, cần trời quang)", self)
+        self.ai_check = QCheckBox("Kết hợp mô hình AI cho ảnh Sentinel-1", self)
+        self.max_spin = QSpinBox(self)
+        self.max_spin.setRange(1, 60)
+        self.max_spin.setToolTip("Nếu có nhiều ảnh hơn, chỉ phân tích chừng này ảnh, chọn trải đều trong thời gian giám sát")
+        self.coast_spin = QSpinBox(self)
+        self.coast_spin.setRange(0, 5000)
+        self.coast_spin.setSingleStep(100)
+        self.coast_spin.setSuffix(" m")
+        self.coast_spin.setToolTip("Không tìm tàu trong dải này: sóng, bãi cạn, cầu cảng dễ gây báo nhầm.\n"
+                                   "Giảm xuống (ví dụ 30 m) để xem sông và cảng. Sát cầu cảng, vật nào\n"
+                                   "chỉ CFAR thấy thì không đếm, vì khó phân biệt với cần cẩu, container.")
+        self.length_spin = QSpinBox(self)
+        self.length_spin.setRange(0, 400)
+        self.length_spin.setSingleStep(10)
+        self.length_spin.setSuffix(" m")
+        self.length_spin.setToolTip("Không đếm vật ngắn hơn: phần lớn là lồng bè, phao, thuyền nhỏ.\n"
+                                    "Chiều dài đo trên ảnh 10 m chỉ là ước lượng.")
+        time_box = QGroupBox("2. Thời gian và loại ảnh", self)
+        form = QFormLayout(time_box)
+        form.addRow("Từ ngày:", dates)
+        form.addRow("Loại ảnh:", self.s1_check)
+        form.addRow("", self.s2_check)
+        form.addRow("Nhận diện tàu:", self.ai_check)
+        form.addRow("Số ảnh tối đa mỗi loại:", self.max_spin)
+        form.addRow("Bỏ dải ven bờ:", self.coast_spin)
+        form.addRow("Chiều dài tàu tối thiểu:", self.length_spin)
+
+        self._ai_wanted = True
+        self.ai_check.clicked.connect(self._ai_clicked)
+        self.s1_check.toggled.connect(self._update_ai_check)
+        return time_box
+
     # --------------------------------------------------------------- settings
     def _load_settings(self):
-        s = settings()
-
-        def value(key, default):
-            return s.value(f"{SETTINGS_GROUP}/{key}", default)
-
+        value = self._setting
         try:
             region = QgsRectangle(*(float(v) for v in str(value("Region", "")).split(",")))
         except (TypeError, ValueError):
-            region = QgsRectangle(106.95, 10.15, 107.25, 10.40)  # off Vũng Tàu
+            region = QgsRectangle(*self.default_region)
         self.extent_widget.setOutputExtentFromUser(region, WGS84)
         self.area_edit.setText(value("Area", "") or "")
         self.max_spin.setValue(int(value("MaxPasses", 8)))
+        self._load_options(value)
+        self.folder_edit.setText(QDir.toNativeSeparators(
+            value("Folder", "") or QDir.home().filePath(f"Documents/{self.folder_name}")))
+
+    def _setting(self, key, default):
+        return settings().value(f"{self.settings_group}/{key}", default)
+
+    def _load_options(self, value):
         self.coast_spin.setValue(int(value("Coast", 200)))
         self.length_spin.setValue(int(value("MinLength", 60)))
         self.s1_check.setChecked(str(value("Sentinel1", "true")) == "true")
         self.s2_check.setChecked(str(value("Sentinel2", "true")) == "true")
         self._ai_wanted = str(value("UseAI", "true")) == "true"
         self._update_ai_check()
-        self.folder_edit.setText(QDir.toNativeSeparators(
-            value("Folder", "") or QDir.home().filePath("Documents/GiamSatBien")))
 
     def _save_settings(self):
         s = settings()
         for key, value in (("Region", self.region_text()), ("Area", self.area_edit.text().strip()),
-                           ("MaxPasses", self.max_spin.value()), ("Coast", self.coast_spin.value()),
-                           ("MinLength", self.length_spin.value()),
-                           ("Sentinel1", "true" if self.s1_check.isChecked() else "false"),
-                           ("Sentinel2", "true" if self.s2_check.isChecked() else "false"),
-                           ("UseAI", "true" if self._ai_wanted else "false"),
+                           ("MaxPasses", self.max_spin.value()), *self._options(),
                            ("Folder", self.folder_edit.text().strip())):
-            s.setValue(f"{SETTINGS_GROUP}/{key}", value)
+            s.setValue(f"{self.settings_group}/{key}", value)
+
+    def _options(self) -> list[tuple]:
+        return [("Coast", self.coast_spin.value()), ("MinLength", self.length_spin.value()),
+                ("Sentinel1", "true" if self.s1_check.isChecked() else "false"),
+                ("Sentinel2", "true" if self.s2_check.isChecked() else "false"),
+                ("UseAI", "true" if self._ai_wanted else "false")]
 
     def _ai_clicked(self, checked: bool, *_):
         self._ai_wanted = checked  # kept while the box cannot be ticked (no AI add-on, no radar image)
@@ -363,8 +380,8 @@ class SeaMonitorDialog(QDialog):
     def _update_estimate(self, *_):
         width, height = self.region_size()
         text = f"Khu vực {width:.0f} × {height:.0f} km" if width else "Chưa chọn khu vực"
-        if max(width, height) > MAX_SIDE_KM:
-            text += f": quá lớn, tối đa {MAX_SIDE_KM} km mỗi chiều"
+        if max(width, height) > self.max_side_km:
+            text += f": quá lớn, tối đa {self.max_side_km} km mỗi chiều"
         elif width:
             # Sentinel-1: 2 bands of 4 bytes per pixel, Sentinel-2: about the same
             text += f", tải khoảng {max(1, math.ceil(width * height * 0.08)):.0f} MB mỗi ảnh"
@@ -398,27 +415,38 @@ class SeaMonitorDialog(QDialog):
         width, height = self.region_size()
         if not width:
             return "Hãy chọn khu vực giám sát."
-        if max(width, height) > MAX_SIDE_KM:
-            return f"Khu vực quá lớn ({width:.0f} × {height:.0f} km): tối đa {MAX_SIDE_KM} km mỗi chiều."
+        if max(width, height) > self.max_side_km:
+            return f"Khu vực quá lớn ({width:.0f} × {height:.0f} km): tối đa {self.max_side_km} km mỗi chiều."
         if self.start_date.date() > self.end_date.date():
             return "Ngày bắt đầu phải trước ngày kết thúc."
-        if not (self.s1_check.isChecked() or self.s2_check.isChecked()):
-            return "Hãy chọn ít nhất một loại ảnh."
+        problem = self._option_problem()
+        if problem:
+            return problem
         if not self.folder_edit.text().strip():
             return "Hãy chọn thư mục lưu kết quả."
         return ""
 
+    def _option_problem(self) -> str:
+        return "" if self.s1_check.isChecked() or self.s2_check.isChecked() else "Hãy chọn ít nhất một loại ảnh."
+
+    def _script_options(self) -> list[str]:
+        sensors = [key for key, check in (("s1", self.s1_check), ("s2", self.s2_check)) if check.isChecked()]
+        return ["--sensors", ",".join(sensors), "--coast", str(self.coast_spin.value()),
+                "--min_length", str(self.length_spin.value()), *(
+                    ["--ai_model", str(model_path(AI_MODEL)), "--ai_python", python_for("ai")]
+                    if self.ai_check.isChecked() else [])]
+
     def _run_clicked(self, *_):
         problem = self._problem()
         if problem:
-            QMessageBox.warning(self, TITLE, problem)
+            QMessageBox.warning(self, self.title, problem)
             return
         # A new folder for each run: the layers of an earlier run may still be open on the map
         output = Path(self.folder_edit.text().strip()) / QDateTime.currentDateTime().toString("yyyyMMdd_HHmmss")
         try:
             output.mkdir(parents=True, exist_ok=True)
         except OSError as e:
-            QMessageBox.warning(self, TITLE, f"Không tạo được thư mục lưu kết quả: {e}")
+            QMessageBox.warning(self, self.title, f"Không tạo được thư mục lưu kết quả: {e}")
             return
         self._save_settings()
         self.summary, self._summary_path, self._errors, self._stopped = None, "", [], False
@@ -433,16 +461,12 @@ class SeaMonitorDialog(QDialog):
         self._runner.event_received.connect(self._on_event)
         self._runner.finished.connect(self._on_finished)
         self._runner.started.connect(self._update_buttons)
-        sensors = [key for key, check in (("s1", self.s1_check), ("s2", self.s2_check)) if check.isChecked()]
         self.status_label.setText("Đang tìm ảnh...")
         self.progress_bar.setRange(0, 0)
-        self._runner.start_script(SCRIPT, [
+        self._runner.start_script(self.script, [
             f"--region={self.region_text()}", "--start", self.start_date.date().toString("yyyy-MM-dd"),
-            "--end", self.end_date.date().toString("yyyy-MM-dd"), "--sensors", ",".join(sensors),
-            "--max_passes", str(self.max_spin.value()), "--coast", str(self.coast_spin.value()),
-            "--min_length", str(self.length_spin.value()), "--output", str(output), *(
-                ["--ai_model", str(model_path(AI_MODEL)), "--ai_python", python_for("ai")]
-                if self.ai_check.isChecked() else [])])
+            "--end", self.end_date.date().toString("yyyy-MM-dd"),
+            "--max_passes", str(self.max_spin.value()), "--output", str(output), *self._script_options()])
         self._update_buttons()
 
     def stop(self, *_):
@@ -474,7 +498,7 @@ class SeaMonitorDialog(QDialog):
             if self.panel is not None and self.panel.isVisible():
                 self.expand()
             # the last error is the one that ended the run
-            QMessageBox.critical(self, TITLE, "Không hoàn thành.\n\n" + explain_error(self._errors[-1:], ""))
+            QMessageBox.critical(self, self.title, "Không hoàn thành.\n\n" + explain_error(self._errors[-1:], ""))
             return
         self.load_summary(self._summary_path)
 
@@ -482,13 +506,13 @@ class SeaMonitorDialog(QDialog):
     def load_summary(self, path: str) -> bool:
         try:
             summary = json.loads(Path(path).read_text(encoding="utf-8"))
-            rows = [pass_row(p) for p in summary["passes"]]
+            rows = [self.pass_row(p) for p in summary["passes"]]
             folder = Path(path).parent  # the folder may have been moved or copied
-            summary["ships"] = str(folder / Path(summary["ships"]).name)
+            summary[self.result_key] = str(folder / Path(summary[self.result_key]).name)
             for p in summary["passes"]:
                 p["picture"] = str(folder / Path(p["picture"]).name) if p["picture"] else ""
         except (OSError, ValueError, KeyError, TypeError):
-            QMessageBox.warning(self, TITLE, f"Không đọc được kết quả giám sát: {path}")
+            QMessageBox.warning(self, self.title, f"Không đọc được kết quả giám sát: {path}")
             return False
         self.summary, self._shown_row = summary, -1
         self.table.setRowCount(len(rows))
@@ -515,10 +539,23 @@ class SeaMonitorDialog(QDialog):
         if path:
             self.load_summary(path)
 
+    # What a pass gives: cells of the table, words of the small panel, features shown and their look
+    def pass_row(self, p: dict) -> list[str]:
+        return pass_row(p)
+
+    def pass_found(self, p: dict) -> str:
+        return f"{p['ships']} tàu"
+
+    def pass_filter(self, p: dict) -> str:
+        return f'"luot" = {int(p["index"])} AND "co_dinh" = 0'
+
+    def pass_symbol(self) -> QgsFillSymbol:
+        return QgsFillSymbol.createSimple({"style": "no", "outline_color": "255,0,0", "outline_width": "0.5"})
+
     def add_pass(self, p: dict) -> tuple[QgsRasterLayer, QgsVectorLayer] | None:
         """Image and ships of the pass, added to the map (once)."""
         project = QgsProject.instance()
-        key = f"{self.summary['ships']}|{p['index']}"
+        key = f"{self.summary[self.result_key]}|{p['index']}"
         found = {layer.type(): layer for layer in project.mapLayers().values()
                  if layer.customProperty(PASS_PROPERTY) == key}
         if len(found) == 2:
@@ -526,13 +563,13 @@ class SeaMonitorDialog(QDialog):
             return next(lyr for lyr in found.values() if lyr is not ships), ships
         name = f"{p['sensor']} {p['time']}"
         image = QgsRasterLayer(p["picture"], name, "gdal")
-        ships = QgsVectorLayer(f"{self.summary['ships']}|layername=ships", f"Tàu {name}", "ogr")
+        ships = QgsVectorLayer(f"{self.summary[self.result_key]}|layername={self.result_layer}",
+                               f"{self.result_name} {name}", "ogr")
         if not image.isValid() or not ships.isValid():
-            QMessageBox.warning(self, TITLE, "Không mở được kết quả của lượt chụp này (file đã bị xóa hoặc di chuyển?).")
+            QMessageBox.warning(self, self.title, "Không mở được kết quả của lượt chụp này (file đã bị xóa hoặc di chuyển?).")
             return None
-        ships.setSubsetString(f'"luot" = {int(p["index"])} AND "co_dinh" = 0')
-        ships.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
-            {"style": "no", "outline_color": "255,0,0", "outline_width": "0.5"})))
+        ships.setSubsetString(self.pass_filter(p))
+        ships.setRenderer(QgsSingleSymbolRenderer(self.pass_symbol()))
         for layer in (image, ships):
             layer.setCustomProperty(PASS_PROPERTY, key)
             project.addMapLayer(layer)
@@ -565,7 +602,7 @@ class SeaMonitorDialog(QDialog):
         text = self.status_label.text()
         if self.summary and current >= 0:
             p = self.summary["passes"][current]
-            found = "không dùng được" if p["reason"] else f"{p['ships']} tàu"
+            found = "không dùng được" if p["reason"] else self.pass_found(p)
             text = f"<b>{p['time']}</b> · {p['sensor']} · {found}"
         self.panel.show_text(text, any(r < current for r in rows), any(r > current for r in rows))
 
@@ -625,16 +662,19 @@ class SeaMonitorDialog(QDialog):
         from vgeoint.app.dialogs._input_notes import add_input_note
         from vgeoint.app.dialogs.intel_report import IntelReportDialog
 
-        shortest = self.summary.get("min_length_m", 0)
         dialog = IntelReportDialog(self.parentWidget(), self.map_canvas, None)
         add_input_note(dialog)
         add_minimize_button(dialog)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.prefill(image=layers[0], targets=layers[1], source=SOURCES[p["sensor"]], image_date=p["time"],
-                       area=self.area_edit.text().strip(), timeline=[pass_row(q) for q in self.summary["passes"]],
-                       timeline_note=f"Chỉ tính tàu dài từ khoảng {shortest} m." if shortest else "")
+        dialog.prefill(image=layers[0], source=SOURCES[p["sensor"]], image_date=p["time"],
+                       area=self.area_edit.text().strip(), timeline=[self.pass_row(q) for q in self.summary["passes"]],
+                       **self._report_values(p, layers[1]))
         dialog.show()
         self.report_dialog = dialog
+
+    def _report_values(self, p: dict, targets: QgsVectorLayer) -> dict:
+        shortest = self.summary.get("min_length_m", 0)
+        return {"targets": targets, "timeline_note": f"Chỉ tính tàu dài từ khoảng {shortest} m." if shortest else ""}
 
     # ------------------------------------------------------------------ close
     def done(self, result: int):

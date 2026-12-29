@@ -437,7 +437,8 @@ def test_satellite_menu_opens_gee_dialog(window, monkeypatch):
     mb = window.menu_bar_
     assert [a.text() for a in mb.satellite_menu.actions() if not a.isSeparator()] == [
         "Tải ảnh miễn phí (không cần tài khoản)...", "Tải ảnh từ Google Earth Engine...",
-        "Giám sát biển bằng ảnh miễn phí...", "Ảnh nền trực tuyến (chỉ xem)",
+        "Giám sát biển bằng ảnh miễn phí...", "Giám sát ngập lụt bằng ảnh radar miễn phí...",
+        "Ảnh nền trực tuyến (chỉ xem)",
     ]
     assert mb.google_earth_engine_act not in mb.tool_menu.actions()
     monkeypatch.setattr(google_earth_engine, "credentials_path", lambda: Path("missing"))

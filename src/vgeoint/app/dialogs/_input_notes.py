@@ -144,6 +144,12 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Mô hình AI cho ảnh Sentinel-1 là tùy chọn, cần gói AI và file <i>ship_sentinel1_ai2.pth</i>.",
         "Chỉ tìm tàu lớn (từ khoảng 100 m). Kết quả từng ngày đưa được sang Lập báo cáo tin.",
     ],
+    "FloodMonitorDialog": [
+        "Khu vực đất liền (tối đa 50 × 50 km), thời gian giám sát và một khoảng thời gian khô để so sánh.",
+        "Không cần tài khoản, cần Internet: ảnh radar Sentinel-1 được tự tải về, chụp được qua mây và ban đêm.",
+        "Thời gian khô nên ngay trước đợt mưa lũ, dài ít nhất 40 ngày, chưa có ngập.",
+        "Kết quả từng ngày đưa được sang Lập báo cáo tin.",
+    ],
     # ---- Phát hiện đối tượng / quỹ đạo
     "UavTrajectoryDialog": [
         "1 thư mục ảnh UAV chụp liên tiếp (ít nhất 2 ảnh: .tif, .jpg, .png) và thư mục lưu kết quả.",
@@ -196,6 +202,7 @@ ANCHORS: dict[str, str] = {
     "SatelliteTrajectoryDialog": "edits:input_dir", "TankObjectDialog": "edits:source",
     "AircraftObjectDialog": "edits:source",
     "IntelReportDialog": "image_combo", "SeaMonitorDialog": "area_edit",
+    "FloodMonitorDialog": "area_edit",
 }
 
 

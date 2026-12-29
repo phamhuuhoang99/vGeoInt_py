@@ -279,19 +279,21 @@ class IntelReportDialog(QDialog):
         self.reload_targets()
 
     def prefill(self, image, targets, source: str, image_date: str, area: str, timeline: list[list[str]],
-                timeline_note: str = ""):
-        """Report on one image of Giám sát biển: only its ships are ticked."""
+                timeline_note: str = "", template: str = "sea", assessment: str = ""):
+        """Report on one image of Giám sát biển / ngập lụt: only its ships / flooded zones are ticked."""
         for i in range(self.layer_list.count()):
             layer_id = self.layer_list.item(i).data(Qt.ItemDataRole.UserRole)
             self._layer_checks[layer_id] = layer_id == targets.id()
         self.reload_layers()
-        self.template_combo.setCurrentIndex(self.template_combo.findData("sea"))
+        self.template_combo.setCurrentIndex(self.template_combo.findData(template))
         self.image_combo.setCurrentIndex(self.image_combo.findData(image.id()))
         self.source_edit.setText(source)
         self.image_date_edit.setText(image_date)
         self.area_edit.setText(area)
         self.timeline, self.timeline_note = timeline, timeline_note
         self.timeline_check.setVisible(bool(timeline))
+        if assessment:
+            self.assessment_edit.setPlainText(assessment)
 
     def _layer_checked(self, item: QListWidgetItem, *_):
         if self._loading:

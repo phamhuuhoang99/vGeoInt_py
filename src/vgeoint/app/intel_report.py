@@ -59,6 +59,7 @@ TYPE_NAMES = {
 }
 DEFAULT_TYPE = "Đối tượng"
 TIMELINE_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Số tàu", "Xuất hiện", "Rời đi", "Ghi chú"]
+FLOOD_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Ngập (ha)", "Tăng, giảm (ha)", "Ruộng ngập (ha)", "Ghi chú"]
 MAX_NUMBERED = 300  # more numbers than this only hide the map
 
 
@@ -68,6 +69,9 @@ class Template:
     subtitle: str
     noun: str  # what the report counts: "đối tượng" / "mục tiêu"
     area_label: str
+    timeline_headers: tuple = tuple(TIMELINE_HEADERS)
+    timeline_text: str = ("Số tàu xuất hiện, rời đi được tính bằng cách so vị trí (trong phạm vi 500 m) với lượt trước "
+                          "của cùng loại ảnh, không phải nhận dạng từng tàu.")
 
 
 TEMPLATES = {
@@ -76,6 +80,10 @@ TEMPLATES = {
     "land": Template("Mục tiêu trên đất liền, khu vực biên giới",
                      "Kết quả trinh sát các mục tiêu trên đất liền, khu vực biên giới",
                      "mục tiêu", "Khu vực trinh sát"),
+    "flood": Template("Ngập lụt", "Kết quả theo dõi tình hình ngập lụt bằng ảnh vệ tinh", "vùng ngập lớn",
+                      "Khu vực theo dõi", tuple(FLOOD_HEADERS),
+                      "Diện tích ngập là phần đất có nước so với thời gian khô; cột tăng, giảm so với lượt trước, trên "
+                      "phần đất cả hai lượt cùng chụp được. Radar không thấy nước trong khu dân cư và dưới tán cây."),
 }
 
 
@@ -106,7 +114,7 @@ class Report:
     extent_text: str = ""
     assessment: str = ""
     targets: list[Target] = field(default_factory=list)
-    # Giám sát biển: one row per image of the period (TIMELINE_HEADERS)
+    # Giám sát biển / ngập lụt: one row per image of the period (Template.timeline_headers)
     timeline: list[list[str]] = field(default_factory=list)
     timeline_note: str = ""
 
@@ -185,6 +193,7 @@ def read_targets(layer: QgsVectorLayer) -> list[Target]:
     conf_field = _first(names, CONFIDENCE_FIELDS)
     id_field = _first(names, ID_FIELD_TYPES)
     length_field = _first(names, ("length_m",))
+    area_field = _first(names, ("dien_tich_ha",))
     default_type = ID_FIELD_TYPES[id_field.lower()] if id_field else DEFAULT_TYPE
     track_field = _first(names, TRACK_FIELDS)
     if track_field is None and id_field and _first(names, ("date_mark",)):
@@ -219,10 +228,12 @@ def read_targets(layer: QgsVectorLayer) -> list[Target]:
         name = _text(feature[type_field]) if type_field else ""
         name = TYPE_NAMES.get(name.lower(), name) or default_type
         length = _number(feature[length_field]) if length_field else None
+        area = _number(feature[area_field]) if area_field else None
+        size = f"Dài khoảng {length:.0f} m" if length else f"Rộng khoảng {area:.0f} ha" if area else ""
         target = Target(
             (layer.id(), feature.id()), name[:1].upper() + name[1:], position, kind,
             _number(feature[conf_field]) if conf_field else None,
-            f"Dài khoảng {length:.0f} m" if length else "", QgsGeometry(geometry), crs)
+            size, QgsGeometry(geometry), crs)
         # Tracking results hold one row per image: report each object once, at its last position.
         track = _number(feature[track_field]) if track_field else None
         if track:  # 0 / NULL: not linked to a track
@@ -527,11 +538,10 @@ def build_blocks(report: Report) -> list:
         first, last = report.timeline[0][0].split()[0], report.timeline[-1][0].split()[0]
         blocks.append(Paragraph(
             f"Từ ngày {first} đến ngày {last} có {len(report.timeline)} lượt chụp. Số liệu trong bảng là kết quả phát "
-            "hiện tự động. Số tàu xuất hiện, rời đi được tính bằng cách so vị trí (trong phạm vi 500 m) với lượt trước "
-            "của cùng loại ảnh, không phải nhận dạng từng tàu."
+            f"hiện tự động. {template.timeline_text}"
             + (f" {report.timeline_note}" if report.timeline_note else ""), "body"))
         blocks.append(Paragraph(f"Bảng {3 if targets else 1}. Kết quả từng lượt chụp", "caption"))
-        blocks.append(Table(TIMELINE_HEADERS, report.timeline, [19, 15, 12, 9, 11, 9, 25], "clccccl"))
+        blocks.append(Table(list(template.timeline_headers), report.timeline, [19, 15, 12, 9, 11, 9, 25], "clccccl"))
         section += 1
     if report.assessment.strip():
         blocks.append(Paragraph(f"{section}. Nhận định, kiến nghị", "heading"))

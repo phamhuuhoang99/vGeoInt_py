@@ -1269,6 +1269,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.google_earth_engine_act: mc.google_earth_engine,
             mb.free_imagery_act: mc.free_imagery,
             mb.sea_monitor_act: mc.sea_monitor,
+            mb.flood_monitor_act: mc.flood_monitor,
             mb.uav_trajectory_act: mc.uav_trajectory,
             mb.object_tank_act: mc.object_tank,
             mb.object_aircraft_act: mc.object_aircraft,
