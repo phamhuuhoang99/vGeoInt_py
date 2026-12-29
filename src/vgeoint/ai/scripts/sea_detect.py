@@ -52,15 +52,20 @@ def ship_length(pixels) -> float:
     return max(pixels * PIXEL - LENGTH_BIAS, 0.5 * pixels * PIXEL)
 
 
-def detect_sar(vv, vh, sea, strong=7.0, weak=3.5, min_pixels=6):
-    """Ships on a Sentinel-1 image (linear intensity). `sea`: valid water pixels."""
+def _sar_ratio(vv, vh, sea):
+    """(brightness of each pixel against the water around it, valid pixels)."""
     with np.errstate(invalid="ignore"):
         valid = sea & np.isfinite(vv) & np.isfinite(vh) & (vv > 0) & (vh > 0)
     # Speckle is independent in VV and VH, a ship is bright in both: the product separates them better
     value = np.sqrt(np.where(valid, vv, 0).astype(np.float32) * np.where(valid, vh, 0).astype(np.float32))
     mean = background(value, valid)
     with np.errstate(invalid="ignore", divide="ignore"):
-        ratio = np.where(valid & np.isfinite(mean) & (mean > 0), value / mean, 0)
+        return np.where(valid & np.isfinite(mean) & (mean > 0), value / mean, 0).astype(np.float32), valid
+
+
+def detect_sar(vv, vh, sea, strong=7.0, weak=3.5, min_pixels=6):
+    """Ships on a Sentinel-1 image (linear intensity). `sea`: valid water pixels."""
+    ratio, _ = _sar_ratio(vv, vh, sea)
     labels, found = _components(ratio > strong, cv2.morphologyEx(
         (ratio > weak).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)) > 0)
     ships = []
@@ -78,6 +83,30 @@ def detect_sar(vv, vh, sea, strong=7.0, weak=3.5, min_pixels=6):
         ships.append({"x": cx, "y": cy, "length_m": ship_length(length), "box_m": length * PIXEL, "width_m": width * PIXEL, "corners": corners,
                       "contrast": float(r.max()), "pixels": int(len(rows))})
     return ships
+
+
+# Fish and lobster rafts: small echoes packed over a wide area. Measured in Cam Ranh bay: 17 to 76 per km2 around the
+# rafts, 0 to 10 around the ships at anchor next to them; 0 to 13 around the ships off Vung Tau and Brunei
+RAFT_DENSITY = 15.0
+RAFT_WINDOW = 81  # pixels, about 0.5 km2
+
+
+def raft_area(vv, vh, sea, objects):
+    """Water where small echoes are so dense that they are rather rafts than ships. `objects`: from detect_sar; the
+    long ones are left out of the count, or a group of ships at anchor would count as rafts."""
+    ratio, valid = _sar_ratio(vv, vh, sea)
+    blurred = cv2.GaussianBlur(ratio, (3, 3), 0)
+    points = (blurred > 3) & (blurred >= cv2.dilate(blurred, np.ones((5, 5), np.uint8))) & valid
+    long = np.zeros(points.shape, np.uint8)
+    for d in objects:
+        if d["length_m"] >= 60:
+            cv2.fillPoly(long, [np.round(d["corners"]).astype(np.int32)], 1)
+    points &= cv2.dilate(long, np.ones((9, 9), np.uint8)) == 0
+    window = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (RAFT_WINDOW, RAFT_WINDOW)).astype(np.float32)
+    count, area = (cv2.filter2D(a.astype(np.float32), -1, window, borderType=cv2.BORDER_CONSTANT)
+                   for a in (points, valid))
+    km2 = np.maximum(area, window.sum() / 3) * (PIXEL / 1000) ** 2  # a sliver of water must not give a high density
+    return valid & (count / km2 > RAFT_DENSITY)
 
 
 def _boxes(labels, found):

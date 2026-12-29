@@ -108,6 +108,7 @@ class Report:
     targets: list[Target] = field(default_factory=list)
     # Giám sát biển: one row per image of the period (TIMELINE_HEADERS)
     timeline: list[list[str]] = field(default_factory=list)
+    timeline_note: str = ""
 
 
 # ------------------------------------------------------------------ positions
@@ -527,7 +528,8 @@ def build_blocks(report: Report) -> list:
         blocks.append(Paragraph(
             f"Từ ngày {first} đến ngày {last} có {len(report.timeline)} lượt chụp. Số liệu trong bảng là kết quả phát "
             "hiện tự động. Số tàu xuất hiện, rời đi được tính bằng cách so vị trí (trong phạm vi 500 m) với lượt trước "
-            "của cùng loại ảnh, không phải nhận dạng từng tàu.", "body"))
+            "của cùng loại ảnh, không phải nhận dạng từng tàu."
+            + (f" {report.timeline_note}" if report.timeline_note else ""), "body"))
         blocks.append(Paragraph(f"Bảng {3 if targets else 1}. Kết quả từng lượt chụp", "caption"))
         blocks.append(Table(TIMELINE_HEADERS, report.timeline, [19, 15, 12, 9, 11, 9, 25], "clccccl"))
         section += 1

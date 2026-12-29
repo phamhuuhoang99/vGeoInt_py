@@ -45,6 +45,28 @@ def test_radar_detector(rng):
     assert all(150 < s["length_m"] < 260 for s in ships)
 
 
+def test_rafts_are_told_from_ships_at_anchor(rng):
+    from vgeoint.ai.scripts import sea_detect as sd
+
+    shape = (500, 1000)
+    vv, vh = (0.02 * rng.gamma(4, 1 / 4, shape).astype(np.float32) for _ in range(2))
+    for y in range(100, 400, 14):  # rafts: 50 per km2
+        for x in range(100, 400, 14):
+            vv[y:y + 2, x:x + 2] = vh[y:y + 2, x:x + 2] = 0.3
+    for x in range(650, 851, 40):  # 24 ships of 100 m at anchor on 1 km2
+        for y in range(180, 301, 40):
+            hull = _ship(shape, x, y, 12, 3, 30)
+            vv[hull] = vh[hull] = 3
+    hull = _ship(shape, 250, 250, 20, 3, 0)  # an object between the rafts
+    vv[hull] = vh[hull] = 3
+    sea = np.ones(shape, bool)
+    found = sd.detect_sar(vv, vh, sea)
+    rafts = sd.raft_area(vv, vh, sea, found)
+    long = [d for d in found if sd.is_ship_sar(d) and d["length_m"] >= 60]
+    assert sum(not rafts[int(d["y"]), int(d["x"])] for d in long) == 24
+    assert rafts[250, 250] and rafts[120:380, 120:380].mean() > 0.95 and not rafts[:, 550:].any()
+
+
 def test_optical_detector_ignores_round_clouds(rng):
     from vgeoint.ai.scripts import sea_detect as sd
 
@@ -136,6 +158,10 @@ def test_fixed_structures():
     passes = [_pass("s1", [(0, 0), (5000 + 150 * i, 0)]) for i in range(4)]
     sm.mark_fixed(passes)
     assert [[s["fixed"] for s in p["ships"]] for p in passes] == [[1, 0]] * 4
+    passes[1]["ships"][1]["raft"] = 1
+    sm.mark_fixed(passes)
+    sm.compare(passes)
+    assert passes[1]["ships"][1]["fixed"] == sm.RAFT and passes[1]["gone"] == 1  # not counted as a ship
     two = [_pass("s1", [(0, 0)]) for _ in range(2)]  # too few passes to tell
     sm.mark_fixed(two)
     assert [p["ships"][0]["fixed"] for p in two] == [0, 0]
@@ -184,7 +210,7 @@ def test_whole_run_offline(tmp_path, monkeypatch, rng):
     monkeypatch.setattr(sm, "read_many", read_many)
     gdal.UseExceptions()
     sm.run(SimpleNamespace(region="107.02,10.23,107.06,10.26", start="2026-04-01", end="2026-04-20", sensors="s1",
-                           max_passes=8, coast=200, output=str(tmp_path / "out")))
+                           max_passes=8, coast=200, min_length=60, output=str(tmp_path / "out")))
     summary = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))
     first, second = summary["passes"]
     assert first["time"] == "06/04/2026 05:05"  # 22:05 UTC is the next morning in Viet Nam
@@ -203,7 +229,7 @@ import numpy as np
 from vgeoint.ai.scripts._events import progress, result
 gdal.UseExceptions()
 p = argparse.ArgumentParser()
-for k in ("--region", "--start", "--end", "--sensors", "--max_passes", "--coast", "--output"):
+for k in ("--region", "--start", "--end", "--sensors", "--max_passes", "--coast", "--min_length", "--output"):
     p.add_argument(k)
 a = p.parse_args()
 json.dump(sys.argv[1:], open(os.environ["SEA_ARGS"], "w"))
@@ -231,11 +257,11 @@ for luot, i, x, fixed in ((1, 1, 720500, 0), (1, 2, 721500, 0), (1, 3, 722000, 1
     l.CreateFeature(f)
 ds = None
 base = {"visible": 100, "fixed": 0, "new": None, "gone": None, "stayed": None, "reason": "", "picture": tif}
-rows = [{**base, "index": 1, "time": "06/04/2026 05:05", "sensor": "Sentinel-1", "ships": 2, "fixed": 1},
+rows = [{**base, "index": 1, "time": "06/04/2026 05:05", "sensor": "Sentinel-1", "ships": 2, "fixed": 1, "rafts": 4},
         {**base, "index": 2, "time": "07/04/2026 09:35", "sensor": "Sentinel-2", "ships": 0, "visible": 20,
          "reason": "nhiều mây", "picture": ""}]
 path = os.path.join(a.output, "summary.json")
-json.dump({"ships": gpkg, "passes": rows}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
+json.dump({"min_length_m": 60, "ships": gpkg, "passes": rows}, open(path, "w", encoding="utf-8"), ensure_ascii=False)
 result(output=a.output, summary=path)
 """
 
@@ -307,9 +333,10 @@ def test_dialog_run_map_and_report(dlg, window, boxes, qtbot):
     _run(dlg, qtbot)
     assert boxes == []
     args = dlg.args()
+    assert args[args.index("--min_length") + 1] == "60"
     assert args[args.index("--sensors") + 1] == "s1,s2" and any(a.startswith("--region=106.95") for a in args)
     texts = [[dlg.table.item(r, c).text() for c in range(7)] for r in range(2)]
-    assert texts[0] == ["06/04/2026 05:05", "Sentinel-1", "100%", "2", "–", "–", "1 vật thể cố định đã loại"]
+    assert texts[0] == ["06/04/2026 05:05", "Sentinel-1", "100%", "2", "–", "–", "Đã loại 1 vật thể cố định, 4 vật trong vùng nghi lồng bè"]
     assert texts[1][3] == "–" and "nhiều mây" in texts[1][6]  # not "0 ships" on a cloudy day
     dlg.table.selectRow(1)
     assert not dlg.show_btn.isEnabled() and not dlg.report_btn.isEnabled()
@@ -327,7 +354,7 @@ def test_dialog_run_map_and_report(dlg, window, boxes, qtbot):
     blocks = rep.build_blocks(report)
     text = "\n".join(b.text for b in blocks if isinstance(b, rep.Paragraph))
     assert "ảnh radar Sentinel-1" in text and "vùng biển Vũng Tàu" in text
-    assert "3. Diễn biến trong thời gian giám sát" in text and "Bảng 3." in text
+    assert "3. Diễn biến trong thời gian giám sát" in text and "từ khoảng 60 m" in text and "Bảng 3." in text
     assert [b for b in blocks if isinstance(b, rep.Table)][-1].rows == texts
     report_dialog.timeline_check.setChecked(False)
     assert report_dialog.make_report()[0].timeline == []

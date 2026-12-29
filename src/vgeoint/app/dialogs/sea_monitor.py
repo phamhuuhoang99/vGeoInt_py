@@ -56,13 +56,17 @@ HEADERS = ["Thời gian chụp (giờ VN)", "Ảnh", "Quan sát được", "Số
 PASS_PROPERTY = "vgeoint/sea_pass"
 NOTE = ("Phát hiện tàu lớn, dài từ khoảng 100 m; tàu nhỏ hơn có thể bị sót. Radar chụp được cả ban đêm và qua mây. "
         "Kết quả là nghi vấn, cần người giải đoán xem lại. “Xuất hiện / Rời đi” so vị trí tàu (trong 500 m) với "
-        "lượt trước của cùng loại ảnh, không phải nhận dạng từng con tàu.")
+        "lượt trước của cùng loại ảnh, không phải nhận dạng từng con tàu. Tàu nằm trong vùng nghi lồng bè và tàu cập cầu "
+        "không được đếm.")
 
 
 def pass_note(p: dict) -> str:
     if p["reason"]:
         return "Không dùng được: " + p["reason"]
-    return f"{p['fixed']} vật thể cố định đã loại" if p["fixed"] else ""
+    # .get: results of the first version have no such counts
+    left_out = [f"{p[key]} {name}" for key, name in (("fixed", "vật thể cố định"), ("rafts", "vật trong vùng nghi lồng bè"))
+                if p.get(key)]
+    return "Đã loại " + ", ".join(left_out) if left_out else ""
 
 
 def pass_row(p: dict) -> list[str]:
@@ -139,6 +143,12 @@ class SeaMonitorDialog(QDialog):
         self.coast_spin.setSuffix(" m")
         self.coast_spin.setToolTip("Không tìm tàu trong dải này: sóng, bãi cạn, cầu cảng dễ gây báo nhầm.\n"
                                    "Giảm xuống nếu cần xem tàu đậu sát cảng.")
+        self.length_spin = QSpinBox(self)
+        self.length_spin.setRange(0, 400)
+        self.length_spin.setSingleStep(10)
+        self.length_spin.setSuffix(" m")
+        self.length_spin.setToolTip("Không đếm vật ngắn hơn: phần lớn là lồng bè, phao, thuyền nhỏ.\n"
+                                    "Chiều dài đo trên ảnh 10 m chỉ là ước lượng.")
         time_box = QGroupBox("2. Thời gian và loại ảnh", self)
         form = QFormLayout(time_box)
         form.addRow("Từ ngày:", dates)
@@ -146,6 +156,7 @@ class SeaMonitorDialog(QDialog):
         form.addRow("", self.s2_check)
         form.addRow("Số ảnh tối đa mỗi loại:", self.max_spin)
         form.addRow("Bỏ dải ven bờ:", self.coast_spin)
+        form.addRow("Chiều dài tàu tối thiểu:", self.length_spin)
 
         self.folder_edit = QLineEdit(self)
         browse = QPushButton("Chọn...", self)
@@ -240,6 +251,7 @@ class SeaMonitorDialog(QDialog):
         self.area_edit.setText(value("Area", "") or "")
         self.max_spin.setValue(int(value("MaxPasses", 8)))
         self.coast_spin.setValue(int(value("Coast", 200)))
+        self.length_spin.setValue(int(value("MinLength", 60)))
         self.s1_check.setChecked(str(value("Sentinel1", "true")) == "true")
         self.s2_check.setChecked(str(value("Sentinel2", "true")) == "true")
         self.folder_edit.setText(QDir.toNativeSeparators(
@@ -249,6 +261,7 @@ class SeaMonitorDialog(QDialog):
         s = settings()
         for key, value in (("Region", self.region_text()), ("Area", self.area_edit.text().strip()),
                            ("MaxPasses", self.max_spin.value()), ("Coast", self.coast_spin.value()),
+                           ("MinLength", self.length_spin.value()),
                            ("Sentinel1", "true" if self.s1_check.isChecked() else "false"),
                            ("Sentinel2", "true" if self.s2_check.isChecked() else "false"),
                            ("Folder", self.folder_edit.text().strip())):
@@ -349,7 +362,7 @@ class SeaMonitorDialog(QDialog):
             f"--region={self.region_text()}", "--start", self.start_date.date().toString("yyyy-MM-dd"),
             "--end", self.end_date.date().toString("yyyy-MM-dd"), "--sensors", ",".join(sensors),
             "--max_passes", str(self.max_spin.value()), "--coast", str(self.coast_spin.value()),
-            "--output", str(output)])
+            "--min_length", str(self.length_spin.value()), "--output", str(output)])
         self._update_buttons()
 
     def stop(self, *_):
@@ -468,11 +481,13 @@ class SeaMonitorDialog(QDialog):
         from vgeoint.app.dialogs._input_notes import add_input_note
         from vgeoint.app.dialogs.intel_report import IntelReportDialog
 
+        shortest = self.summary.get("min_length_m", 0)
         dialog = IntelReportDialog(self.parentWidget(), self.map_canvas, None)
         add_input_note(dialog)
         dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         dialog.prefill(image=layers[0], targets=layers[1], source=SOURCES[p["sensor"]], image_date=p["time"],
-                       area=self.area_edit.text().strip(), timeline=[pass_row(q) for q in self.summary["passes"]])
+                       area=self.area_edit.text().strip(), timeline=[pass_row(q) for q in self.summary["passes"]],
+                       timeline_note=f"Chỉ tính tàu dài từ khoảng {shortest} m." if shortest else "")
         dialog.show()
         self.report_dialog = dialog
 

@@ -208,7 +208,8 @@ def clear_water(scl, b08, inside):
 
 
 def analyse(sensor, items, grid, sea):
-    """(ships, 8-bit picture, share of the sea covered, share of it visible, reason not usable)."""
+    """(ships, 8-bit picture, share of the sea covered, share of it visible, reason not usable). A ship with `raft` = 1
+    is in an area of fish rafts (Sentinel-1 only; with many rafts a Sentinel-2 image is over MAX_DENSITY)."""
     total = max(int(sea.sum()), 1)
     if sensor == "s1":
         vv, vh = read_many(items, [("vv", SCALE, "bilinear"), ("vh", SCALE, "bilinear")], grid)
@@ -218,7 +219,11 @@ def analyse(sensor, items, grid, sea):
         gray = np.where(vv > 0, np.clip((db + 25) / 30 * 254, 0, 254) + 1, 0).astype(np.uint8)
         if cover < MIN_COVER:
             return [], [gray], cover, cover, "ảnh chỉ phủ một phần nhỏ khu vực"
-        ships = [d for d in sea_detect.detect_sar(vv, vh, inside) if sea_detect.is_ship_sar(d)]
+        found = sea_detect.detect_sar(vv, vh, inside)
+        rafts = sea_detect.raft_area(vv, vh, inside, found)
+        ships = [d for d in found if sea_detect.is_ship_sar(d)]
+        for d in ships:
+            d["raft"] = int(rafts[min(int(d["y"]), rafts.shape[0] - 1), min(int(d["x"]), rafts.shape[1] - 1)])
         return ships, [gray], cover, cover, ""
 
     offsets = [pc.s2_offset(i, SENSORS["s2"][0]) for i in items]
@@ -240,7 +245,7 @@ def analyse(sensor, items, grid, sea):
     found = sea_detect.optical_candidates(b04, b08, clear)
     if len(found) > MAX_DENSITY * clear.sum() * (SCALE / 1000) ** 2:
         # Glitter or broken clouds everywhere: what looks like a ship there is not reliable. The picture is kept
-        return [], picture, cover, visible, "nước lóa nắng hoặc mây vụn"
+        return [], picture, cover, visible, "quá nhiều đốm sáng nhỏ: lóa nắng, mây vụn hoặc lồng bè"
     ships = [d for d in found if sea_detect.is_ship_optical(d)]
     return ships, picture, cover, visible, ""
 
@@ -276,12 +281,18 @@ def match(before, after, limit=SAME_PLACE):
     return pairs
 
 
+RAFT = 2  # value of `co_dinh`
+
+
 def mark_fixed(passes):
     """`co_dinh` = 1 for what stays within 40 m in at least 3 usable passes and most of them: rather a platform,
-    a buoy or a jetty than a ship."""
+    a buoy or a jetty than a ship. 2 = in an area of fish rafts."""
     usable = [p for p in passes if not p["reason"]]
     for p in usable:
         for ship in p["ships"]:
+            if ship.get("raft"):
+                ship["fixed"] = RAFT
+                continue
             same = sum(any(math.hypot(ship["easting"] - o["easting"], ship["northing"] - o["northing"]) <= FIXED
                            for o in q["ships"]) for q in usable)
             ship["fixed"] = int(len(usable) >= 3 and same >= max(3, 0.7 * len(usable)))
@@ -304,6 +315,9 @@ def compare(passes):
 
 
 # ---------------------------------------------------------------------- output
+KINDS = {0: "Tàu thuyền", 1: "Công trình cố định (nghi vấn)", RAFT: "Lồng bè (nghi vấn)"}
+
+
 def write_ships(path, passes, grid):
     if os.path.exists(path):
         os.remove(path)
@@ -325,7 +339,7 @@ def write_ships(path, passes, grid):
             f = ogr.Feature(layer.GetLayerDefn())
             f.SetGeometry(polygon)
             for key, value in (("luot", p["index"]), ("ngay", p["time"]), ("cam_bien", p["name"]), ("ship_id", number),
-                               ("loai", "Công trình cố định (nghi vấn)" if s["fixed"] else "Tàu thuyền"),
+                               ("loai", KINDS[s["fixed"]]),
                                ("length_m", round(s["length_m"], 0)), ("tuong_phan", round(s["contrast"], 1)),
                                ("co_dinh", s["fixed"])):
                 f.SetField(key, value)
@@ -369,7 +383,7 @@ def run(args):
             ships, picture, cover, visible, reason = analyse(sensor, items, grid, sea)
         except Exception as e:  # one unreadable image must not lose the others
             log("ERROR", f"{name} {p['time']}: {e}")
-            passes.append({**p, "ships": [], "cover": 0.0, "visible": 0.0, "reason": "không đọc được ảnh"})
+            passes.append({**p, "ships": [], "short": 0, "cover": 0.0, "visible": 0.0, "reason": "không đọc được ảnh"})
             continue
         path = os.path.join(args.output, f"{local:%Y%m%d_%H%M}_{name}.tif")
         if picture:
@@ -378,17 +392,19 @@ def run(args):
             s["easting"] = grid.transform[0] + s["x"] * SCALE
             s["northing"] = grid.transform[3] - s["y"] * SCALE
         ships.sort(key=lambda s: -s["length_m"])
-        p.update(ships=ships, cover=float(cover), visible=float(visible), reason=reason, picture=os.path.abspath(path) if picture else "")
+        kept = [s for s in ships if s["length_m"] >= args.min_length]
+        p.update(ships=kept, short=len(ships) - len(kept), cover=float(cover), visible=float(visible), reason=reason, picture=os.path.abspath(path) if picture else "")
         passes.append(p)
         log("OK", f"{name} {p['time']}: " + (f"không dùng được ({reason})" if reason else
-                                             f"{len(ships)} tàu, quan sát được {visible * 100:.0f} % mặt biển"))
+                                             f"{sum(not s.get('raft') for s in kept)} tàu, quan sát được {visible * 100:.0f} % mặt biển"))
     mark_fixed(passes)
     compare(passes)
 
     ships_path = os.path.join(args.output, "ships.gpkg")
     write_ships(ships_path, passes, grid)
     rows = [{"index": p["index"], "time": p["time"], "sensor": p["name"], "visible": round(p["visible"] * 100),
-             "ships": sum(not s["fixed"] for s in p["ships"]), "fixed": sum(s["fixed"] for s in p["ships"]),
+             "ships": sum(not s["fixed"] for s in p["ships"]), "fixed": sum(s["fixed"] == 1 for s in p["ships"]),
+             "rafts": sum(s["fixed"] == RAFT for s in p["ships"]), "short": p["short"],
              "new": p["new"], "gone": p["gone"], "stayed": p["stayed"], "reason": p["reason"],
              "picture": p["picture"]} for p in passes]
     with open(os.path.join(args.output, "passes.csv"), "w", newline="", encoding="utf-8-sig") as f:
@@ -396,6 +412,7 @@ def run(args):
         writer.writeheader()
         writer.writerows(rows)
     summary = {"region": args.region, "start": args.start, "end": args.end, "coast_m": args.coast,
+               "min_length_m": args.min_length,
                "ships": os.path.abspath(ships_path), "passes": rows}
     with open(os.path.join(args.output, "summary.json"), "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=1)
@@ -413,6 +430,7 @@ def main():
     parser.add_argument("--sensors", default="s1,s2")
     parser.add_argument("--max_passes", type=int, default=8, help="Images analysed per sensor")
     parser.add_argument("--coast", type=int, default=200, help="Strip along the coast left out (m)")
+    parser.add_argument("--min_length", type=int, default=60, help="Shorter objects are not counted (m)")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     pc.configure_gdal()

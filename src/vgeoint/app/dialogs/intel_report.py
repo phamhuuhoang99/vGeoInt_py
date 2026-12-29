@@ -64,6 +64,7 @@ class IntelReportDialog(QDialog):
         self._layer_checks: dict[str, bool] = {}
         self._loading = False
         self.timeline: list[list[str]] = []  # from Giám sát biển
+        self.timeline_note = ""
         self._build_ui()
         self._load_settings()
         self.reload_layers()
@@ -276,7 +277,8 @@ class IntelReportDialog(QDialog):
             self._image_changed()
         self.reload_targets()
 
-    def prefill(self, image, targets, source: str, image_date: str, area: str, timeline: list[list[str]]):
+    def prefill(self, image, targets, source: str, image_date: str, area: str, timeline: list[list[str]],
+                timeline_note: str = ""):
         """Report on one image of Giám sát biển: only its ships are ticked."""
         for i in range(self.layer_list.count()):
             layer_id = self.layer_list.item(i).data(Qt.ItemDataRole.UserRole)
@@ -287,7 +289,7 @@ class IntelReportDialog(QDialog):
         self.source_edit.setText(source)
         self.image_date_edit.setText(image_date)
         self.area_edit.setText(area)
-        self.timeline = timeline
+        self.timeline, self.timeline_note = timeline, timeline_note
         self.timeline_check.setVisible(bool(timeline))
 
     def _layer_checked(self, item: QListWidgetItem, *_):
@@ -440,7 +442,8 @@ class IntelReportDialog(QDialog):
             image_date=self.image_date_edit.text().strip(),
             extent_text=rep.extent_text(extent, crs) if geographic else "",
             assessment=self.assessment_edit.toPlainText(), targets=targets,
-            timeline=self.timeline if self.timeline_check.isChecked() else [])
+            timeline=self.timeline if self.timeline_check.isChecked() else [],
+            timeline_note=self.timeline_note)
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             sheet = rep.render_sheet(report, self.background_layers(), extent, crs, self.number_check.isChecked())
