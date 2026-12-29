@@ -1,6 +1,6 @@
 ﻿; vGeoInt AI add-on: the "ai" Python environment (PyTorch, YOLO, ONNX...) + model weights.
 ; Installs into the folder of an existing vGeoInt installation. Built by packaging/build.py, which
-; passes: AppVersion, PackDir, UnpackExe, ModelsDir, OutputDir, and ExtraModelsDir when models_extra/ exists.
+; passes: AppVersion, PackDir, UnpackExe, ModelsDir, LicensesDir, OutputDir, and ExtraModelsDir when models_extra/ exists.
 
 #define MainAppId "{6B0E3F1C-2D7A-4C59-9E41-6A7F3B1D5C20}"
 
@@ -37,6 +37,7 @@ Source: "{#ModelsDir}\*"; DestDir: "{app}\models"; Flags: ignoreversion recurses
 #ifdef ExtraModelsDir
 ; models added by vGeoInt_py (models_extra/), installed next to the others
 Source: "{#ExtraModelsDir}\*"; DestDir: "{app}\models"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#LicensesDir}\*"; DestDir: "{app}\models\licenses"; Flags: ignoreversion
 #endif
 
 [Run]

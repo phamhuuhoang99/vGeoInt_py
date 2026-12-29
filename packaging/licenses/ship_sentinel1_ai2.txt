@@ -1,0 +1,5 @@
+ship_sentinel1_ai2.pth
+
+Mô hình phát hiện tàu trên ảnh Sentinel-1 của Allen Institute for AI (AI2), dùng trong "Giám sát biển".
+Nguồn: https://github.com/allenai/vessel-detection-sentinels (data/model_artifacts, mô hình 3dff445, file best.pth).
+Giấy phép: Apache License 2.0, xem Apache-2.0.txt. File mô hình chỉ được đổi tên, không sửa nội dung.

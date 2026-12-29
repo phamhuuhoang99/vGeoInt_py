@@ -122,6 +122,7 @@ def build_ai(keep: bool):
         f"/DPackDir={pack}",
         f"/DUnpackExe={tool('pixi-unpack')}",
         f"/DModelsDir={models.resolve()}",
+        f"/DLicensesDir={PACKAGING / 'licenses'}",
         *([f"/DExtraModelsDir={extra.resolve()}"] if extra.is_dir() and any(extra.iterdir()) else []),
         f"/DOutputDir={DIST}",
         iss_with_bom("vgeoint-ai.iss"),
