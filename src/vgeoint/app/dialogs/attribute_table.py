@@ -9,6 +9,7 @@ from qgis.gui import QgsAttributeEditorContext, QgsAttributeTableFilterModel, Qg
 from qgis.PyQt.QtCore import QSize, Qt
 from qgis.PyQt.QtWidgets import QDialog, QLabel, QToolBar, QVBoxLayout
 
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.utils import get_icon
 
 FilterMode = QgsAttributeTableFilterModel.FilterMode
@@ -86,6 +87,6 @@ def open_attribute_table(layer: QgsVectorLayer, map_canvas, parent) -> Attribute
             dlg.raise_()
             dlg.activateWindow()
             return dlg
-    dlg = AttributeTableDialog(layer, map_canvas, parent)
+    dlg = add_minimize_button(AttributeTableDialog(layer, map_canvas, parent))
     dlg.show()
     return dlg

@@ -48,6 +48,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from vgeoint.ai.runner import ScriptRunner, python_for, script_path
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.utils import get_icon, settings
 
 SCRIPT = "gee_download.py"
@@ -489,7 +490,7 @@ class GoogleEarthEngineDialog(QDialog):
         title = f"{image_id.rsplit('/', 1)[-1]} · {date}" + (f" · mây {cloud}" if cloud else "")
         from vgeoint.app.dialogs.image_preview import ImagePreviewDialog
 
-        dlg = ImagePreviewDialog(url, title, self)
+        dlg = add_minimize_button(ImagePreviewDialog(url, title, self))
         dlg.show()
         self.add_log(f"Xem ảnh xem nhanh: {image_id}")
         return dlg

@@ -16,6 +16,7 @@ from qgis.PyQt.QtCore import QEvent, QMetaType, QPointF, Qt
 from qgis.PyQt.QtGui import QMouseEvent
 from qgis.PyQt.QtWidgets import QDialog, QGridLayout, QLabel, QLineEdit, QPushButton
 
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.utils import message_timeout
 
 Mode = QgsMapToolCapture.CaptureMode
@@ -158,7 +159,7 @@ class AddFeatureTool(QgsMapToolDigitizeFeature):
             return False
         if feature.fields().count():
             # "Thoát": the drawn feature is dropped (the C++ still added it, with empty attributes).
-            if not EditAttributeDialog(self.canvas(), feature).exec():
+            if not add_minimize_button(EditAttributeDialog(self.canvas(), feature)).exec():
                 self.messageEmitted.emit("Đã hủy đối tượng vừa vẽ", Qgis.MessageLevel.Info)
                 return False
         result = layer.addFeature(feature)

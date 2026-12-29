@@ -20,6 +20,7 @@ from qgis.PyQt.QtCore import QPointF, QRectF, QSizeF, Qt
 from qgis.PyQt.QtGui import QColor, QCursor, QFont, QPainter, QPen, QPixmap, QTextDocument, QTextOption
 from qgis.PyQt.QtWidgets import QApplication, QMenu, QMessageBox
 
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.utils import get_icon, settings
 
 A = QgsMapCanvasAnnotationItem.MouseMoveAction
@@ -103,7 +104,7 @@ class MapToolAnnotation(QgsMapTool):
         if isinstance(item.annotation(), QgsTextAnnotation):
             from vgeoint.app.dialogs.text_annotation import TextAnnotationDialog
 
-            return TextAnnotationDialog(item)
+            return add_minimize_button(TextAnnotationDialog(item))
         return None
 
     # --------------------------------------------------------------- events

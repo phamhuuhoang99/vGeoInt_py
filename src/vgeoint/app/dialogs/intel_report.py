@@ -40,6 +40,7 @@ from qgis.PyQt.QtWidgets import (
 
 from vgeoint.app import intel_report as rep
 from vgeoint.app.dialogs._feedback import notify_success
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.utils import get_icon, settings
 
 TITLE = "Lập báo cáo tin"
@@ -455,7 +456,7 @@ class IntelReportDialog(QDialog):
         made = self.make_report()
         if made is None:
             return None
-        dialog = QDialog(self)
+        dialog = add_minimize_button(QDialog(self))
         dialog.setWindowTitle("Xem trước báo cáo tin")
         dialog.resize(960, 800)
         pages = QWidget(dialog)

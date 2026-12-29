@@ -24,6 +24,7 @@ from vgeoint.app.models.project_model import ProjectModel
 from vgeoint.app.models.raster_model import RasterModel
 from vgeoint.app.models.vector_model import VectorModel
 from vgeoint.app.plugins import RASTER
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.utils import message_timeout
 
 WGS84 = QgsCoordinateReferenceSystem("EPSG:4326")
@@ -125,6 +126,7 @@ class MainController:
             return None
         dialog = getattr(mod, class_name)(*args)
         add_input_note(dialog)
+        add_minimize_button(dialog)
         # The C++ app only wired `complete` for DLL plugins, so the dialogs' "auto add result"
         # checkbox never worked; connect it for every dialog that reports output files.
         if hasattr(dialog, "complete") and hasattr(dialog, "auto_add_output_files"):

@@ -63,6 +63,7 @@ from vgeoint.app.plugins import load_plugins
 from vgeoint.app.status_widgets import CoordinateWidget, ScaleWidget
 from vgeoint.common import theme
 from vgeoint.common.defines import CATALOG_NAME, ENGINE_NAME, SOFT_NAME, VERSION
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.paths import RESOURCES_DIR
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import get_icon, message_timeout, settings
@@ -341,6 +342,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     def load_plugins(self):
         for name, plugin in load_plugins(self).items():
             plugin.setWindowFlags(plugin.windowFlags() & ~Qt.WindowType.WindowContextHelpButtonHint)
+            add_minimize_button(plugin)
             self.plugins[name] = [None, plugin]
 
     def load_supported_raster_formats(self):
@@ -982,7 +984,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         if not fields.count():
             self._push(title, "Lớp không có thuộc tính", Qgis.MessageLevel.Info)
             return
-        dialog = EditAttributeDialog(self, QgsFeature(feature), title)
+        dialog = add_minimize_button(EditAttributeDialog(self, QgsFeature(feature), title))
         if not dialog.exec():
             return
         changes = {}
@@ -1392,7 +1394,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         """"Thêm đối tượng điểm/đường/vùng": the "Tạo lớp mới" dialog, then (optionally) draw on the layer."""
         from vgeoint.app.dialogs.new_layer import GEOMETRIES, NewLayerDialog
 
-        dialog = NewLayerDialog(self, geometry_type, self.project.crs(), self.project)
+        dialog = add_minimize_button(NewLayerDialog(self, geometry_type, self.project.crs(), self.project))
         if not dialog.exec() or dialog.layer is None:
             return None
         layer = dialog.layer

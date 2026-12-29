@@ -18,6 +18,7 @@ from qgis.PyQt.QtCore import QLocale, Qt
 from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import QColorDialog, QDialog, QMessageBox, QTreeWidgetItem
 
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import settings
 
@@ -357,7 +358,7 @@ class MeasureTool(QgsMapTool):
         self.wrong_project_projection = False
         self.destination_crs = canvas.mapSettings().destinationCrs()
         self.dialog = MeasureDialog(self)
-        self.dialog.setWindowFlags(self.dialog.windowFlags() | Qt.WindowType.Tool)
+        add_minimize_button(self.dialog)  # not a Tool window: those have no minimize button
         self.dialog.restore_position()
         canvas.destinationCrsChanged.connect(self.update_settings)
 

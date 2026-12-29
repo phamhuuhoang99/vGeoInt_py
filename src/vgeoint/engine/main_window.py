@@ -7,6 +7,7 @@ from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
 
 from vgeoint.common.database import is_auth_error
 from vgeoint.common.defines import ENGINE_NAME
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import app_settings
 from vgeoint.engine import context
@@ -35,8 +36,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         super().__init__(parent)
         self.open_db_connection()
         self.setupUi(self)
-        self.login_dlg = LoginDialog(self)
-        self.setting_dlg = SettingDialog(self)
+        self.login_dlg = add_minimize_button(LoginDialog(self))
+        self.setting_dlg = add_minimize_button(SettingDialog(self))
         self.mediaDetail.set_mode(2)
         self.mediaDetail.set_view_btn_visible(True)
         self.mediaDetail.set_enabled_controls(False)
@@ -76,7 +77,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         if self.permission == ADMIN:
             self.stackedWidget.setCurrentWidget(self.accountPage)
         else:
-            dlg = ChangePasswordDialog(self)
+            dlg = add_minimize_button(ChangePasswordDialog(self))
             dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             dlg.set_account(self.account)
             dlg.show()

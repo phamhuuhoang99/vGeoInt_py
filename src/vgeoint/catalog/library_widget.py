@@ -20,6 +20,7 @@ from vgeoint.catalog.models import Directory, DirectoryModel, GeoDataModel, Libr
 from vgeoint.catalog.report_dialog import ReportDialog
 from vgeoint.catalog.scanner import ScannerThread
 from vgeoint.common.defines import CATALOG_NAME
+from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import app_settings
 
@@ -52,7 +53,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         self.dir_model = DirectoryModel(db)
         self.geo_data_model = GeoDataModel(db)
         self.scanner_thread = ScannerThread(context.config(), self)
-        self.report_dlg = ReportDialog(self)
+        self.report_dlg = add_minimize_button(ReportDialog(self))
         self.libraries: list[Library] = []
         self.current_lib_in_rec_table = Library()  # library đang hiển thị trên bảng GeoData
 
