@@ -228,7 +228,8 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
     window._ribbon_opacity_group = home.group("Độ trong suốt")
     home.group("Bảng").small((act("Bảng điều khiển layer"), "Layer"), (act("Cửa sổ tổng quan"), "Tổng quan"),
                              (act("Công cụ vẽ đối tượng"), "Công cụ vẽ"))
-    home.group("Xuất & cài đặt").large(act("Xuất bản đồ (PDF, GeoTIFF...)"), "Xuất\nbản đồ").small(
+    home.group("Xuất & cài đặt").large(act("Xuất bản đồ (PDF, GeoTIFF...)"), "Xuất\nbản đồ").large(
+        act("Lập báo cáo tin..."), "Báo cáo\ntin").small(
         (act("Export"), "Xuất dữ liệu"), act("Cài đặt chung"))
     window._ribbon_view_group = home.group("Giao diện")  # nút bật/tắt giao diện: ModernLayout thêm vào
 

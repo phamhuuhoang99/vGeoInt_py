@@ -124,6 +124,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "1 ảnh Sentinel-2 <b>10 kênh</b> (B2, B3, B4, B5, B6, B7, B8, B8A, B11, B12), như ảnh của Phát hiện biến động.",
         "Lấy ảnh: <i>Tải ảnh miễn phí › Sentinel-2 › 10 kênh cho Phát hiện biến động</i>.",
     ],
+    "IntelReportDialog": [
+        "Ít nhất 1 lớp kết quả phát hiện (điểm hoặc đa giác) trên bản đồ: tàu thuyền, xe tăng, máy bay, tòa nhà, quỹ đạo...",
+        "Loại, vị trí, độ tin cậy lấy tự động từ lớp; bỏ dấu tích ở mục tiêu báo nhầm, sửa được loại và ghi chú.",
+        "Tờ bản đồ dùng ảnh và các lớp đang bật, trừ ảnh nền trực tuyến. Kết quả: DOCX, PDF và ảnh PNG.",
+    ],
     # ---- Tải ảnh
     "GoogleEarthEngineDialog": [
         "Tài khoản Google đã đăng ký Earth Engine và mã dự án Google Cloud.",
@@ -184,6 +189,7 @@ ANCHORS: dict[str, str] = {
     "FreeImageryDialog": "dataset_combo", "UavTrajectoryDialog": "edits:input_dir",
     "SatelliteTrajectoryDialog": "edits:input_dir", "TankObjectDialog": "edits:source",
     "AircraftObjectDialog": "edits:source",
+    "IntelReportDialog": "image_combo",
 }
 
 

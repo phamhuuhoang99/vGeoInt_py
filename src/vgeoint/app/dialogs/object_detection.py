@@ -58,6 +58,7 @@ from qgis.PyQt.QtWidgets import (
 
 from vgeoint.ai.runner import ScriptRunner
 from vgeoint.app.dialogs.uav_trajectory import ImageView, ScrollInsteadOfWheel, _set_label
+from vgeoint.app.intel_report import PIXEL_PROPERTY
 from vgeoint.common import theme
 from vgeoint.common.paths import MODELS_DIR
 from vgeoint.common.utils import get_icon, settings
@@ -537,6 +538,7 @@ class ObjectDetectionDialog(QDialog):
                 feature.setGeometry(QgsGeometry.fromPolygonXY([ring + [ring[0]]]))
                 feature.setAttributes([name, rec["class"], CLASS_STYLE[rec["class"]][0], float(rec["conf"])])
                 features.append(feature)
+            boxes.setCustomProperty(PIXEL_PROPERTY, True)  # Lập báo cáo tin: rows / columns, not lat / lon
             boxes.dataProvider().addFeatures(features)
             boxes.updateExtents()
             self.style_boxes(boxes)

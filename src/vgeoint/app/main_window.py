@@ -1109,6 +1109,10 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             self.mainToolBar.addAction(metadata_act)
         file_action("SaveAs.svg", "Export", mc.save_as)
         file_action("ExportPdf.svg", "Xuất bản đồ (PDF, GeoTIFF...)", mc.save_map_as_pdf)
+        # Not in the C++ app: in the menu only, so that the classic toolbar stays as it was
+        report_act = QAction(get_icon("mIconReport.svg"), "Lập báo cáo tin...", file_menu)
+        report_act.triggered.connect(lambda _c=False: mc.intel_report())
+        file_menu.addAction(report_act)
 
         file_menu.addSeparator()
         exit_act = QAction(get_icon("Exit.svg"), "Thoát", file_menu)

@@ -26,6 +26,7 @@ ICON_BY_TEXT = {
     "Hiện đại (tối)": "moon",
     "Export": "export",
     "Xuất bản đồ (PDF, GeoTIFF...)": "document_pdf",
+    "Lập báo cáo tin...": "table",
     "Thoát": "power",
     # Xem
     "Chọn đối tượng": "cursor",

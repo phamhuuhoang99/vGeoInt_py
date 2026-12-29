@@ -279,6 +279,9 @@ class MainController:
     def tag_annotation_setting(self):
         self._exec_dialog("tag_annotation_setting", "TagAnnotationSettingDialog", self.main_window, modal_exec=False)
 
+    def intel_report(self):
+        self._modeless_dialog("intel_report", "IntelReportDialog")
+
     def save_map_as_pdf(self):
         from qgis.core import QgsProject
 

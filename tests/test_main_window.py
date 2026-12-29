@@ -33,6 +33,7 @@ def test_file_menu(window):
         "Cài đặt chung",
         "Export",
         "Xuất bản đồ (PDF, GeoTIFF...)",
+        "Lập báo cáo tin...",
         "-",
         "Thoát",
     ]
