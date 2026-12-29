@@ -63,6 +63,7 @@ class IntelReportDialog(QDialog):
         self._excluded: set[tuple] = set()
         self._layer_checks: dict[str, bool] = {}
         self._loading = False
+        self.timeline: list[list[str]] = []  # from Giám sát biển
         self._build_ui()
         self._load_settings()
         self.reload_layers()
@@ -137,6 +138,9 @@ class IntelReportDialog(QDialog):
         self.extent_combo.addItem("Khung nhìn bản đồ hiện tại", "view")
         self.number_check = QCheckBox("Đánh số mục tiêu trên bản đồ (theo STT trong bảng)", self)
         self.number_check.setChecked(True)
+        self.timeline_check = QCheckBox("Kèm bảng diễn biến trong thời gian giám sát", self)
+        self.timeline_check.setChecked(True)
+        self.timeline_check.hide()
         self.assessment_edit = QPlainTextEdit(self)
         self.assessment_edit.setPlaceholderText("Không bắt buộc. Để trống thì báo cáo không có mục này.")
         self.assessment_edit.setMaximumHeight(80)
@@ -148,6 +152,7 @@ class IntelReportDialog(QDialog):
         form.addRow("Ngày chụp ảnh:", self.image_date_edit)
         form.addRow("Phạm vi tờ bản đồ:", self.extent_combo)
         form.addRow("", self.number_check)
+        form.addRow("", self.timeline_check)
         form.addRow("Nhận định, kiến nghị:", self.assessment_edit)
 
         self.folder_edit = QLineEdit(self)
@@ -270,6 +275,20 @@ class IntelReportDialog(QDialog):
         if self.image_combo.currentData() != current:
             self._image_changed()
         self.reload_targets()
+
+    def prefill(self, image, targets, source: str, image_date: str, area: str, timeline: list[list[str]]):
+        """Report on one image of Giám sát biển: only its ships are ticked."""
+        for i in range(self.layer_list.count()):
+            layer_id = self.layer_list.item(i).data(Qt.ItemDataRole.UserRole)
+            self._layer_checks[layer_id] = layer_id == targets.id()
+        self.reload_layers()
+        self.template_combo.setCurrentIndex(self.template_combo.findData("sea"))
+        self.image_combo.setCurrentIndex(self.image_combo.findData(image.id()))
+        self.source_edit.setText(source)
+        self.image_date_edit.setText(image_date)
+        self.area_edit.setText(area)
+        self.timeline = timeline
+        self.timeline_check.setVisible(bool(timeline))
 
     def _layer_checked(self, item: QListWidgetItem, *_):
         if self._loading:
@@ -420,7 +439,8 @@ class IntelReportDialog(QDialog):
             area=self.area_edit.text().strip(), source=self.source_edit.text().strip(),
             image_date=self.image_date_edit.text().strip(),
             extent_text=rep.extent_text(extent, crs) if geographic else "",
-            assessment=self.assessment_edit.toPlainText(), targets=targets)
+            assessment=self.assessment_edit.toPlainText(), targets=targets,
+            timeline=self.timeline if self.timeline_check.isChecked() else [])
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             sheet = rep.render_sheet(report, self.background_layers(), extent, crs, self.number_check.isChecked())

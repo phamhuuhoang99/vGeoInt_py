@@ -94,6 +94,7 @@ ICON_BY_TEXT = {
     "Phát hiện quỹ đạo bằng ảnh vệ tinh...": "satellite",
     "Tải ảnh miễn phí (không cần tài khoản)...": "cloud_down",
     "Tải ảnh từ Google Earth Engine...": "globe_down",
+    "Giám sát biển bằng ảnh miễn phí...": "ship",
     # Trợ giúp
     "Thông tin chương trình": "info",
     "Liên hệ": "call",

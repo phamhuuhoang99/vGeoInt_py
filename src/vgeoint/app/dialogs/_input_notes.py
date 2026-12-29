@@ -138,6 +138,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Không cần tài khoản. Chọn bộ dữ liệu, tổ hợp kênh, khoảng thời gian, % mây.",
         "Vùng quan tâm: khung nhìn bản đồ, phạm vi một lớp, hoặc vẽ hình chữ nhật trên bản đồ.",
     ],
+    "SeaMonitorDialog": [
+        "Khu vực biển (tối đa 80 × 80 km): khung nhìn bản đồ, phạm vi một lớp, hoặc vẽ hình chữ nhật; và khoảng thời gian.",
+        "Không cần tài khoản, cần Internet: ảnh Sentinel-1 (radar) và Sentinel-2 được tự tải về.",
+        "Chỉ tìm tàu lớn (từ khoảng 100 m). Kết quả từng ngày đưa được sang Lập báo cáo tin.",
+    ],
     # ---- Phát hiện đối tượng / quỹ đạo
     "UavTrajectoryDialog": [
         "1 thư mục ảnh UAV chụp liên tiếp (ít nhất 2 ảnh: .tif, .jpg, .png) và thư mục lưu kết quả.",
@@ -189,7 +194,7 @@ ANCHORS: dict[str, str] = {
     "FreeImageryDialog": "dataset_combo", "UavTrajectoryDialog": "edits:input_dir",
     "SatelliteTrajectoryDialog": "edits:input_dir", "TankObjectDialog": "edits:source",
     "AircraftObjectDialog": "edits:source",
-    "IntelReportDialog": "image_combo",
+    "IntelReportDialog": "image_combo", "SeaMonitorDialog": "area_edit",
 }
 
 

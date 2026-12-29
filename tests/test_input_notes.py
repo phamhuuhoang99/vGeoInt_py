@@ -22,7 +22,7 @@ MODULES = {
     "GoogleEarthEngineDialog": "google_earth_engine", "FreeImageryDialog": "free_imagery",
     "UavTrajectoryDialog": "uav_trajectory", "SatelliteTrajectoryDialog": "satellite_trajectory",
     "TankObjectDialog": "object_detection", "AircraftObjectDialog": "object_detection",
-    "IntelReportDialog": "intel_report",
+    "IntelReportDialog": "intel_report", "SeaMonitorDialog": "sea_monitor",
 }
 
 

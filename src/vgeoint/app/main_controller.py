@@ -248,6 +248,9 @@ class MainController:
     def free_imagery(self):
         self._modeless_dialog("free_imagery", "FreeImageryDialog")
 
+    def sea_monitor(self):
+        self._modeless_dialog("sea_monitor", "SeaMonitorDialog")
+
     def uav_trajectory(self):
         self._modeless_dialog("uav_trajectory", "UavTrajectoryDialog")
 

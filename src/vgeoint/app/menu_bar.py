@@ -197,6 +197,9 @@ class MenuBar:
         self.satellite_menu.addAction(self.free_imagery_act)
         self.satellite_menu.addAction(self.google_earth_engine_act)
         self.satellite_menu.addSeparator()
+        self.sea_monitor_act = _action("ship_detection.svg", "Giám sát biển bằng ảnh miễn phí...", self.satellite_menu)
+        self.satellite_menu.addAction(self.sea_monitor_act)
+        self.satellite_menu.addSeparator()
         # Online basemaps: viewed on the map only (their terms do not allow saving the imagery).
         self.basemap_menu = self.satellite_menu.addMenu(get_icon("Earth.svg"), "Ảnh nền trực tuyến (chỉ xem)")
         self.basemap_acts = {}

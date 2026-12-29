@@ -58,6 +58,7 @@ TYPE_NAMES = {
     "motorbike": "Xe máy", "bicycle": "Xe đạp", "person": "Người", "vehicle": "Phương tiện", "building": "Tòa nhà",
 }
 DEFAULT_TYPE = "Đối tượng"
+TIMELINE_HEADERS = ["Thời gian chụp", "Ảnh", "Quan sát được", "Số tàu", "Xuất hiện", "Rời đi", "Ghi chú"]
 MAX_NUMBERED = 300  # more numbers than this only hide the map
 
 
@@ -105,6 +106,8 @@ class Report:
     extent_text: str = ""
     assessment: str = ""
     targets: list[Target] = field(default_factory=list)
+    # Giám sát biển: one row per image of the period (TIMELINE_HEADERS)
+    timeline: list[list[str]] = field(default_factory=list)
 
 
 # ------------------------------------------------------------------ positions
@@ -517,8 +520,19 @@ def build_blocks(report: Report) -> list:
             [[str(i), t.type, *t.position, "" if t.confidence is None else f"{t.confidence * 100:.0f}%", t.note]
              for i, t in enumerate(targets, 1)],
             [8, 19, 19, 21, 10, 23], "clcccl"))
+    section = 3
+    if report.timeline:
+        blocks.append(Paragraph(f"{section}. Diễn biến trong thời gian giám sát", "heading"))
+        first, last = report.timeline[0][0].split()[0], report.timeline[-1][0].split()[0]
+        blocks.append(Paragraph(
+            f"Từ ngày {first} đến ngày {last} có {len(report.timeline)} lượt chụp. Số liệu trong bảng là kết quả phát "
+            "hiện tự động. Số tàu xuất hiện, rời đi được tính bằng cách so vị trí (trong phạm vi 500 m) với lượt trước "
+            "của cùng loại ảnh, không phải nhận dạng từng tàu.", "body"))
+        blocks.append(Paragraph(f"Bảng {3 if targets else 1}. Kết quả từng lượt chụp", "caption"))
+        blocks.append(Table(TIMELINE_HEADERS, report.timeline, [19, 15, 12, 9, 11, 9, 25], "clccccl"))
+        section += 1
     if report.assessment.strip():
-        blocks.append(Paragraph("3. Nhận định, kiến nghị", "heading"))
+        blocks.append(Paragraph(f"{section}. Nhận định, kiến nghị", "heading"))
         blocks += [Paragraph(line.strip(), "body") for line in report.assessment.splitlines() if line.strip()]
     return blocks
 

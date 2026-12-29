@@ -277,6 +277,7 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
             used.add(id(a))
     sat.group("Tải ảnh").large(act("Tải ảnh miễn phí (không cần tài khoản)..."), "Ảnh miễn phí").large(
         act("Tải ảnh từ Google Earth Engine..."), "Google Earth\nEngine")
+    sat.group("Giám sát").large(act("Giám sát biển bằng ảnh miễn phí..."), "Giám sát\nbiển")
     sat.group("Ảnh nền trực tuyến").large(basemap, "Ảnh nền\n(chỉ xem)")
 
     hlp = ribbon.page("Trợ giúp")
