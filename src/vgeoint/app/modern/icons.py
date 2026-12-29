@@ -98,6 +98,7 @@ ICON_BY_TEXT = {
     "Giám sát biển bằng ảnh miễn phí...": "ship",
     "Giám sát ngập lụt bằng ảnh radar miễn phí...": "flood",
     "Vùng cảnh báo...": "alert_zone",
+    "Tọa độ VN-2000, UTM, MGRS...": "coordinates",
     # Trợ giúp
     "Thông tin chương trình": "info",
     "Liên hệ": "call",

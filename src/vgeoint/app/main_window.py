@@ -1271,6 +1271,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.sea_monitor_act: mc.sea_monitor,
             mb.flood_monitor_act: mc.flood_monitor,
             mb.alert_zones_act: mc.alert_zones,
+            mb.coordinates_act: mc.coordinates,
             mb.terrain_act: mc.terrain,
             mb.uav_trajectory_act: mc.uav_trajectory,
             mb.object_tank_act: mc.object_tank,

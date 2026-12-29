@@ -128,6 +128,7 @@ class MenuBar:
         self.pca_act = _action("Band.svg", "Phân tích thành phần chính (PCA)", m)
         self.change_detection_act = _action("ChangeDetection.svg", "Phát hiện thay đổi", m)
         self.motion_detection_act = _action("LandCoverChange.svg", "Phát hiện biến động", m)
+        self.coordinates_act = _action("mActionCapturePoint.svg", "Tọa độ VN-2000, UTM, MGRS...", m)
         self.terrain_act = _action("mActionElevationProfile.svg", "Phân tích địa hình...", m)
         self.object_tracking_act = _action("tracking.svg", "Theo dõi đối tượng", m)
         self.ship_detection_act = _action("ship_detection.svg", "Phát hiện tàu thuyền", m)
@@ -154,6 +155,7 @@ class MenuBar:
             self.pca_act,
             self.change_detection_act,
             self.motion_detection_act,
+            self.coordinates_act,
             self.terrain_act,
             self.object_tracking_act,
             self.ship_tracking_act,

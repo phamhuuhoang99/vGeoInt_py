@@ -25,6 +25,7 @@ MODULES = {
     "IntelReportDialog": "intel_report", "SeaMonitorDialog": "sea_monitor",
     "FloodMonitorDialog": "flood_monitor", "TerrainDialog": "terrain",
     "AlertZonesDialog": "alert_zones",
+    "CoordinatesDialog": "coordinates",
 }
 
 

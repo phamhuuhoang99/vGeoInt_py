@@ -268,7 +268,8 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
     note.group("Ghi chú").large(act("Chèn ghi chú văn bản"), "Ghi chú\nvăn bản").large(
         act("Chèn Tag đếm đối tượng"), "Tag đếm\nđối tượng").small(
         (act("Cấu hình Tag đếm đối tượng"), "Cấu hình Tag"), act("Xóa ghi chú"), act("Quản lý ghi chú"))
-    note.group("Đo đạc").large(act("Đo độ dài"), "Đo\nđộ dài").large(act("Đo diện tích"), "Đo\ndiện tích")
+    note.group("Đo đạc").large(act("Đo độ dài"), "Đo\nđộ dài").large(act("Đo diện tích"), "Đo\ndiện tích").large(
+        act("Tọa độ VN-2000, UTM, MGRS..."), "Tọa độ\nVN-2000")
 
     sat = ribbon.page("Ảnh vệ tinh")
     basemap = next((a for a in mb.satellite_menu.actions() if a.menu() is not None), None)

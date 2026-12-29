@@ -150,6 +150,10 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Thời gian khô nên ngay trước đợt mưa lũ, dài ít nhất 40 ngày, chưa có ngập.",
         "Kết quả từng ngày đưa được sang Lập báo cáo tin.",
     ],
+    "CoordinatesDialog": [
+        "Không cần file đầu vào: bấm một điểm trên bản đồ, hoặc gõ tọa độ rồi nhấn Enter.",
+        "Gõ được: độ thập phân, độ phút giây, mét (X, Y), MGRS. Bản đồ phải có hệ tọa độ (ảnh có tọa độ hoặc bản đồ nền).",
+    ],
     "AlertZonesDialog": [
         "Chọn kết quả, rồi vẽ vùng trên bản đồ: kết quả hiện ngay. Vùng được giữ lại cho lần sau.",
         "Các lần Giám sát biển đã chạy có sẵn trong danh sách. File khác: summary.json, hoặc file điểm của các công cụ quỹ đạo và theo dõi (.shp, .geojson).",
@@ -214,6 +218,7 @@ ANCHORS: dict[str, str] = {
     "IntelReportDialog": "image_combo", "SeaMonitorDialog": "area_edit",
     "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo",
+    "CoordinatesDialog": "go_btn",
 }
 
 

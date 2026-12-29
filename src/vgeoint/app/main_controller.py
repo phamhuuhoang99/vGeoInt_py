@@ -259,6 +259,9 @@ class MainController:
     def alert_zones(self):
         self._modeless_dialog("alert_zones", "AlertZonesDialog")
 
+    def coordinates(self):
+        self._modeless_dialog("coordinates", "CoordinatesDialog")
+
     def terrain(self):
         self._modeless_dialog("terrain", "TerrainDialog")
 
