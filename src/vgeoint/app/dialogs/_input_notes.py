@@ -132,7 +132,7 @@ INPUT_NOTES: dict[str, list[str]] = {
     ],
     "IntelReportDialog": [
         "Ít nhất 1 lớp kết quả phát hiện (điểm hoặc đa giác) trên bản đồ: tàu thuyền, xe tăng, máy bay, tòa nhà, quỹ đạo...",
-        "Hoặc kết quả của Đường cơ động, Nhiều điểm đứng chân, Phân tích địa hình đang có trên bản đồ.",
+        "Hoặc kết quả của Đường cơ động, Bãi đáp trực thăng, Nhiều điểm đứng chân, Phân tích địa hình đang có trên bản đồ.",
         "Loại, vị trí, độ tin cậy lấy tự động từ lớp; bỏ dấu tích ở mục tiêu báo nhầm, sửa được loại và ghi chú.",
         "Tờ bản đồ dùng ảnh và các lớp đang bật, trừ ảnh nền trực tuyến. Kết quả: DOCX, PDF và ảnh PNG.",
     ],
@@ -190,6 +190,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Không cần file đầu vào: bấm điểm xuất phát rồi điểm đến trên bản đồ, cách nhau tối đa 60 km.",
         "Cần Internet, không cần tài khoản: địa hình, sông nước, lớp phủ, đường sá và cầu được tự tải về.",
         "Bản đồ phải có hệ tọa độ (ảnh có tọa độ hoặc bản đồ nền).",
+    ],
+    "LandingDialog": [
+        "Không cần file đầu vào: bấm vào giữa khu vực trên bản đồ, tìm trong bán kính tối đa 15 km.",
+        "Cần Internet, không cần tài khoản: địa hình, lớp phủ, ảnh mới, đường sá, đường dây điện được tự tải về (khoảng 1 phút).",
+        "Khoảng trống và độ dốc tối đa: nhập theo quy định cho loại máy bay sử dụng.",
     ],
     "CoordinatesDialog": [
         "Không cần file đầu vào: bấm một điểm trên bản đồ, hoặc gõ tọa độ rồi nhấn Enter.",
@@ -262,7 +267,7 @@ ANCHORS: dict[str, str] = {
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
-    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "PostsDialog": "target_spin",
+    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "PostsDialog": "target_spin",
 }
 
 

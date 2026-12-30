@@ -170,6 +170,17 @@ class YearlyImagesDialog(SeaMonitorDialog):
         self.report_btn.setEnabled(usable)
         if hasattr(self, "video_btn"):
             self.video_btn.setEnabled(usable)
+        self._update_panel()
+
+    def _update_panel(self):
+        super()._update_panel()
+        if self.panel is None:
+            return
+        # Nothing to play, save or report until the images are there; and first stop the years that are played
+        usable = len(self.years()) > 1 and not self._running()
+        self.panel.play_btn.setEnabled(usable)
+        for button in (self.panel.video_btn, self.panel.report_btn):
+            button.setEnabled(usable and not self._timer.isActive())
 
     # -------------------------------------------------------------------- map
     def add_pass(self, p: dict) -> tuple[QgsRasterLayer] | None:
@@ -219,12 +230,14 @@ class YearlyImagesDialog(SeaMonitorDialog):
         if len(self._shown_rows()) > 1:
             self._timer.start()
             self.panel.play_btn.setText("Dừng")
+            self._update_panel()
             self._next_year()
 
     def _stop_playing(self):
         self._timer.stop()
         if self.panel is not None:
             self.panel.play_btn.setText("▶ Chạy")
+            self._update_panel()
 
     def _next_year(self, *_):
         if self.map_canvas.isDrawing():  # a slow map: each year is seen

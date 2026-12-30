@@ -317,6 +317,9 @@ class MainController:
     def route(self):
         self._modeless_dialog("route", "RouteDialog")
 
+    def landing(self):
+        self._modeless_dialog("landing", "LandingDialog")
+
     def terrain(self):
         self._modeless_dialog("terrain", "TerrainDialog")
 

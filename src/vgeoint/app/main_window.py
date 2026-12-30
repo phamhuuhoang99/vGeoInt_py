@@ -1289,6 +1289,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.terrain_act: mc.terrain,
             mb.posts_act: mc.posts,
             mb.route_act: mc.route,
+            mb.landing_act: mc.landing,
             mb.uav_trajectory_act: mc.uav_trajectory,
             mb.object_tank_act: mc.object_tank,
             mb.object_aircraft_act: mc.object_aircraft,

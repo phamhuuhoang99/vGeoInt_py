@@ -255,7 +255,8 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
         act("Phát hiện biến động"), "Phát hiện\nbiến động").large(act("Phân loại tự động"), "Phân loại\ntự động").large(
         act("Phân tích địa hình..."), "Phân tích\nđịa hình").large(
         act("Nhiều điểm đứng chân..."), "Nhiều điểm\nđứng chân").large(
-        act("Đường cơ động..."), "Đường\ncơ động")
+        act("Đường cơ động..."), "Đường\ncơ động").large(
+        act("Tìm bãi đáp trực thăng..."), "Bãi đáp\ntrực thăng")
 
     ai = ribbon.page("AI")
     ai.group("Phát hiện đối tượng").large(act("Xe tăng..."), "Xe tăng").large(act("Máy bay..."), "Máy bay").large(

@@ -107,6 +107,7 @@ ICON_BY_TEXT = {
     "Tọa độ VN-2000, UTM, MGRS...": "coordinates",
     "Nhiều điểm đứng chân...": "posts",
     "Đường cơ động...": "route",
+    "Tìm bãi đáp trực thăng...": "helipad",
     # Trợ giúp
     "Thông tin chương trình": "info",
     "Liên hệ": "call",

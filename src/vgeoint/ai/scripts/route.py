@@ -106,6 +106,11 @@ def _finer(grid):
 
 def land_cover(bbox, grid):
     """(class of each cell, share of water)."""
+    return summarize_cover(fine_cover(bbox, grid))
+
+
+def fine_cover(bbox, grid):
+    """The classes on a grid FINE times finer; 0 = open sea."""
     items, _ = pc.search(SimpleNamespace(collection="esa-worldcover", start=None, end=None, platform=None,
                                          max_cloud=None), bbox, 50)
     items = [i for i in items if i["properties"].get("esa_worldcover:product_version") == "2.0.0"]
@@ -116,7 +121,7 @@ def land_cover(bbox, grid):
     cover = np.zeros((fine.height, fine.width), np.uint8)
     for tile in sea.run_parallel(jobs):
         cover = np.where(cover == 0, np.where(tile > 0, tile, 0).astype(np.uint8), cover)
-    return summarize_cover(cover)
+    return cover
 
 
 def summarize_cover(cover):

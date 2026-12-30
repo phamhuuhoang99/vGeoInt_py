@@ -132,6 +132,7 @@ class MenuBar:
         self.terrain_act = _action("mActionElevationProfile.svg", "Phân tích địa hình...", m)
         self.posts_act = _action("mActionIdentify.svg", "Nhiều điểm đứng chân...", m)
         self.route_act = _action("mActionMeasure.svg", "Đường cơ động...", m)
+        self.landing_act = _action("Engine/Airplane.svg", "Tìm bãi đáp trực thăng...", m)
         self.object_tracking_act = _action("tracking.svg", "Theo dõi đối tượng", m)
         self.ship_detection_act = _action("ship_detection.svg", "Phát hiện tàu thuyền", m)
         self.ship_tracking_act = _action("Engine/Warship.svg", "Theo dõi tàu thuyền", m)
@@ -162,6 +163,7 @@ class MenuBar:
             self.terrain_act,
             self.posts_act,
             self.route_act,
+            self.landing_act,
             self.object_tracking_act,
             self.ship_tracking_act,
             self.vehicle_tracking_act,

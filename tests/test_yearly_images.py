@@ -141,6 +141,32 @@ def test_table_and_map(dialog):
     assert len(groups[0].findLayers()) == 2
 
 
+def test_panel_waits_for_the_images(dialog, monkeypatch):
+    from qgis.PyQt.QtWidgets import QApplication
+
+    def buttons():
+        return [b.isEnabled() for b in (dialog.panel.play_btn, dialog.panel.video_btn, dialog.panel.report_btn)]
+
+    dialog.table.selectRow(0)
+    dialog._show_clicked()
+    assert buttons() == [True, True, True]
+    dialog.play_clicked()
+    assert buttons() == [True, False, False]  # stopped first
+    dialog.play_clicked()
+    assert buttons() == [True, True, True]
+
+    # Put away at the corner while a new download runs
+    summary, dialog.summary, dialog._shown_row = dialog.summary, None, -1
+    monkeypatch.setattr(dialog, "_running", lambda: True)
+    dialog._on_event({"type": "progress", "value": 10, "message": "năm 2020"})
+    assert buttons() == [False, False, False]
+    dialog.summary = summary
+    monkeypatch.setattr(dialog, "_running", lambda: False)
+    dialog._update_buttons()
+    assert buttons() == [True, True, True]
+    QApplication.processEvents()
+
+
 def test_play_goes_round_and_stops(dialog):
     dialog.table.selectRow(0)
     dialog._show_clicked()
