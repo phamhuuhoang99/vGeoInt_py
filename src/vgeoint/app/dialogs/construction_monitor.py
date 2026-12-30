@@ -98,19 +98,23 @@ class ConstructionMonitorDialog(SeaMonitorDialog):
         if p is not None and p.get("before"):  # nothing to report on it
             self.report_btn.setEnabled(False)
 
-    def pass_row(self, p: dict) -> list[str]:
+    @staticmethod
+    def pass_row(p: dict) -> list[str]:
         shown = not p["reason"] and not p["before"]
         return [p["time"], p["sensor"], f"{p['visible']}%", area_text(p["new_ha"]) if shown else "–",
                 ("+" if p["added_ha"] > 0 else "") + area_text(p["added_ha"]) if shown else "–",
                 str(p["zones"]) if shown else "–", pass_note(p)]
 
-    def pass_found(self, p: dict) -> str:
+    @staticmethod
+    def pass_found(p: dict) -> str:
         return "ảnh trước để so sánh" if p["before"] else f"{p['zones']} vùng mới, {area_text(p['new_ha'])} ha"
 
-    def pass_filter(self, p: dict) -> str:
+    @staticmethod
+    def pass_filter(p: dict) -> str:
         return f'"luot" = {int(p["index"])}'
 
-    def pass_symbol(self) -> QgsFillSymbol:
+    @staticmethod
+    def pass_symbol() -> QgsFillSymbol:
         return QgsFillSymbol.createSimple({"color": "255,0,160,40", "outline_color": "255,0,160", "outline_width": "0.5"})
 
     def _report_values(self, p: dict, targets: QgsVectorLayer) -> dict:

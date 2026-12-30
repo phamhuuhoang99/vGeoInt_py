@@ -25,6 +25,7 @@ MODULES = {
     "TankObjectDialog": "object_detection", "AircraftObjectDialog": "object_detection",
     "IntelReportDialog": "intel_report", "SeaMonitorDialog": "sea_monitor",
     "ConstructionMonitorDialog": "construction_monitor", "WatchesDialog": "watches",
+    "RegionReportDialog": "region_report",
     "FireMonitorDialog": "fire_monitor", "FloodMonitorDialog": "flood_monitor", "TerrainDialog": "terrain",
     "AlertZonesDialog": "alert_zones",
     "CoordinatesDialog": "coordinates",

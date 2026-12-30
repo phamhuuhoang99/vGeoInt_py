@@ -67,18 +67,18 @@ def _forget(widget: QWidget):
         _small_windows.remove(widget)
 
 
-class _Bar(QFrame):
-    """Stands for a dialog put away: its title, the button that brings it back (where the "_" was) and the X. Child of
-    the dialog, so that it can be used while the dialog is modal."""
+SMALL_STYLE = "#{0} {{ background: palette(window); border: 1px solid palette(mid); }}"  # of a window without a frame
 
-    def __init__(self, dialog: QDialog):
-        super().__init__(dialog, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
-        self.setObjectName("vgSmallDialog")
-        self.setStyleSheet("#vgSmallDialog { background: palette(window); border: 1px solid palette(mid); }")
-        self.setFixedSize(SIZE)
-        icon = QLabel(self)
-        icon.setPixmap(dialog.windowIcon().pixmap(QSize(16, 16)))
-        self.title = QLabel(self)
+
+class SmallTitle(QWidget):
+    """Title bar of the small windows, which have no frame: icon, title, the button that brings the dialog back and the X
+    beside it. The window is dragged by it."""
+
+    def __init__(self, window: QWidget, icon: QIcon, title: str):
+        super().__init__(window)
+        picture = QLabel(self)
+        picture.setPixmap(icon.pixmap(QSize(16, 16)))
+        self.label = QLabel(title, self)
         self.expand_btn = ExpandButton(self)
         self.expand_btn.setIconSize(QSize(16, 16))
         self.close_btn = QToolButton(self)
@@ -88,25 +88,41 @@ class _Bar(QFrame):
         self.close_btn.setIcon(_line_icon(self.palette().windowText().color(), CLOSE))
         self.close_btn.setToolTip("Đóng")
         self.close_btn.setAccessibleName("Đóng")
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(picture)
+        row.addWidget(self.label, 1)
+        row.addWidget(self.expand_btn)
+        row.addWidget(self.close_btn)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.window().windowHandle().startSystemMove()
+
+    def mouseDoubleClickEvent(self, event):
+        self.expand_btn.click()
+
+
+class _Bar(QFrame):
+    """Stands for a dialog put away: its title, the button that brings it back (where the "_" was) and the X. Child of
+    the dialog, so that it can be used while the dialog is modal."""
+
+    def __init__(self, dialog: QDialog):
+        super().__init__(dialog, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
+        self.setObjectName("vgSmallDialog")
+        self.setStyleSheet(SMALL_STYLE.format("vgSmallDialog"))
+        self.setFixedSize(SIZE)
+        bar = SmallTitle(self, dialog.windowIcon(), "")
+        self.title, self.expand_btn, self.close_btn = bar.label, bar.expand_btn, bar.close_btn
         self.close_btn.clicked.connect(lambda *_: dialog.close())
         row = QHBoxLayout(self)
         row.setContentsMargins(10, 2, 4, 2)
-        row.addWidget(icon)
-        row.addWidget(self.title, 1)
-        row.addWidget(self.expand_btn)
-        row.addWidget(self.close_btn)
+        row.addWidget(bar)
         self.show_title(dialog.windowTitle())
 
     def show_title(self, title: str):
         self.title.setToolTip(title)
         self.title.setText(self.title.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, SIZE.width() - 110))
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.windowHandle().startSystemMove()
-
-    def mouseDoubleClickEvent(self, event):
-        self.expand_btn.click()
 
     def keyPressEvent(self, event):
         # Not passed on to the dialog, where Escape would close it and Enter press its default button

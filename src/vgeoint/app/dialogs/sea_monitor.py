@@ -26,6 +26,7 @@ from qgis.PyQt.QtWidgets import (
     QDialog,
     QFileDialog,
     QFormLayout,
+    QFrame,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -44,7 +45,7 @@ from qgis.PyQt.QtWidgets import (
 
 from vgeoint.ai.runner import GUI_ENV, ScriptRunner, env_available, model_path, python_for
 from vgeoint.app.dialogs.google_earth_engine import EXTENT_WIDGET_TEXTS, WGS84, estimate, explain_error
-from vgeoint.common.minimize import ExpandButton, add_minimize_button, place_at_corner
+from vgeoint.common.minimize import SMALL_STYLE, SmallTitle, add_minimize_button, place_at_corner
 from vgeoint.common.utils import get_icon, settings
 
 TITLE = "Giám sát biển bằng ảnh vệ tinh miễn phí"
@@ -89,13 +90,20 @@ def pass_row(p: dict) -> list[str]:
             pass_note(p)]
 
 
-class PassPanel(QWidget):
+class PassPanel(QFrame):
     """Small window at the bottom right of the map, in place of the dialog while an image is looked at."""
 
     def __init__(self, dialog: "SeaMonitorDialog"):
-        super().__init__(dialog.parentWidget(), Qt.WindowType.Tool)
+        super().__init__(dialog.parentWidget(), Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint)
         self.dialog = dialog
+        self.setObjectName("vgPassPanel")
+        self.setStyleSheet(SMALL_STYLE.format("vgPassPanel"))
         self.setWindowTitle(dialog.panel_title)
+        title = SmallTitle(self, dialog.windowIcon(), dialog.panel_title)
+        self.expand_btn, self.close_btn = title.expand_btn, title.close_btn
+        self.expand_btn.clicked.connect(dialog.expand)
+        self.close_btn.clicked.connect(dialog.expand)  # the X must not leave the dialog hidden for good
+        self.close_btn.setToolTip("Thôi xem, mở lại hộp thoại")
         self.label = QLabel(self)
         self.label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.previous_btn = QPushButton("◀ Lượt trước", self)
@@ -105,12 +113,12 @@ class PassPanel(QWidget):
         self.compare_btn = QPushButton("So sánh", self)
         self.compare_btn.setToolTip("Kéo thanh trượt giữa ảnh đầu tiên và ảnh đang xem")
         self.compare_btn.clicked.connect(dialog.compare)
-        self.expand_btn = ExpandButton(self)
-        self.expand_btn.clicked.connect(dialog.expand)
         row = QHBoxLayout()
-        for button in (self.previous_btn, self.next_btn, self.compare_btn, self.expand_btn):
+        for button in (self.previous_btn, self.next_btn, self.compare_btn):
             row.addWidget(button)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 4, 6, 10)
+        layout.addWidget(title)
         layout.addWidget(self.label)
         layout.addLayout(row)
 
@@ -126,7 +134,7 @@ class PassPanel(QWidget):
         place_at_corner(self, area)
 
     def closeEvent(self, event):
-        # Its X must not leave the dialog hidden for good
+        # Alt+F4: as the X
         event.ignore()
         self.dialog.expand()
 
@@ -584,16 +592,20 @@ class SeaMonitorDialog(QDialog):
             self.load_summary(path)
 
     # What a pass gives: cells of the table, words of the small panel, features shown and their look
-    def pass_row(self, p: dict) -> list[str]:
+    @staticmethod
+    def pass_row(p: dict) -> list[str]:
         return pass_row(p)
 
-    def pass_found(self, p: dict) -> str:
+    @staticmethod
+    def pass_found(p: dict) -> str:
         return f"{p['ships']} tàu"
 
-    def pass_filter(self, p: dict) -> str:
+    @staticmethod
+    def pass_filter(p: dict) -> str:
         return f'"luot" = {int(p["index"])} AND "co_dinh" = 0'
 
-    def pass_symbol(self) -> QgsFillSymbol:
+    @staticmethod
+    def pass_symbol() -> QgsFillSymbol:
         return QgsFillSymbol.createSimple({"style": "no", "outline_color": "255,0,0", "outline_width": "0.5"})
 
     def add_pass(self, p: dict) -> tuple[QgsRasterLayer, QgsVectorLayer] | None:

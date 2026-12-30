@@ -270,6 +270,10 @@ class MainController:
     def watches(self):
         self._modeless_dialog("watches", "WatchesDialog")
 
+    def region_report(self):
+        """One report on all the watched regions."""
+        return self._modeless_dialog("region_report", "RegionReportDialog")
+
     def open_monitor(self, kind: str):
         """Dialog of one of the kinds of Giám sát định kỳ."""
         return self._modeless_dialog(KINDS[kind].module, KINDS[kind].dialog)

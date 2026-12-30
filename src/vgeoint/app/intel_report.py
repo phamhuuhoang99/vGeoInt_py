@@ -106,6 +106,7 @@ TEMPLATES = {
                       "lượt trước. Giữa hai lượt chụp không biết được đối tượng có vào vùng rồi ra hay không."),
     "terrain": Template("Địa hình, cơ động, quan sát", "Kết quả phân tích địa hình phục vụ cơ động, quan sát", "mục tiêu",
                         "Khu vực"),
+    "regions": Template("Tổng hợp nhiều khu vực", "Kết quả theo dõi các khu vực bằng ảnh vệ tinh", "đối tượng", "Khu vực"),
     "compare": Template("So sánh ảnh trước/sau", "Kết quả đối chiếu ảnh vệ tinh ở hai thời điểm", "mục tiêu", "Khu vực"),
 }
 
@@ -287,7 +288,7 @@ def summary(report: Report) -> str:
     """"15 đối tượng: 15 tàu thuyền"."""
     noun = TEMPLATES[report.template].noun
     if not report.detection:
-        return "Kết quả địa hình: " + "; ".join(s.name for s in report.sections)
+        return "Nội dung: " + "; ".join(s.name for s in report.sections)
     if not report.targets:
         return f"Chưa phát hiện {noun}"
     parts = ", ".join(f"{n} {_lower_first(name)}" for name, n in count_types(report.targets))
@@ -543,7 +544,7 @@ def build_blocks(report: Report) -> list:
     ]
     facts = [("Phạm vi", report.extent_text), ("Nguồn dữ liệu", report.source), ("Thời gian thu nhận ảnh", report.image_date)]
     if not report.detection:
-        facts = [("Nguồn dữ liệu", "; ".join(dict.fromkeys(s.source for s in report.sections)))]
+        facts = [("Nguồn dữ liệu", "; ".join(dict.fromkeys(s.source for s in report.sections if s.source)))]
     for label, value in [(template.area_label, report.area), *facts]:
         if value:
             blocks.append(Paragraph(f"- {label}: {value.rstrip('.')}.", "body"))

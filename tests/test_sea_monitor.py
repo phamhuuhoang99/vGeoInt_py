@@ -638,6 +638,11 @@ def test_dialog_gets_out_of_the_way_of_the_map(dlg, window, boxes, qtbot):
     corner = window.map_canvas.mapToGlobal(QPoint(window.map_canvas.width(), window.map_canvas.height()))
     gap = corner - panel.frameGeometry().bottomRight()
     assert 0 <= gap.x() <= 20 and 0 <= gap.y() <= 20
+    # The button that gives the dialog back is on the line of the X, beside it
+    assert panel.expand_btn.y() == panel.close_btn.y() and 0 <= panel.close_btn.x() - panel.expand_btn.geometry().right() < 12
+    panel.close_btn.click()
+    assert dlg.isVisible() and not panel.isVisible()
+    dlg.collapse()
     assert not panel.previous_btn.isEnabled()
     panel.next_btn.click()
     assert "08/04/2026" in panel.label.text() and dlg.table.currentRow() == 2 and not panel.next_btn.isEnabled()

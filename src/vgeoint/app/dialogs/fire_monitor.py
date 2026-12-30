@@ -149,17 +149,20 @@ class FireMonitorDialog(SeaMonitorDialog):
         super().resizeEvent(event)
         self.table.resizeRowsToContents()
 
-    def pass_row(self, p: dict) -> list[str]:
+    @staticmethod
+    def pass_row(p: dict) -> list[str]:
         def number(value, sign=""):
             return "–" if value is None or p["reason"] else (sign if value > 0 else "") + hectares(value)
 
         return [p["time"], p["sensor"], "–" if p["visible"] is None else f"{p['visible']}%", number(p["fires"]),
                 number(p["burnt_ha"]), number(p["new_ha"], "+"), pass_note(p)]
 
-    def pass_found(self, p: dict) -> str:
+    @staticmethod
+    def pass_found(p: dict) -> str:
         return f"đã cháy {hectares(p['burnt_ha'])} ha" if p["fires"] is None else f"{p['fires']} điểm cháy"
 
-    def pass_symbol(self) -> QgsFillSymbol:
+    @staticmethod
+    def pass_symbol() -> QgsFillSymbol:
         return QgsFillSymbol.createSimple({"color": "255,120,0,90", "outline_color": "230,0,0", "outline_width": "0.4"})
 
     def _report_values(self, p: dict, targets: QgsVectorLayer) -> dict:

@@ -118,20 +118,24 @@ class FloodMonitorDialog(SeaMonitorDialog):
         super().resizeEvent(event)
         self.table.resizeRowsToContents()
 
-    def pass_row(self, p: dict) -> list[str]:
+    @staticmethod
+    def pass_row(p: dict) -> list[str]:
         def number(value, sign=""):
             return "–" if value is None or p["reason"] else (sign if value > 0 else "") + hectares(value)
 
         return [p["time"], p["sensor"], f"{p['visible']}%", number(p["flood_ha"]), number(p["change_ha"], "+"),
                 number(p["crop_ha"]), pass_note(p)]
 
-    def pass_found(self, p: dict) -> str:
+    @staticmethod
+    def pass_found(p: dict) -> str:
         return f"ngập {hectares(p['flood_ha'])} ha"
 
-    def pass_filter(self, p: dict) -> str:
+    @staticmethod
+    def pass_filter(p: dict) -> str:
         return f'"luot" = {int(p["index"])}'
 
-    def pass_symbol(self) -> QgsFillSymbol:
+    @staticmethod
+    def pass_symbol() -> QgsFillSymbol:
         return QgsFillSymbol.createSimple({"color": "0,120,255,150", "outline_color": "0,70,200", "outline_width": "0.1"})
 
     def _report_values(self, p: dict, targets: QgsVectorLayer) -> dict:

@@ -51,14 +51,15 @@ COL_TYPE, COL_LAT, COL_LON, COL_CONF, COL_NOTE = range(5)
 HEADERS = ["Loại", "Vĩ độ", "Kinh độ", "Độ tin cậy", "Ghi chú"]
 
 
-def open_section_report(parent, map_canvas, keys: list[str], template: str = "terrain"):
-    """The report on results of the terrain tools alone, from the button of such a tool."""
+def open_section_report(parent, map_canvas, keys: list[str], template: str = "terrain", sections=()):
+    """The report on results of the terrain tools alone, from the button of such a tool. `sections`: not on the map."""
     from vgeoint.app.dialogs._input_notes import add_input_note
 
     dialog = IntelReportDialog(parent, map_canvas, None)
     add_input_note(dialog)
     add_minimize_button(dialog)
     dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+    dialog.extra_sections = list(sections)
     dialog.prefill_sections(keys, template)
     dialog.show()
     return dialog
@@ -78,6 +79,7 @@ class IntelReportDialog(QDialog):
         self._excluded: set[tuple] = set()
         self._layer_checks: dict[str, bool] = {}
         self._section_checks: dict[str, bool] = {}
+        self.extra_sections: list[report_sections.Section] = []  # Báo cáo tổng hợp nhiều khu vực
         self._loading = False
         self.timeline: list[list[str]] = []  # from Giám sát biển
         self.timeline_note = ""
@@ -100,7 +102,7 @@ class IntelReportDialog(QDialog):
         self.section_list = QListWidget(self)
         self.section_list.setMaximumHeight(90)
         self.section_list.itemChanged.connect(self._section_checked)
-        self.sections_box = QGroupBox("Kết quả địa hình, cơ động, quan sát, so sánh ảnh đưa vào báo cáo", self)
+        self.sections_box = QGroupBox("Các phần khác đưa vào báo cáo", self)
         QVBoxLayout(self.sections_box).addWidget(self.section_list)
 
         self.table = QTableWidget(0, len(HEADERS), self)
@@ -250,7 +252,7 @@ class IntelReportDialog(QDialog):
         for key, text in (("ParentAgency", self.parent_agency_edit.text()), ("Agency", self.agency_edit.text()),
                           ("Place", self.place_edit.text()), ("Template", self.template_combo.currentData()),
                           ("Folder", self.folder_edit.text())):
-            if text in ("terrain", "compare"):  # chosen by the button of a tool, not for the next reports
+            if text in ("terrain", "compare", "regions"):  # chosen by the button of a tool, not for the next reports
                 continue
             s.setValue(f"{SETTINGS_GROUP}/{key}", text)
 
@@ -291,7 +293,7 @@ class IntelReportDialog(QDialog):
             item.setCheckState(Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked)
             self.layer_list.addItem(item)
         self.section_list.clear()
-        for section in report_sections.on_map():
+        for section in self.all_sections():
             item = QListWidgetItem(section.name)
             item.setData(Qt.ItemDataRole.UserRole, section.key)
             item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsUserCheckable)
@@ -336,7 +338,7 @@ class IntelReportDialog(QDialog):
         """Only these results of the terrain tools, no detected targets."""
         for i in range(self.layer_list.count()):
             self._layer_checks[self.layer_list.item(i).data(Qt.ItemDataRole.UserRole)] = False
-        for section in report_sections.on_map():
+        for section in self.all_sections():
             self._section_checks[section.key] = section.key in keys
         self.reload_layers()
         self.template_combo.setCurrentIndex(self.template_combo.findData(template))
@@ -346,9 +348,12 @@ class IntelReportDialog(QDialog):
             self._section_checks[item.data(Qt.ItemDataRole.UserRole)] = item.checkState() == Qt.CheckState.Checked
             self._update_count()
 
+    def all_sections(self) -> list[report_sections.Section]:
+        return self.extra_sections + report_sections.on_map()
+
     def checked_sections(self) -> list[report_sections.Section]:
         """Read again from the map: the tools may have gone on since."""
-        return [s for s in report_sections.on_map() if self._section_checks.get(s.key, True)]
+        return [s for s in self.all_sections() if self._section_checks.get(s.key, True)]
 
     def _layer_checked(self, item: QListWidgetItem, *_):
         if self._loading:

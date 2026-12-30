@@ -133,6 +133,9 @@ class WatchesDialog(QDialog):
         self.view_btn.clicked.connect(self._view)
         self.report_btn = QPushButton("Lập báo cáo tin...", self)
         self.report_btn.clicked.connect(self._report)
+        self.regions_btn = QPushButton("Báo cáo tổng hợp...", self)
+        self.regions_btn.setToolTip("Một báo cáo tin chung cho nhiều khu vực trong một khoảng thời gian")
+        self.regions_btn.clicked.connect(self._region_report)
         self.check_btn = QPushButton("Kiểm tra ngay", self)
         self.check_btn.clicked.connect(self._check)
         self.edit_btn = QPushButton("Sửa...", self)
@@ -146,8 +149,8 @@ class WatchesDialog(QDialog):
         for button in self.findChildren(QPushButton):
             button.setAutoDefault(False)
         row = QHBoxLayout()
-        for button in (self.add_btn, self.view_btn, self.report_btn, self.check_btn, self.edit_btn, self.folder_btn,
-                       self.remove_btn):
+        for button in (self.add_btn, self.view_btn, self.report_btn, self.regions_btn, self.check_btn, self.edit_btn,
+                       self.folder_btn, self.remove_btn):
             row.addWidget(button)
         row.addStretch(1)
         row.addWidget(self.close_btn)
@@ -222,6 +225,7 @@ class WatchesDialog(QDialog):
         running = w is not None and self.scheduler.current is w
         self.view_btn.setEnabled(w is not None and bool(w.summary))
         self.report_btn.setEnabled(w is not None and bool(w.summary) and w.index is not None)
+        self.regions_btn.setEnabled(any(w.summary for w in self.scheduler.watches))
         self.check_btn.setEnabled(w is not None and not self.scheduler.waiting(w))
         self.check_btn.setText("Dừng kiểm tra" if running else "Kiểm tra ngay")
         for button in (self.edit_btn, self.folder_btn, self.remove_btn):
@@ -243,6 +247,10 @@ class WatchesDialog(QDialog):
         if w is not None:
             self.close()
             self.window_.main_controller.open_watch(w, report=True)
+
+    def _region_report(self, *_):
+        self.close()
+        self.window_.main_controller.region_report()
 
     def _check(self, *_):
         w = self.selected()

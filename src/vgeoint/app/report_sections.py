@@ -16,10 +16,13 @@ from qgis.core import (
     QgsCoordinateTransform,
     QgsCsException,
     QgsDistanceArea,
+    QgsFillSymbol,
     QgsPointXY,
     QgsProject,
     QgsRasterLayer,
     QgsRectangle,
+    QgsSingleSymbolRenderer,
+    QgsVectorLayer,
 )
 from qgis.PyQt.QtCore import QPointF, QRectF, QSizeF, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPen
@@ -150,6 +153,12 @@ def _map(figure: dict, lines: list[str]) -> QImage:
     ids = sorted((i for i in figure["layers"] if project.mapLayer(i) is not None),
                  key=lambda i: order.index(i) if i in order else -1)
     layers = [project.mapLayer(i) for i in ids]
+    for result in figure.get("results", []):  # of files that are not on the map
+        layer = QgsVectorLayer(result["source"], "ket qua", "ogr")
+        if layer.isValid():
+            layer.setSubsetString(result["filter"])
+            layer.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(result["symbol"])))
+            layers.append(layer)
     path = figure.get("background") or ""
     if path and os.path.isfile(path):
         layers.append(QgsRasterLayer(path, "nen", "gdal"))
