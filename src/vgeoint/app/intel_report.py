@@ -111,6 +111,7 @@ TEMPLATES = {
     "yearly": Template("Diễn biến qua nhiều năm", "Kết quả theo dõi diễn biến khu vực qua các năm bằng ảnh vệ tinh", "đối tượng",
                        "Khu vực"),
     "targets": Template("Hồ sơ mục tiêu", "Kết quả theo dõi các mục tiêu trên ảnh qua thời gian", "mục tiêu", "Khu vực"),
+    "bases": Template("Sân bay, khu quân sự", "Kết quả tra cứu sân bay, khu quân sự trong khu vực", "mục tiêu", "Khu vực"),
     "accuracy": Template("Đánh giá độ chính xác", "Kết quả đánh giá độ chính xác phát hiện đối tượng trên ảnh", "đối tượng",
                          "Khu vực"),
     "compare": Template("So sánh ảnh trước/sau", "Kết quả đối chiếu ảnh vệ tinh ở hai thời điểm", "mục tiêu", "Khu vực"),

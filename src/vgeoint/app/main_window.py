@@ -1284,6 +1284,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.watches_act: mc.watches,
             mb.alert_zones_act: mc.alert_zones,
             mb.target_book_act: mc.target_book,
+            mb.bases_act: mc.bases,
             mb.compare_act: mc.compare_images,
             mb.yearly_images_act: mc.yearly_images,
             mb.coordinates_act: mc.coordinates,

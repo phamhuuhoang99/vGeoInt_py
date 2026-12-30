@@ -202,6 +202,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Ngày chụp đọc từ tên ảnh (20260415..., 15/04/2026); tên không có ngày thì nhập trong Hồ sơ.",
         "Sổ nằm trong Documents\\SoMucTieu trên máy này, không gửi đi đâu; chép cả thư mục để sao lưu.",
     ],
+    "BasesDialog": [
+        "Không cần file đầu vào: bấm vào giữa khu vực trên bản đồ, tìm trong bán kính tối đa 200 km.",
+        "Cần Internet, không cần tài khoản: tra bản đồ mở OpenStreetMap (khoảng 10 đến 30 giây). Điểm bấm được gửi tới máy chủ này.",
+        "Kết quả là những nơi cộng đồng đã vẽ, không phải danh sách chính thức; cần đối chiếu với ảnh.",
+    ],
     "AccuracyDialog": [
         "Một lớp kết quả phát hiện đang có trên bản đồ (tàu thuyền, xe tăng, máy bay, tòa nhà...) và ảnh của nó.",
         "Không cần nhãn: xem từng kết quả, bấm Đúng hoặc Báo nhầm; bấm lên bản đồ vào chỗ máy bỏ sót, bấm lại để xóa.",
@@ -279,7 +284,7 @@ ANCHORS: dict[str, str] = {
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
-    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "PostsDialog": "target_spin",
+    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "PostsDialog": "target_spin",
 }
 
 

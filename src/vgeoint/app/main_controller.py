@@ -320,6 +320,9 @@ class MainController:
     def landing(self):
         self._modeless_dialog("landing", "LandingDialog")
 
+    def bases(self):
+        self._modeless_dialog("bases", "BasesDialog")
+
     def accuracy(self):
         self._modeless_dialog("accuracy", "AccuracyDialog")
 

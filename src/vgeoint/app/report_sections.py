@@ -53,7 +53,8 @@ def attach(layer, section: dict):
 
 def of_a_tool(layer) -> bool:
     """A result layer of these tools: neither an image nor detected targets."""
-    return any(layer.customProperty(f"vgeoint/{name}") for name in ("route", "posts", "terrain", "landing", "accuracy", "targets"))
+    return any(layer.customProperty(f"vgeoint/{name}") for name in ("route", "posts", "terrain", "landing", "accuracy", "targets",
+                                                                "bases"))
 
 
 def on_map() -> list[Section]:
