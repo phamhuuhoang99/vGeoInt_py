@@ -53,7 +53,7 @@ def attach(layer, section: dict):
 
 def of_a_tool(layer) -> bool:
     """A result layer of these tools: neither an image nor detected targets."""
-    return any(layer.customProperty(f"vgeoint/{name}") for name in ("route", "posts", "terrain", "landing", "accuracy"))
+    return any(layer.customProperty(f"vgeoint/{name}") for name in ("route", "posts", "terrain", "landing", "accuracy", "targets"))
 
 
 def on_map() -> list[Section]:
@@ -128,14 +128,16 @@ def pair_picture(figure: dict) -> QImage:
 
 
 def grid_picture(figure: dict) -> QImage:
-    """Diễn biến khu vực qua nhiều năm: the same place on several images, three in a row, with the scale under them."""
+    """Diễn biến khu vực qua nhiều năm: the same place on several images, three in a row, with the scale under them.
+    A cell can have an extent of its own, of the same size (Sổ mục tiêu: a target that moved)."""
     from vgeoint.app.intel_report import map_frame
 
     gap, cells = 16, figure["grid"]
     columns = 2 if len(cells) in (2, 4) else min(3, len(cells))
     box, crs = _mercator(figure["extent"])
-    drawn = [map_frame(title, [], [QgsRasterLayer(path, "anh", "gdal")] if os.path.isfile(path) else [], box, crs,
-                       (FIGURE_WIDTH - gap * (columns - 1)) // columns, 150) for title, path in cells]
+    drawn = [map_frame(title, [], [QgsRasterLayer(path, "anh", "gdal")] if os.path.isfile(path) else [],
+                       _mercator(own[0])[0] if own else box, crs, (FIGURE_WIDTH - gap * (columns - 1)) // columns, 150)
+             for title, path, *own in cells]
     image, frame, extent = drawn[0]
     height = max(i.height() for i, *_ in drawn) + gap
     rows = -(-len(drawn) // columns)

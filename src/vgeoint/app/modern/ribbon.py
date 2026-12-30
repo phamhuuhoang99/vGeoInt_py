@@ -288,7 +288,8 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
         act("Giám sát cháy bằng ảnh vệ tinh miễn phí..."), "Giám sát\ncháy").large(
         act("Giám sát công trình mới bằng ảnh miễn phí..."), "Giám sát\ncông trình mới").large(
         act("Giám sát định kỳ..."), "Giám sát\nđịnh kỳ").large(
-        act("Vùng cảnh báo..."), "Vùng\ncảnh báo")
+        act("Vùng cảnh báo..."), "Vùng\ncảnh báo").large(
+        act("Sổ theo dõi mục tiêu..."), "Sổ\nmục tiêu")
     sat.group("Đối chiếu").large(act("So sánh ảnh trước/sau"), "So sánh\ntrước/sau").large(
         act("Diễn biến khu vực qua nhiều năm..."), "Diễn biến\nnhiều năm")
     sat.group("Ảnh nền trực tuyến").large(basemap, "Ảnh nền\n(chỉ xem)")

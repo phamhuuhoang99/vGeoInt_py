@@ -439,7 +439,7 @@ def test_satellite_menu_opens_gee_dialog(window, monkeypatch):
         "Tải ảnh miễn phí (không cần tài khoản)...", "Tải ảnh từ Google Earth Engine...",
         "Giám sát biển bằng ảnh miễn phí...", "Giám sát ngập lụt bằng ảnh radar miễn phí...",
         "Giám sát cháy bằng ảnh vệ tinh miễn phí...", "Giám sát công trình mới bằng ảnh miễn phí...", "Giám sát định kỳ...",
-        "Vùng cảnh báo...", "Diễn biến khu vực qua nhiều năm...", "So sánh ảnh trước/sau",
+        "Vùng cảnh báo...", "Sổ theo dõi mục tiêu...", "Diễn biến khu vực qua nhiều năm...", "So sánh ảnh trước/sau",
         "Ảnh nền trực tuyến (chỉ xem)",
     ]
     assert mb.google_earth_engine_act not in mb.tool_menu.actions()

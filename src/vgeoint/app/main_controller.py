@@ -323,6 +323,9 @@ class MainController:
     def accuracy(self):
         self._modeless_dialog("accuracy", "AccuracyDialog")
 
+    def target_book(self):
+        self._modeless_dialog("target_book", "TargetBookDialog")
+
     def terrain(self):
         self._modeless_dialog("terrain", "TerrainDialog")
 

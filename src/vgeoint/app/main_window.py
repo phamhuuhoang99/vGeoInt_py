@@ -1283,6 +1283,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.construction_monitor_act: mc.construction_monitor,
             mb.watches_act: mc.watches,
             mb.alert_zones_act: mc.alert_zones,
+            mb.target_book_act: mc.target_book,
             mb.compare_act: mc.compare_images,
             mb.yearly_images_act: mc.yearly_images,
             mb.coordinates_act: mc.coordinates,

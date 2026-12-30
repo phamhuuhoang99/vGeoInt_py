@@ -196,6 +196,12 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Cần Internet, không cần tài khoản: địa hình, lớp phủ, ảnh mới, đường sá, đường dây điện được tự tải về (khoảng 1 phút).",
         "Khoảng trống và độ dốc tối đa: nhập theo quy định cho loại máy bay sử dụng.",
     ],
+    "TargetBookDialog": [
+        "Ảnh có tọa độ hoặc lớp kết quả phát hiện đang mở: bấm vào mục tiêu trên bản đồ là vào sổ, kèm ảnh cắt tại chỗ.",
+        "Khi có ảnh mới: mở ảnh, bấm Thêm ảnh mới, rồi xem từng ảnh và cho biết mục tiêu còn hay không.",
+        "Ngày chụp đọc từ tên ảnh (20260415..., 15/04/2026); tên không có ngày thì nhập trong Hồ sơ.",
+        "Sổ nằm trong Documents\\SoMucTieu trên máy này, không gửi đi đâu; chép cả thư mục để sao lưu.",
+    ],
     "AccuracyDialog": [
         "Một lớp kết quả phát hiện đang có trên bản đồ (tàu thuyền, xe tăng, máy bay, tòa nhà...) và ảnh của nó.",
         "Không cần nhãn: xem từng kết quả, bấm Đúng hoặc Báo nhầm; bấm lên bản đồ vào chỗ máy bỏ sót, bấm lại để xóa.",
@@ -273,7 +279,7 @@ ANCHORS: dict[str, str] = {
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
-    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "PostsDialog": "target_spin",
+    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "PostsDialog": "target_spin",
 }
 
 

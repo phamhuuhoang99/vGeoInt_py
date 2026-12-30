@@ -14,7 +14,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1] / "src"
 
 SIGNAL_ARGS = {
-    "clicked": 1, "triggered": 1, "toggled": 1, "textChanged": 1, "textEdited": 1,
+    "aboutToShow": 0, "clicked": 1, "triggered": 1, "toggled": 1, "textChanged": 1, "textEdited": 1,
     "currentIndexChanged": 1, "currentTextChanged": 1, "valueChanged": 1, "stateChanged": 1,
     "checkStateChanged": 1, "activated": 1, "highlighted": 1, "sliderMoved": 1,
     "currentRowChanged": 1, "currentChanged": 2, "itemClicked": 2, "itemDoubleClicked": 2,
