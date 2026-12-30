@@ -676,9 +676,12 @@ def test_minimize_button_while_running(dlg, window, boxes, qtbot, monkeypatch):
     assert not panel.previous_btn.isEnabled() and not panel.next_btn.isEnabled()
     panel.expand_btn.click()
     assert dlg.isVisible() and not dlg.isMinimized()
+    assert panel.progress_bar.isHidden()
     dlg.run_btn.click()
     minimize()
+    assert panel.progress_bar.isVisible()
     qtbot.waitUntil(lambda: not dlg._running() and dlg.summary is not None, timeout=30000)
+    assert panel.progress_bar.isHidden()
     assert "2 lượt chụp" in panel.label.text() and panel.next_btn.isEnabled()  # the results can be looked at from here
     panel.next_btn.click()
     assert "06/04/2026" in panel.label.text() and not dlg.isVisible()

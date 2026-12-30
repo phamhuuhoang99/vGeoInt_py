@@ -18,7 +18,7 @@ from qgis.core import (
     QgsVectorLayer,
 )
 from qgis.gui import QgsCollapsibleGroupBox, QgsExtentWidget
-from qgis.PyQt.QtCore import QDate, QDateTime, QDir, QEvent, Qt, QTimer
+from qgis.PyQt.QtCore import QDate, QDateTime, QDir, QEvent, QPoint, Qt, QTimer
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -106,6 +106,8 @@ class PassPanel(QFrame):
         self.close_btn.setToolTip("Thôi xem, mở lại hộp thoại")
         self.label = QLabel(self)
         self.label.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
+        self.progress_bar = QProgressBar(self)  # follows the one of the dialog
+        self.progress_bar.hide()
         self.previous_btn = QPushButton("◀ Lượt trước", self)
         self.previous_btn.clicked.connect(lambda *_: dialog.step_pass(-1))
         self.next_btn = QPushButton("Lượt sau ▶", self)
@@ -120,7 +122,19 @@ class PassPanel(QFrame):
         layout.setContentsMargins(10, 4, 6, 10)
         layout.addWidget(title)
         layout.addWidget(self.label)
+        layout.addWidget(self.progress_bar)
         layout.addLayout(row)
+
+    def show_progress(self, running: bool, bar: QProgressBar):
+        self.progress_bar.setRange(bar.minimum(), bar.maximum())  # 0, 0 until the first word of the script
+        self.progress_bar.setValue(bar.value())
+        if self.progress_bar.isHidden() == running:
+            self.progress_bar.setVisible(running)
+            if self.isVisible():  # another height: the bottom right corner stays where it is, also when it was dragged
+                corner = self.frameGeometry().bottomRight()
+                self.layout().activate()
+                self.adjustSize()
+                self.move(corner - QPoint(self.width() - 1, self.height() - 1))
 
     def show_text(self, text: str, has_previous: bool = False, has_next: bool = False, can_compare: bool = False):
         self.compare_btn.setEnabled(can_compare)
@@ -677,6 +691,7 @@ class SeaMonitorDialog(QDialog):
         if self.summary and current >= 0:
             p = self.summary["passes"][current]
             text = self.panel_text(p)
+        self.panel.show_progress(self._running(), self.progress_bar)
         self.panel.show_text(text, any(r < current for r in rows), any(r > current for r in rows),
                               current >= 0 and self._other_image(current) is not None)
 

@@ -84,13 +84,15 @@ def fill(bands, clear, other, other_clear):
     return taken
 
 
-def image_of(year, bbox, grid, months, most):
+def image_of(year, bbox, grid, months, most, step=lambda share: None):
+    """`step` hears the share of the year that is done: a year takes long enough to look stuck."""
     row = {"year": year, "time": str(year), "sensor": "Sentinel-2", "visible": 0, "filled": [], "reason": "", "picture": ""}
     found = candidates(bbox, year, months)
     if not found:
         return {**row, "reason": "không có ảnh ít mây"}, None
     looked, failed = [], 0
-    for when, items in found:
+    for n, (when, items) in enumerate(found):
+        step(0.1 + 0.5 * n / len(found))
         try:
             clear = read_clear(items, grid)
         except Exception as e:  # one unreadable image must not lose the year
@@ -102,6 +104,7 @@ def image_of(year, bbox, grid, months, most):
             break
     looked.sort(key=lambda r: -r[0])
     bands = None
+    step(0.6)
     while looked and bands is None:
         share, when, items, clear = looked.pop(0)
         if share < MIN_CLEAR:
@@ -115,7 +118,8 @@ def image_of(year, bbox, grid, months, most):
         return {**row, "reason": UNREADABLE if failed else "nhiều mây"}, None
     row["time"] = f"{when.astimezone(fire.VN):%d/%m/%Y %H:%M}"
     clear &= np.logical_and.reduce([b > 0 for b in bands])
-    for _, other, items, other_clear in looked[:most - 1]:
+    for n, (_, other, items, other_clear) in enumerate(looked[:most - 1]):
+        step(0.75 + 0.25 * n / most)
         if clear.mean() >= CLEAR:
             break
         if (~clear & other_clear).mean() < MIN_FILL:
@@ -147,9 +151,12 @@ def run(args):
     os.makedirs(args.output, exist_ok=True)
     rows = []
     for n, year in enumerate(range(first, last + 1)):
-        progress(1 + 98 * n / (last - first + 1), f"năm {year}")
+        def step(share, n=n, year=year):
+            progress(1 + 98 * (n + share) / (last - first + 1), f"năm {year}")
+
+        step(0)
         try:
-            row, bands = image_of(year, bbox, grid, range(a, b + 1), args.max_passes)
+            row, bands = image_of(year, bbox, grid, range(a, b + 1), args.max_passes, step)
         except Exception as e:  # the search failed: the other years may work
             log("ERROR", f"Năm {year}: {e}")
             row, bands = {"year": year, "time": str(year), "sensor": "Sentinel-2", "visible": 0, "filled": [],

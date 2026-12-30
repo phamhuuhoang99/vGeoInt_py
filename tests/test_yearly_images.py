@@ -90,6 +90,15 @@ def test_run_reports_each_year(sky, tmp_path):
     assert not list((tmp_path / "kq").glob("2021*"))
 
 
+def test_progress_goes_on_within_a_year(sky, tmp_path, monkeypatch):
+    told = []
+    monkeypatch.setattr(yearly, "progress", lambda value, message="": told.append((value, message)))
+    run(tmp_path)
+    values = [v for v, _ in told]
+    assert values == sorted(values) and values[-1] == 100
+    assert len([m for _, m in told if m == "năm 2020"]) > 3
+
+
 def test_run_needs_two_years_and_a_small_region(sky, tmp_path):
     with pytest.raises(RuntimeError, match="ít nhất 2 năm"):
         run(tmp_path, 2020, 2022)
@@ -160,10 +169,13 @@ def test_panel_waits_for_the_images(dialog, monkeypatch):
     monkeypatch.setattr(dialog, "_running", lambda: True)
     dialog._on_event({"type": "progress", "value": 10, "message": "năm 2020"})
     assert buttons() == [False, False, False]
+    bar, low = dialog.panel.progress_bar, dialog.panel.frameGeometry().bottom()
+    assert bar.isVisible() and (bar.maximum(), bar.value()) == (100, 10)
     dialog.summary = summary
     monkeypatch.setattr(dialog, "_running", lambda: False)
     dialog._update_buttons()
     assert buttons() == [True, True, True]
+    assert bar.isHidden() and abs(dialog.panel.frameGeometry().bottom() - low) <= 1  # still in the corner
     QApplication.processEvents()
 
 
