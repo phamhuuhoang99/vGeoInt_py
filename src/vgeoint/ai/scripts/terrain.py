@@ -25,10 +25,12 @@ from osgeo import gdal, ogr, osr
 
 try:
     from vgeoint.ai.scripts import free_imagery_download as pc
+    from vgeoint.ai.scripts import offline_store
     from vgeoint.ai.scripts import sea_monitor as sea
     from vgeoint.ai.scripts._events import progress, result
 except ImportError:  # stand-alone run outside the app
     import free_imagery_download as pc
+    import offline_store
     import sea_monitor as sea
 
     def progress(*a, **k):
@@ -87,6 +89,9 @@ def _warp(source, grid, resample, attempts=1):
 
 def copernicus(bbox, grid):
     """(heights, sea). The tiles that do not exist are open sea, where the DEM is exactly 0."""
+    stored = offline_store.heights(grid)
+    if stored is not None:
+        return stored, stored == 0
     items, _ = pc.search(SimpleNamespace(collection="cop-dem-glo-30", start=None, end=None, platform=None,
                                          max_cloud=None), bbox, 50)
     if not items:

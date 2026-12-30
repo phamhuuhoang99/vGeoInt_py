@@ -23,11 +23,12 @@ from osgeo import ogr
 
 try:
     from vgeoint.ai.scripts import free_imagery_download as pc
-    from vgeoint.ai.scripts import route, terrain
+    from vgeoint.ai.scripts import offline_store, route, terrain
     from vgeoint.ai.scripts import sea_monitor as sea
     from vgeoint.ai.scripts._events import progress, result
 except ImportError:  # stand-alone run outside the app
     import free_imagery_download as pc
+    import offline_store
     import route
     import sea_monitor as sea
     import terrain
@@ -82,6 +83,9 @@ def query(centre, radius_km):
 
 
 def download(text):
+    stored = offline_store.answer(text)
+    if stored is not None:
+        return stored
     body = urllib.parse.urlencode({"data": text}).encode()
     for attempt, url in enumerate(route.OVERPASS):
         try:

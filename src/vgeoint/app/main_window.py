@@ -1316,6 +1316,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.unit_list_act: mc.unit_list,
             mb.bases_act: mc.bases,
             mb.infrastructure_act: mc.infrastructure,
+            mb.offline_act: mc.offline,
             mb.compare_act: mc.compare_images,
             mb.yearly_images_act: mc.yearly_images,
             mb.coordinates_act: mc.coordinates,

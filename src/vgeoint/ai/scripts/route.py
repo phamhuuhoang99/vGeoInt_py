@@ -29,11 +29,12 @@ from osgeo import gdal, osr
 
 try:
     from vgeoint.ai.scripts import free_imagery_download as pc
+    from vgeoint.ai.scripts import offline_store, terrain
     from vgeoint.ai.scripts import sea_monitor as sea
-    from vgeoint.ai.scripts import terrain
     from vgeoint.ai.scripts._events import progress, result
 except ImportError:  # stand-alone run outside the app
     import free_imagery_download as pc
+    import offline_store
     import sea_monitor as sea
     import terrain
 
@@ -118,12 +119,15 @@ def land_cover(bbox, grid):
 
 def fine_cover(bbox, grid):
     """The classes on a grid FINE times finer; 0 = open sea."""
+    fine = _finer(grid)
+    stored = offline_store.cover(fine)
+    if stored is not None:
+        return stored
     items, _ = pc.search(SimpleNamespace(collection="esa-worldcover", start=None, end=None, platform=None,
                                          max_cloud=None), bbox, 50)
     items = [i for i in items if i["properties"].get("esa_worldcover:product_version") == "2.0.0"]
     if not items:
         raise RuntimeError("Khu vực không có dữ liệu lớp phủ (ngoài biển?)")
-    fine = _finer(grid)
     jobs = [functools.partial(terrain._warp, pc.signed(i["assets"]["map"]["href"]), fine, "near", 4) for i in items]
     cover = np.zeros((fine.height, fine.width), np.uint8)
     for tile in sea.run_parallel(jobs):
@@ -155,6 +159,9 @@ def road_query(bbox, area_km2):
 
 
 def download_roads(query):
+    stored = offline_store.answer(query)
+    if stored is not None:
+        return stored
     body = urllib.parse.urlencode({"data": query}).encode()
     for attempt, url in enumerate(OVERPASS):
         try:

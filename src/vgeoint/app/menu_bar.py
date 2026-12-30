@@ -238,6 +238,8 @@ class MenuBar:
         self.satellite_menu.addAction(self.yearly_images_act)
         self.compare_act = _action("SplitImage.svg", "So sánh ảnh trước/sau", self.satellite_menu)
         self.satellite_menu.addAction(self.compare_act)
+        self.offline_act = _action("PanMap.svg", "Bản đồ ngoại tuyến...", self.satellite_menu)
+        self.satellite_menu.addAction(self.offline_act)
         self.satellite_menu.addSeparator()
         # Online basemaps: viewed on the map only (their terms do not allow saving the imagery).
         self.basemap_menu = self.satellite_menu.addMenu(get_icon("Earth.svg"), "Ảnh nền trực tuyến (chỉ xem)")

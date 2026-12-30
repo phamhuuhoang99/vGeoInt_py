@@ -441,7 +441,7 @@ def test_satellite_menu_opens_gee_dialog(window, monkeypatch):
         "Giám sát cháy bằng ảnh vệ tinh miễn phí...", "Giám sát công trình mới bằng ảnh miễn phí...", "Giám sát định kỳ...",
         "Vùng cảnh báo...", "Sổ theo dõi mục tiêu...", "Nạp danh sách của đơn vị...", "Tìm sân bay, doanh trại...",
         "Tra cứu hạ tầng quanh khu vực...",
-        "Diễn biến khu vực qua nhiều năm...", "So sánh ảnh trước/sau",
+        "Diễn biến khu vực qua nhiều năm...", "So sánh ảnh trước/sau", "Bản đồ ngoại tuyến...",
         "Ảnh nền trực tuyến (chỉ xem)",
     ]
     assert mb.google_earth_engine_act not in mb.tool_menu.actions()

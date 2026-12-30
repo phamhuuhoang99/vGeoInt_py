@@ -16,6 +16,7 @@ from qgis.PyQt.QtCore import QObject, QProcess, QProcessEnvironment, QTimer, pyq
 
 from vgeoint.ai.environment import activated_environment
 from vgeoint.common.paths import MODELS_DIR, ROOT, SCRIPTS_DIR
+from vgeoint.common.storage import default_path
 
 EVENT_PREFIX = "@@VGEOINT "
 
@@ -31,6 +32,11 @@ def kill_process_tree(pid: int):
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     else:
         subprocess.run(["pkill", "-KILL", "-P", str(pid)], capture_output=True)
+
+
+def offline_folder() -> str:
+    """Where Bản đồ ngoại tuyến keeps the downloaded areas; the scripts look there before they ask the Internet."""
+    return os.environ.get("VGEOINT_OFFLINE_DIR") or default_path("BanDoNgoaiTuyen")
 
 
 GUI_ENV = "gui"  # the environment running the app itself (GDAL, Qt), for scripts that need no AI package
@@ -180,6 +186,7 @@ class ScriptRunner(QObject):
         existing = variables.get("PYTHONPATH", "")
         variables["PYTHONPATH"] = src_dir + (os.pathsep + existing if existing else "")
         variables["VGEOINT_MODELS_DIR"] = str(MODELS_DIR)
+        variables["VGEOINT_OFFLINE_DIR"] = offline_folder()
         environment = QProcessEnvironment()
         for key, value in variables.items():
             environment.insert(key, value)

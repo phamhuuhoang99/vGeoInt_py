@@ -25,6 +25,7 @@ from vgeoint.app.maptools.pick import MapClicks
 from vgeoint.common import theme
 
 RED = "#d03b3b"
+OFFLINE_HINT = " Muốn dùng khi không có mạng, hãy tải trước khu vực này trong Ảnh vệ tinh > Bản đồ ngoại tuyến."
 _kept: list[tempfile.TemporaryDirectory] = []  # what the map or a report still uses after a dialog; gone with the app
 
 
@@ -51,6 +52,7 @@ class MapRunDialog(QDialog):
         self._runner: ScriptRunner | None = None
         self._result: dict = {}
         self._errors: list[str] = []
+        self._stored: list[str] = []  # days of the offline maps that the last run used
         self._placed = False
         self._again = QTimer(self)  # a change of a setting: when they stop changing
         self._again.setSingleShot(True)
@@ -140,7 +142,7 @@ class MapRunDialog(QDialog):
         return self._runner is not None and self._runner.is_running()
 
     def _start(self, args: list[str], text: str):
-        self._result, self._errors = {}, []
+        self._result, self._errors, self._stored = {}, [], []
         runner = self._runner = ScriptRunner(self, env=GUI_ENV)
         runner.output_line.connect(self._on_output)
         runner.event_received.connect(self._on_event)
@@ -164,6 +166,8 @@ class MapRunDialog(QDialog):
     def _on_output(self, line: str):
         if "[ERROR]" in line:
             self._errors.append(line.split("[ERROR]", 1)[1].strip())
+        elif "[OFFLINE]" in line:
+            self._stored.append(line.rsplit("|", 1)[-1].strip())
 
     def _on_event(self, event: dict):
         if self.sender() is not self._runner and self.sender() is not None:
@@ -180,10 +184,15 @@ class MapRunDialog(QDialog):
             return  # stopped for another run
         self.progress_bar.hide()
         if crashed or exit_code != 0 or not self._result.get(self.RESULT):
-            self._say(explain_error(self._errors[-1:] or [self.FAILED], ""), wrong=True)
+            text = explain_error(self._errors[-1:] or [self.FAILED], "")
+            lost = any(w in text for w in ("Không kết nối được Internet", "không trả lời"))
+            self._say(text + (OFFLINE_HINT if lost and self.SCRIPT != "offline.py" else ""), wrong=True)
             self._update()
             return
         self.load(self._result[self.RESULT])
+        if self._stored:
+            day = "/".join(reversed(min(self._stored).split("-")))
+            self.message.setText(f"{self.message.text()}<br><i>Dùng bản đồ ngoại tuyến, dữ liệu ngày {day}.</i>")
 
     # ----------------------------------------------------------------- layers
     def _remove_layers(self, *kinds):
