@@ -72,10 +72,20 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
         DriveSearching.read_registered_disk_label()
 
     def clear(self, *_):
-        self.imageLwg.clear()
-        self.videoLwg.clear()
-        self.docLwg.clear()
-        self.notePte.clear()
+        """No object: nothing of the last one is left to be saved."""
+        self.m_ido = self.m_name = self.m_note = self.m_code = ""
+        self.m_images, self.m_videos, self.m_documents = [], [], []
+        self.m_changed = False
+        self.set_notice("")
+        self.set_title("Chi tiết đối tượng")
+        self.set_note("")
+        self.set_images([])
+        self.set_videos([])
+        self.set_documents([])
+        for cls, widget in (
+            (Aircraft, self.mbaWidget), (Tank, self.xetWidget), (Rocket, self.ttlWidget), (Ship, self.tauWidget),
+        ):
+            widget.view(cls())
 
     def set_enabled_controls(self, value):
         for w in (self.mbaWidget, self.xetWidget, self.ttlWidget, self.tauWidget):
@@ -149,7 +159,7 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
 
         self.m_ido = ido
         self.m_code = ido[:3]
-        if self.m_code in ("GRP", "CLS", "TYP", "###"):
+        if self.m_code not in ("MBA", "XET", "TTL", "TAU"):  # airports, bases... have no attributes either
             self.tabWidget.removeTab(self.tabWidget.indexOf(self.m_attrib_tab))
             self.view_object(ido)
             return
@@ -167,26 +177,12 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
 
     def show_blank(self, code: str):
         """No object yet: the empty attributes of this kind of object."""
-        self.m_ido = self.m_name = self.m_note = ""
+        self.clear()
         self.m_code = code
-        self.m_images, self.m_videos, self.m_documents = [], [], []
-        self.m_changed = False
-        self.set_notice("")
-        self.set_title("Chi tiết đối tượng")
-        self.set_note("")
-        self.set_images([])
-        self.set_videos([])
-        self.set_documents([])
         if self.tabWidget.indexOf(self.m_attrib_tab) < 0:
             self.tabWidget.insertTab(0, self.m_attrib_tab, "Thuộc tính")
-        cls, page, widget = {
-            "MBA": (Aircraft, self.mbaPage, self.mbaWidget),
-            "XET": (Tank, self.xetPage, self.xetWidget),
-            "TTL": (Rocket, self.ttlPage, self.ttlWidget),
-            "TAU": (Ship, self.tauPage, self.tauWidget),
-        }[code]
-        widget.view(cls())
-        self.stackedWidget.setCurrentWidget(page)
+        pages = {"MBA": self.mbaPage, "XET": self.xetPage, "TTL": self.ttlPage, "TAU": self.tauPage}
+        self.stackedWidget.setCurrentWidget(pages[code])
         self.tabWidget.setCurrentWidget(self.m_attrib_tab)
 
     def images(self) -> list[Image]:
@@ -246,6 +242,9 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
         self.set_notice(CHANGED_NOTICE)
 
     def apply(self, *_):
+        if not self.m_ido:
+            self.set_notice("Chưa chọn đối tượng để lưu")
+            return
         QApplication.setOverrideCursor(QCursor(Qt.CursorShape.WaitCursor))
         try:
             self._apply()
@@ -264,9 +263,10 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
         db = context.database()
         ido = self.m_ido
         if self.m_changed:
-            added_image, removed_image = Image.get_changed(self.m_images, self.images())
-            added_video, removed_video = Video.get_changed(self.m_videos, self.videos())
-            added_doc, removed_doc = Document.get_changed(self.m_documents, self.documents())
+            images, videos, documents = self.images(), self.videos(), self.documents()
+            added_image, removed_image = Image.get_changed(self.m_images, images)
+            added_video, removed_video = Video.get_changed(self.m_videos, videos)
+            added_doc, removed_doc = Document.get_changed(self.m_documents, documents)
 
             # Xóa các chi tiết Media
             for img in removed_image:
@@ -294,6 +294,8 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
                 exec_query(db, "func_them_chitiet_video", ido, v.ido())
             for doc in added_doc:
                 exec_query(db, "func_them_chitiet_tailieu", ido, doc.ido())
+            # what the next changes are compared with
+            self.m_images, self.m_videos, self.m_documents = images, videos, documents
 
         exec_query(db, "func_sua_ghichu", ido, self.notePte.toPlainText())
 
@@ -318,10 +320,11 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
         return 0
 
     def cancel(self, *_):
-        if self.m_changed:
+        """Back to what is saved: the notes and the attributes too, whose changes m_changed does not tell."""
+        if self.m_ido:
             self.view_media(self.m_ido)
-        self.m_changed = False
-        self.set_notice("")
+        else:
+            self.clear()
 
     def open_explorer(self, path: str | None = None):
         if path is None:
@@ -419,7 +422,7 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
 
     def show_context_menu(self, pos):
         menu = QMenu(self.imageLwg)
-        menu.addAction("Làm mới", lambda *_: self.view_media(self.m_ido))
+        menu.addAction("Làm mới", self.cancel)
         menu.addAction("Đổi chế độ xem", lambda *_: self.set_detail(not self.m_detail))
         menu.exec(self.imageLwg.mapToGlobal(pos))
 

@@ -8,6 +8,8 @@ from vgeoint.common.ui import load_ui_class
 from vgeoint.engine.file_store import like
 
 _INT = re.compile(r"\s*[+-]?\d+\s*")
+# With a comma or a point. Not with three digits after it: "2.000" may be meant as two thousand
+_DECIMAL = re.compile(r"\s*[+-]?\d+[.,]\d{1,2}\s*")
 
 # Field kinds: TEXT -> the text is somewhere in the column; NUM -> "min <= <column> and <column> <= max"
 TEXT, NUM = "text", "num"
@@ -16,6 +18,12 @@ TEXT, NUM = "text", "num"
 def _to_int(text: str) -> int | None:
     """QString::toInt(&ok): None when not ok."""
     return int(text) if _INT.fullmatch(text) else None
+
+
+def _to_number(text: str) -> int | float | None:
+    if _DECIMAL.fullmatch(text):
+        return float(text.replace(",", "."))
+    return _to_int(text)
 
 
 def make_where_str(where_str: str, cond: str) -> str:
@@ -42,7 +50,7 @@ class _ObjectSearchingWidget(QWidget):
                 passed &= bool(text)
                 where_str = make_where_str(where_str, like(column, text))
             else:
-                value = _to_int(text)
+                value = (_to_int if tolerance.endswith("Spb") else _to_number)(text)  # Spb: a count of things
                 passed &= value is not None
                 tol = getattr(self, tolerance).value()
                 v = value or 0

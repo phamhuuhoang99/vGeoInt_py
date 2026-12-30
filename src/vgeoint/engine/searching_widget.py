@@ -15,29 +15,21 @@ from vgeoint.engine.entities import exec_query
 log = logging.getLogger(__name__)
 Ui_SearchingWidget = load_ui_class("engine", "SearchingWidget")
 
-_AIRCRAFT_SQL = (
+# {group}: the number of the group. Objects whose attributes have not been filled in are found too.
+_WITH_TYPE_SQL = (
     " select tbl_doituong.id, tbl_doituong.ten, tbl_kieudoituong.ten, tbl_loaidoituong.ten"
-    " from tbl_doituong, tbl_kieudoituong, tbl_loaidoituong, tbl_maybay"
-    " where tbl_doituong.id = cast(substr(tbl_maybay.ido, 4) as integer)"
-    " and cast(substr(tbl_doituong.ido_phanloai, 4) as integer) = tbl_kieudoituong.id"
-    " and tbl_loaidoituong.id = tbl_kieudoituong.id_loai"
+    " from tbl_doituong"
+    " join tbl_kieudoituong on tbl_kieudoituong.id = cast(substr(tbl_doituong.ido_phanloai, 4) as integer)"
+    " join tbl_loaidoituong on tbl_loaidoituong.id = tbl_kieudoituong.id_loai"
+    " left join {table} on cast(substr({table}.ido, 4) as integer) = tbl_doituong.id"
+    " where ({table}.ido is not null or"
+    " (substr(tbl_doituong.ido_phanloai, 1, 3) = 'TYP' and tbl_loaidoituong.id_nhom = {group}))"
 )
-_SHIP_SQL = (
-    " select tbl_doituong.id, tbl_doituong.ten, tbl_kieudoituong.ten, tbl_loaidoituong.ten"
-    " from tbl_doituong, tbl_kieudoituong, tbl_loaidoituong, tbl_tauthuyen"
-    " where tbl_doituong.id = cast(substr(tbl_tauthuyen.ido, 4) as integer)"
-    " and cast(substr(tbl_doituong.ido_phanloai, 4) as integer) = tbl_kieudoituong.id"
-    " and tbl_loaidoituong.id = tbl_kieudoituong.id_loai"
-)
-_TANK_SQL = (
-    " select id, ten, nuoc_sohuu"
-    " from tbl_doituong, tbl_xetang"
-    " where cast(substr(tbl_xetang.ido, 4) as integer) = tbl_doituong.id"
-)
-_ROCKET_SQL = (
-    " select id, ten, nuoc_sohuu"
-    " from tbl_doituong, tbl_trandiatenlua"
-    " where cast(substr(tbl_trandiatenlua.ido, 4) as integer) = tbl_doituong.id"
+_IN_GROUP_SQL = (
+    " select tbl_doituong.id, tbl_doituong.ten, {table}.nuoc_sohuu"
+    " from tbl_doituong"
+    " left join {table} on cast(substr({table}.ido, 4) as integer) = tbl_doituong.id"
+    " where ({table}.ido is not null or tbl_doituong.ido_phanloai = printf('GRP%05d', {group}))"
 )
 
 
@@ -120,23 +112,24 @@ class SearchingWidget(QWidget, Ui_SearchingWidget):
             self.view_ido.emit(ido)
 
     def search_aircraft(self):
-        self._search(self.aircraftSearchingPage, _AIRCRAFT_SQL, with_class_type=True)
+        self._search(self.aircraftSearchingPage, _WITH_TYPE_SQL, "tbl_maybay", with_class_type=True)
 
     def search_tank(self):
-        self._search(self.tankSearchingPage, _TANK_SQL)
+        self._search(self.tankSearchingPage, _IN_GROUP_SQL, "tbl_xetang")
 
     def search_rocket(self):
-        self._search(self.rocketSearchingPage, _ROCKET_SQL)
+        self._search(self.rocketSearchingPage, _IN_GROUP_SQL, "tbl_trandiatenlua")
 
     def search_ship(self):
-        self._search(self.shipSearchingPage, _SHIP_SQL, with_class_type=True)
+        self._search(self.shipSearchingPage, _WITH_TYPE_SQL, "tbl_tauthuyen", with_class_type=True)
 
-    def _search(self, page, cmd: str, with_class_type: bool = False):
+    def _search(self, page, sql: str, table: str, with_class_type: bool = False):
         result, where_str = page.get_where_str()
         if not result:
             QMessageBox.warning(self, "Tìm kiếm đối tượng", "Chưa nhập hoặc nhập tham số không hợp lệ")
             log.debug(where_str)
             return
+        cmd = sql.format(table=table, group=ido2id(self.m_ido_group))
         if where_str:
             cmd += " and " + where_str
         if with_class_type:

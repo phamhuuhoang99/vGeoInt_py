@@ -232,8 +232,8 @@ class BObjectAbstract:
         exec_query(db, "func_them_doituong", name, ido_phl)
 
     @staticmethod
-    def update(db: QSqlDatabase, id_: int, name: str):
-        exec_query(db, "func_sua_doituong", id_, name)
+    def update(db: QSqlDatabase, id_: int, name: str) -> bool:
+        return exec_query(db, "func_sua_doituong", id_, name) is not None
 
     @staticmethod
     def remove(db: QSqlDatabase, id_: int):
@@ -271,8 +271,8 @@ class BGroup(BObjectAbstract):
         exec_query(db, "func_them_nhomdoituong", name)
 
     @staticmethod
-    def update(db: QSqlDatabase, id_: int, name: str):
-        exec_query(db, "func_sua_nhomdoituong", id_, name)
+    def update(db: QSqlDatabase, id_: int, name: str) -> bool:
+        return exec_query(db, "func_sua_nhomdoituong", id_, name) is not None
 
     @staticmethod
     def remove(db: QSqlDatabase, id_: int):
@@ -300,8 +300,8 @@ class BClass(BObjectAbstract):
         exec_query(db, "func_them_loaidoituong", name, id_group)
 
     @staticmethod
-    def update(db: QSqlDatabase, id_: int, name: str):
-        exec_query(db, "func_sua_loaidoituong", id_, name)
+    def update(db: QSqlDatabase, id_: int, name: str) -> bool:
+        return exec_query(db, "func_sua_loaidoituong", id_, name) is not None
 
     @staticmethod
     def remove(db: QSqlDatabase, id_: int):
@@ -329,8 +329,8 @@ class BType(BObjectAbstract):
         exec_query(db, "func_them_kieudoituong", name, id_class)
 
     @staticmethod
-    def update(db: QSqlDatabase, id_: int, name: str):
-        exec_query(db, "func_sua_kieudoituong", id_, name)
+    def update(db: QSqlDatabase, id_: int, name: str) -> bool:
+        return exec_query(db, "func_sua_kieudoituong", id_, name) is not None
 
     @staticmethod
     def remove(db: QSqlDatabase, id_: int):

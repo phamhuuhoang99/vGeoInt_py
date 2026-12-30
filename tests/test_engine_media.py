@@ -5,6 +5,9 @@ from pathlib import Path
 
 import pytest
 
+from vgeoint.engine import backup, context
+from vgeoint.engine.entities import exec_query
+
 _counter = itertools.count(1)
 
 
@@ -227,8 +230,12 @@ def test_object_searching_where_str(qgis_app, qtbot):
         " and (1899.5 <= tbl_maybay.vmax and tbl_maybay.vmax <= 2100.5)"
         " and (tbl_maybay.nuoc_sanxuat regexp '(?is)Nga')"
     )
-    a.vmaxLed.setText("20.5")  # QString::toInt fails on decimals
-    assert a.get_where_str()[0] is False
+    for text in ("2000.5", "2000,5"):
+        a.vmaxLed.setText(text)
+        assert a.get_where_str()[0] and "(1900 <= tbl_maybay.vmax and tbl_maybay.vmax <= 2101)" in a.get_where_str()[1]
+    for text in ("2.000", "2,000", "1.2.3", "1e5", ","):  # two thousand, or two?
+        a.vmaxLed.setText(text)
+        assert a.get_where_str()[0] is False
     a.vmaxLed.setText("2000")
     a.tenLed.setText("  ")
     assert a.get_where_str()[0] is False
@@ -260,6 +267,8 @@ def test_object_searching_where_str(qgis_app, qtbot):
     r.soBeChb.setChecked(True)
     r.soBeLed.setText("4")
     assert r.get_where_str() == (True, "(4 <= tbl_trandiatenlua.so_be and tbl_trandiatenlua.so_be <= 4)")
+    r.soBeLed.setText("4.5")  # a count of things
+    assert r.get_where_str()[0] is False
 
 
 def _rows(query, n):
@@ -518,3 +527,157 @@ def test_load_from_folder_unknown_subfolder(qgis_app, qtbot, tmp_path, drive, mo
     assert not w.load_from_folder(tmp_path.as_posix())
     assert warned == [("Tải từ folder", f"Không nhận dạng được folder:\n{tmp_path.as_posix()}/Khac")]
     assert not w.load_from_folder("")
+
+
+# ------------------------------------------- what is saved goes to the object on the screen, and to no other
+def notes(db) -> dict[str, str]:
+    query = db.exec("select ido, ghi_chu from tbl_ghichu")
+    found = {}
+    while query.next():
+        found[query.value(0)] = query.value(1)
+    return found
+
+
+@pytest.fixture
+def media(engine, qtbot, no_modal, drive):
+    from vgeoint.engine.media_input_widget import MediaInputWidget
+
+    w = MediaInputWidget()
+    qtbot.addWidget(w)
+    return w
+
+
+@pytest.fixture
+def window(engine, qtbot, no_modal):
+    from vgeoint.engine.main_window import MainWindow
+
+    w = MainWindow()
+    qtbot.addWidget(w)
+    return w
+
+
+def test_nothing_is_saved_without_an_object(engine, media):
+    before = notes(engine)
+    media.notePte.setPlainText("không của ai")
+    media.applyBtn.click()
+    assert notes(engine) == before and "Chưa chọn" in media.noticeLbl.text()
+    media.cancelBtn.click()
+    assert media.notePte.toPlainText() == "" and media.noticeLbl.text() == ""
+
+
+def test_note_stays_when_something_else_is_removed(engine, window):
+    ido, _, _ = _seed_object(engine, "Máy bay", "MBA")
+    exec_query(engine, "func_sua_ghichu", ido, "quan trọng")
+    page = window.databaseWidget
+    page.mediaInput.view_media(ido)
+    page.add_group("Nhóm tạm")
+    page.gLwg.setCurrentRow(page.gLwg.count() - 1)
+    page.gRemoveBtn.click()
+    page.mediaInput.applyBtn.click()
+    assert notes(engine)[ido] == "quan trọng"
+
+
+def test_nothing_is_saved_to_an_object_that_a_restore_took_away(window):
+    db, page = context.database(), window.databaseWidget
+    copy = backup.make(context.path())
+    ido, _, _ = _seed_object(db, "Xe tăng", "XET", with_class=False)
+    page.mediaInput.view_media(ido)
+    page.mediaInput.notePte.setPlainText("của xe tăng")
+    dialog = window.backup_dlg
+    dialog.load()
+    dialog.table.selectRow(next(i for i, b in enumerate(dialog.backups) if b.path == copy))
+    del db
+    dialog.restoreBtn.click()
+    page.mediaInput.applyBtn.click()
+    db = context.database()
+    assert ido not in notes(db)
+    query = db.exec(f"select count(*) from tbl_xetang where ido = '{ido}'")
+    assert query.next() and query.value(0) == 0
+
+
+@pytest.mark.parametrize("group, code", [
+    ("Sân bay", "SBA"), ("Căn cứ", "CCU"), ("Cảng quân sự", "CQS"), ("Kho quân sự", "KQS")])
+def test_objects_without_attributes_show_their_own(engine, media, group, code):
+    first, _, _ = _seed_object(engine, "Máy bay", "MBA")
+    second, name, _ = _seed_object(engine, group, code)
+    media.view_media(first)
+    media.notePte.setPlainText("của máy bay")
+    media.apply()
+    media.view_media(second)
+    assert (media.titleLbl.text(), media.notePte.toPlainText()) == (name, "")
+    assert media.tabWidget.indexOf(media.attribTab) == -1
+    media.notePte.setPlainText("của chỗ này")
+    media.apply()
+    assert (notes(engine)[first], notes(engine)[second]) == ("của máy bay", "của chỗ này")
+
+
+def test_cancel_brings_notes_and_attributes_back(engine, media):
+    ido, _, _ = _seed_object(engine, "Tàu thuyền", "TAU")
+    media.view_media(ido)
+    media.notePte.setPlainText("cũ")
+    media.tauWidget.chieuDaiDspb.setValue(77.5)
+    media.apply()
+    media.notePte.setPlainText("sửa dở")
+    media.tauWidget.chieuDaiDspb.setValue(5)
+    media.cancelBtn.click()
+    assert (media.notePte.toPlainText(), media.tauWidget.chieuDaiDspb.value()) == ("cũ", 77.5)
+
+
+def test_a_picture_just_saved_can_be_removed(engine, media, tmp_path):
+    ido, _, _ = _seed_object(engine, "Máy bay", "MBA")
+    media.view_media(ido)
+    media.tabWidget.setCurrentWidget(media.imageTab)
+    kept, gone = _write_image(tmp_path / "a.png"), _write_image(tmp_path / "b.png")
+    for path in (kept, gone):
+        media.add_image(path)
+    media.m_changed = True
+    media.apply()
+    media.imageLwg.setCurrentRow(1)
+    media.removeBtn.click()
+    media.applyBtn.click()
+    media.view_media(ido)
+    assert _texts(media.imageLwg) == [kept]
+
+
+@pytest.mark.parametrize("group, code, page, classes", [
+    ("Máy bay", "MBA", "aircraft", True), ("Tàu thuyền", "TAU", "ship", True),
+    ("Xe tăng", "XET", "tank", False), ("Trận địa tên lửa", "TTL", "rocket", False)])
+def test_objects_without_saved_attributes_are_found(engine, qtbot, no_modal, group, code, page, classes):
+    from vgeoint.engine.searching_widget import SearchingWidget
+
+    ido, name, _ = _seed_object(engine, group, code, with_class=classes)
+    other = "Tàu thuyền" if code == "MBA" else "Máy bay"
+    _seed_object(engine, other, "")  # of another group: not to be found
+    w = SearchingWidget()
+    qtbot.addWidget(w)
+    w.set_group_name(group)
+    found = []
+
+    def take(query):
+        found.clear()
+        while query.next():
+            found.append((query.value(0), query.value(1)))
+
+    w.searching_complete.connect(take)
+    getattr(w, f"{page}SearchingPage").tenLed.setText("Obj_")
+    w.search()
+    assert found == [(int(ido[3:]), name)]
+
+
+def test_a_name_that_is_taken_is_refused(engine, window, monkeypatch):
+    from qgis.PyQt.QtWidgets import QMessageBox
+
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, text, *a: said.append(text))
+    page = window.databaseWidget
+    page.gLwg.setCurrentRow(0)
+    names = [page.gLwg.item(i).text() for i in range(page.gLwg.count())]
+    for name, reason in ((names[1], "Đã có mục"), ("  ", "để trống")):
+        page.gEditBtn.click()
+        page.gLwg.item(0).setText(name)
+        page.gEditBtn.click()
+        assert reason in said[-1] and page.gLwg.item(0).text() == names[0] and page.gEditBtn.text() == "Sửa"
+    page.gEditBtn.click()
+    page.gLwg.item(0).setText(" Tên mới ")
+    page.gEditBtn.click()
+    assert len(said) == 2 and page.gLwg.item(0).text() == "Tên mới"

@@ -114,10 +114,19 @@ class DatabaseWidget(QWidget, Ui_DatabaseWidget):
         if item is None:
             return
         if item.flags() & EDITABLE:
-            name = item.text().strip()
-            if name:
-                update(context.database(), ido2id(item.data(USER_ROLE)), name)
+            db, ido, name = context.database(), item.data(USER_ROLE), item.text().strip()
+            saved = bool(name) and update(db, ido2id(ido), name)
             item.setFlags(item.flags() & ~EDITABLE)
+            if saved:
+                item.setText(name)
+            else:  # the list shows what is in the file
+                stored = BObjectAbstract()
+                stored.update_from_ido(db, ido)
+                item.setText(stored.name())
+                same = any(lwg.item(i).text() == name for i in range(lwg.count()))
+                reason = "Tên không được để trống." if not name else (
+                    f"Đã có mục tên “{name}”." if same else "Không ghi được vào tệp dữ liệu.")
+                QMessageBox.warning(self, "Sửa tên", f"{reason}\nTên cũ được giữ nguyên.")
             self._set_edit_btn(btn, self.EDIT)
             QApplication.beep()
         else:
