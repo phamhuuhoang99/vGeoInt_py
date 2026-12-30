@@ -121,6 +121,13 @@ class GeoDataModel:
     def remove(self, file_name: str, id_lib: int):
         _exec(self.db, "delete from geodata where filename = ? and idlib = ?", file_name, id_lib)
 
+    def counts(self) -> dict[int, int]:
+        """How many records each library has."""
+        query, counts = _exec(self.db, "select idlib, count(*) from geodata group by idlib"), {}
+        while query.next():
+            counts[int(query.value(0))] = int(query.value(1))
+        return counts
+
     def get_geo_data_from_lib(self, lib: Library) -> QSqlQueryModel:
         query = _exec(
             self.db,

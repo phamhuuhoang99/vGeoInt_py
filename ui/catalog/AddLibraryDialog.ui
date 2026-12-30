@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>AddLibraryDialog</class>
+ <widget class="QDialog" name="AddLibraryDialog">
+  <property name="windowTitle">
+   <string>Thêm thư viện</string>
+  </property>
+  <property name="minimumSize">
+   <size>
+    <width>520</width>
+    <height>340</height>
+   </size>
+  </property>
+  <layout class="QVBoxLayout" name="dialogLayout">
+   <property name="spacing">
+    <number>8</number>
+   </property>
+   <item>
+    <widget class="QLabel" name="nameLbl">
+     <property name="text">
+      <string>Tên thư viện</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLineEdit" name="nameLedr" />
+   </item>
+   <item>
+    <widget class="QLabel" name="dirLabel">
+     <property name="text">
+      <string>Thư mục chứa ảnh (gồm cả thư mục con)</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="dirLayout">
+     <property name="spacing">
+      <number>6</number>
+     </property>
+     <item>
+      <widget class="QListWidget" name="dirLwg">
+       <property name="iconSize">
+        <size>
+         <width>20</width>
+         <height>20</height>
+        </size>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <layout class="QVBoxLayout" name="dirButtonLayout">
+       <property name="spacing">
+        <number>6</number>
+       </property>
+       <item>
+        <widget class="QPushButton" name="addDirBtn">
+         <property name="text">
+          <string>Thêm thư mục</string>
+         </property>
+         <property name="icon">
+          <iconset resource="../Resources/myicon/myicon.qrc">
+           <normaloff>:/myicon/Add.svg</normaloff>:/myicon/Add.svg</iconset>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QPushButton" name="removeDirBtn">
+         <property name="text">
+          <string>Bỏ thư mục</string>
+         </property>
+         <property name="icon">
+          <iconset resource="../Resources/myicon/myicon.qrc">
+           <normaloff>:/myicon/Remove.svg</normaloff>:/myicon/Remove.svg</iconset>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="dirSpacer">
+         <property name="orientation">
+          <enum>Qt::Vertical</enum>
+         </property>
+         <property name="sizeHint" stdset="0">
+          <size>
+           <width>10</width>
+           <height>10</height>
+          </size>
+         </property>
+        </spacer>
+       </item>
+      </layout>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="kindLbl">
+     <property name="text">
+      <string>Loại ảnh</string>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="kindLayout">
+     <property name="spacing">
+      <number>14</number>
+     </property>
+     <item>
+      <widget class="QCheckBox" name="satelliteChk">
+       <property name="text">
+        <string>Ảnh vệ tinh</string>
+       </property>
+       <property name="toolTip">
+        <string>Ảnh vệ tinh, ảnh bay: TIF, IMG, JP2, NTF, HDF, NC, VRT</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QCheckBox" name="photoChk">
+       <property name="text">
+        <string>Ảnh thường</string>
+       </property>
+       <property name="toolTip">
+        <string>Ảnh thường: JPG, PNG, BMP, GIF, WEBP. Chỉ ảnh có tọa độ mới được ghi vào thư viện</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QCheckBox" name="vectorChk">
+       <property name="text">
+        <string>Vector</string>
+       </property>
+       <property name="toolTip">
+        <string>Dữ liệu vector: SHP, GeoJSON, GPKG, KML, GML, GPX, TAB, MIF, DXF</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <spacer name="kindLayoutSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>10</width>
+         <height>10</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="messageLbl">
+     <property name="text">
+      <string />
+     </property>
+     <property name="wordWrap">
+      <bool>true</bool>
+     </property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="buttonLayout">
+     <property name="spacing">
+      <number>6</number>
+     </property>
+     <item>
+      <spacer name="buttonSpacer">
+       <property name="orientation">
+        <enum>Qt::Horizontal</enum>
+       </property>
+       <property name="sizeHint" stdset="0">
+        <size>
+         <width>10</width>
+         <height>10</height>
+        </size>
+       </property>
+      </spacer>
+     </item>
+     <item>
+      <widget class="QPushButton" name="createBtn">
+       <property name="text">
+        <string>Tạo và quét</string>
+       </property>
+       <property name="default">
+        <bool>true</bool>
+       </property>
+       <property name="font">
+        <font>
+         <bold>true</bold>
+        </font>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="cancelBtn">
+       <property name="text">
+        <string>Hủy</string>
+       </property>
+       <property name="autoDefault">
+        <bool>false</bool>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <layoutdefault spacing="6" margin="11" />
+ <customwidgets />
+ <tabstops>
+  <tabstop>nameLedr</tabstop>
+  <tabstop>addDirBtn</tabstop>
+  <tabstop>removeDirBtn</tabstop>
+  <tabstop>dirLwg</tabstop>
+  <tabstop>satelliteChk</tabstop>
+  <tabstop>photoChk</tabstop>
+  <tabstop>vectorChk</tabstop>
+  <tabstop>createBtn</tabstop>
+  <tabstop>cancelBtn</tabstop>
+ </tabstops>
+ <resources>
+  <include location="../Resources/myicon/myicon.qrc" />
+ </resources>
+ <connections />
+</ui>

@@ -1,22 +1,24 @@
-"""Port of LibraryWidget.cpp — manage libraries, watched folders, formats and scan results."""
+"""Manage libraries, their folders and kinds of images, and scan them (LibraryWidget.cpp, with a page of its own: what is
+changed is saved at once, and the scan is followed in the page)."""
 
 import logging
+from dataclasses import replace
+from pathlib import Path, PurePath
 
 from qgis.PyQt.QtCore import QFile, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemDelegate,
-    QAbstractItemView,
     QApplication,
-    QFileDialog,
+    QListView,
     QListWidgetItem,
     QMessageBox,
+    QStyledItemDelegate,
     QWidget,
 )
 
-from vgeoint.catalog import context
+from vgeoint.catalog import context, formats
+from vgeoint.catalog.add_library_dialog import AddLibraryDialog, choose_folder
 from vgeoint.catalog.explorer import show_in_explorer
-from vgeoint.catalog.geo_info_reader import supported_raster_formats, supported_vector_formats
 from vgeoint.catalog.models import Directory, DirectoryModel, GeoDataModel, Library, LibraryModel
 from vgeoint.catalog.report_dialog import ReportDialog
 from vgeoint.catalog.scanner import ScannerThread
@@ -28,22 +30,20 @@ from vgeoint.common.utils import app_settings
 log = logging.getLogger(__name__)
 Ui_LibraryWidget = load_ui_class("catalog", "LibraryWidget")
 Btn = QMessageBox.StandardButton
-CHECKED, UNCHECKED = Qt.CheckState.Checked, Qt.CheckState.Unchecked
+CHECKED, PARTLY, UNCHECKED = Qt.CheckState.Checked, Qt.CheckState.PartiallyChecked, Qt.CheckState.Unchecked
 
 
-def _green(text: str) -> str:
-    return f"<font color='green'>{text}</font>"
+class FileNameDelegate(QStyledItemDelegate):
+    """The name of the file; its path is under the table."""
 
-
-def _toggle(item: QListWidgetItem, *_):
-    item.setCheckState(UNCHECKED if item.checkState() == CHECKED else CHECKED)
+    def displayText(self, value, locale):
+        return PurePath(str(value)).name
 
 
 class LibraryWidget(QWidget, Ui_LibraryWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
-        self.load_supported_formats()
 
         db = context.database(self)
         if not db.isOpen():
@@ -56,14 +56,15 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         self.scanner_thread = ScannerThread(context.path(), self)
         self.report_dlg = add_minimize_button(ReportDialog(self))
         self.libraries: list[Library] = []
-        self.current_lib_in_rec_table = Library()  # library đang hiển thị trên bảng GeoData
+        self.kinds = {"satellite": self.satelliteChk, "photo": self.photoChk, "vector": self.vectorChk}
+        self._stopped = False
 
-        self.geoDataTbv.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.init_controls()
         self.create_connections()
         self.load_lib()
 
     # ------------------------------------------------------------ settings
-    _SPLITTERS = (("hSplitter1", "LibraryWidgetHSplitter1"), ("hSplitter2", "LibraryWidgetHSplitter2"), ("vSplitter", "LibraryWidgetVSplitter"))
+    _SPLITTERS = (("librarySplitter", "LibrarySplitter"), ("dataSplitter", "DataSplitter"))
 
     def restore_settings(self):
         s = app_settings(CATALOG_NAME)
@@ -81,279 +82,313 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
             s.setValue(f"{key}/Geometry", splitter.saveGeometry())
             s.setValue(f"{key}/State", splitter.saveState())
 
-    # --------------------------------------------------------- connections
+    # --------------------------------------------------------------- set up
+    def init_controls(self):
+        self.librarySplitter.setStretchFactor(1, 1)
+        self.dataSplitter.setStretchFactor(1, 1)
+        self.librarySplitter.setSizes([260, 900])
+        self.dataSplitter.setSizes([230, 450])
+        self.geoDataTbv.setItemDelegateForColumn(0, FileNameDelegate(self.geoDataTbv))
+        self.formatsLwg.setResizeMode(QListView.ResizeMode.Adjust)
+        self.formatsLwg.setFlow(QListView.Flow.LeftToRight)
+        self.formatsLwg.setWrapping(True)
+        for f in formats.supported():
+            item = QListWidgetItem(f, self.formatsLwg)
+            item.setSizeHint(QSize(110, 24))
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(UNCHECKED)
+        self.formatsLwg.hide()
+        self.scanBar.setRange(0, 0)  # how many files there are is not known before the end
+        self._show_scanning(False)
+        self.reportBtn.hide()
+
     def create_connections(self):
-        self.scanLibBtn.clicked.connect(self.scan_lib)
         self.addLibBtn.clicked.connect(self.add_lib)
         self.removeLibBtn.clicked.connect(self.remove_lib)
-        self.viewLibBtn.clicked.connect(self.view_lib)
-        self.formatsLwg.itemDoubleClicked.connect(_toggle)
-        self.selectAllFormatsBtn.clicked.connect(self.select_all_formats)
-        self.clearFormatsBtn.clicked.connect(self.clear_selected_formats)
-        self.saveFormatsBtn.clicked.connect(self.update_filters_from_gui)
-        # Kết nối này để bắt signal hoàn thành chỉnh sửa tên item
-        self.librariesLwg.itemDelegate().commitData.connect(self.commit_lib)
-        self.librariesLwg.itemDelegate().closeEditor.connect(self._name_editor_closed)
         self.librariesLwg.currentRowChanged.connect(self._library_selected)
         self.addDirBtn.clicked.connect(self.add_dir)
         self.removeDirBtn.clicked.connect(self.remove_dir)
         self.showDirInExplorerBtn.clicked.connect(self.show_dir_in_explorer)
-        self.dirLwg.itemDoubleClicked.connect(_toggle)
-        self.selectAllEnabledDirBtn.clicked.connect(lambda *_: self._set_all_dirs(CHECKED))
-        self.clearEnabledDirBtn.clicked.connect(lambda *_: self._set_all_dirs(UNCHECKED))
-        self.saveDirBtn.clicked.connect(self.update_directory_from_gui)
+        self.dirLwg.itemChanged.connect(self._dir_changed)
+        self.dirLwg.currentRowChanged.connect(self._dir_selected)
+        for kind, box in self.kinds.items():
+            box.clicked.connect(lambda *_, k=kind: self.toggle_kind(k))
+        self.advancedBtn.toggled.connect(self.formatsLwg.setVisible)
+        self.formatsLwg.itemChanged.connect(self._format_changed)
+
+        self.scanLibBtn.clicked.connect(self.scan_lib)
+        self.stopScanBtn.clicked.connect(self.stop_scan)
+        self.reportBtn.clicked.connect(self.show_report)
+        self.scanner_thread.report.connect(self.report_dlg.report)
+        self.scanner_thread.report.connect(self._file_scanned)
+        self.scanner_thread.finished_scanning.connect(self.report_dlg.finished)
+        self.scanner_thread.finished.connect(self._scan_finished)
+
         self.showRecInExplorerBtn.clicked.connect(self.show_rec_in_explorer)
+        self.geoDataTbv.doubleClicked.connect(self.show_rec_in_explorer)
         self.copyRecContentBtn.clicked.connect(self.copy_rec_content)
         self.removeRecNotExistsBtn.clicked.connect(self.remove_rec_not_exists)
 
-        self.report_dlg.stop.connect(self.scanner_thread.stop)
-        self.report_dlg.stop.connect(lambda: self.load_geo_data_from_lib(self.scanner_thread.library))
-        self.scanner_thread.finished.connect(lambda *_: self.scanLibBtn.setEnabled(True))
-        self.scanner_thread.report.connect(self.report_dlg.report)
-        self.scanner_thread.finished_scanning.connect(self.report_dlg.finished)
-
-    def _library_selected(self, idx: int):
-        if 0 <= idx < len(self.libraries):
-            lib = self.libraries[idx]
-            self.set_formats_from_filters(lib.filters)
-            self.load_directories(lib)
-
     # ----------------------------------------------------------- libraries
-    def _library_item(self, name: str) -> QListWidgetItem:
-        item = QListWidgetItem(name, self.librariesLwg)
-        item.setIcon(QIcon(":/myicon/Library.svg"))
-        return item
-
-    def load_lib(self):
-        self.librariesLwg.clear()
-        self.dirLwg.clear()
-        self.clear_selected_formats()
-        self.libraries = self.lib_model.get_all()
-        for lib in self.libraries:
-            self._library_item(lib.name)
-
-    def scan_lib(self, *_):
+    def current_library(self) -> Library | None:
         idx = self.librariesLwg.currentRow()
-        if idx < 0:
-            return
-        self.scanLibBtn.setEnabled(False)
-        self.report_dlg.show()
-        self.report_dlg.clear()
-        self.scanner_thread.set_library(self.libraries[idx])
-        self.scanner_thread.start()
+        return self.libraries[idx] if 0 <= idx < len(self.libraries) else None
+
+    def load_lib(self, name: str = ""):
+        """List the libraries and choose the one called `name`, else the first."""
+        self.libraries = self.lib_model.get_all()
+        counts = self.geo_data_model.counts()
+        self.librariesLwg.blockSignals(True)
+        self.librariesLwg.clear()
+        for lib in self.libraries:
+            item = QListWidgetItem(QIcon(":/myicon/Library.svg"), f"{lib.name}\n{counts.get(lib.id, 0)} ảnh", self.librariesLwg)
+            item.setToolTip(lib.name)
+        self.librariesLwg.setCurrentRow(next((i for i, lib in enumerate(self.libraries) if lib.name == name),
+                                             0 if self.libraries else -1))
+        self.librariesLwg.blockSignals(False)
+        self._library_selected()
+
+    def _library_selected(self, *_):
+        lib = self.current_library()
+        self.titleLbl.setText(lib.name if lib else "Chưa có thư viện nào. Bấm “Thêm thư viện” để bắt đầu.")
+        for widget in (self.dirLwg, self.addDirBtn, self.advancedBtn, self.formatsLwg, self.removeRecNotExistsBtn,
+                       *self.kinds.values()):
+            widget.setEnabled(lib is not None)
+        self.load_directories(lib)
+        self._show_formats(lib)
+        self.load_geo_data_from_lib(lib or Library())
+        self._enable_buttons()
+
+    def _enable_buttons(self):
+        """While a scan runs the libraries stay: it writes into one of them."""
+        idle = not self.scanBar.isVisibleTo(self)
+        self.addLibBtn.setEnabled(idle)
+        self.scanLibBtn.setEnabled(idle and self.current_library() is not None)
+        self.removeLibBtn.setEnabled(idle and self.current_library() is not None)
 
     def add_lib(self, *_):
-        count = 1
-        name = f"Thư viện {count}"
-        while self.is_exists_lib(name):
-            count += 1
-            name = f"Thư viện {count}"
-        item = self._library_item(name)
-        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
-        self.librariesLwg.setCurrentItem(item)
-        self.librariesLwg.editItem(item)
+        dialog = add_minimize_button(AddLibraryDialog([lib.name for lib in self.libraries], self))
+        if dialog.exec():
+            self.create_library(dialog.name(), dialog.folders(), dialog.filters())
+        dialog.deleteLater()
 
-    def _name_editor_closed(self, _editor, hint=QAbstractItemDelegate.EndEditHint.NoHint):
-        if hint == QAbstractItemDelegate.EndEditHint.RevertModelCache:  # Esc: the new library was never saved
-            QTimer.singleShot(0, self._drop_unsaved_lib)
-
-    def _drop_unsaved_lib(self):
-        while self.librariesLwg.count() > len(self.libraries):
-            self.librariesLwg.takeItem(self.librariesLwg.count() - 1)
+    def create_library(self, name: str, folders: list[str], filters: list[str]):
+        self.lib_model.add_or_update(Library(0, name, filters))
+        lib = next((lib for lib in self.lib_model.get_all() if lib.name == name), None)
+        if lib is None:
+            QMessageBox.warning(self, CATALOG_NAME, "Không lưu được thư viện mới.")
+            return
+        for folder in folders:
+            self.dir_model.add_or_update(Directory(0, folder, True, lib.id))
+        self.load_lib(name)
+        self.scan_lib()
 
     def remove_lib(self, *_):
-        item = self.librariesLwg.currentItem()
-        if item is not None and QMessageBox.question(self, CATALOG_NAME, "Bạn muốn xóa thư viện này?") == Btn.Yes:
-            self.lib_model.remove(item.text())
+        lib = self.current_library()
+        if lib is not None and QMessageBox.question(
+                self, CATALOG_NAME, f"Bạn muốn xóa thư viện “{lib.name}”?\nẢnh trên đĩa vẫn còn nguyên.") == Btn.Yes:
+            self.lib_model.remove(lib.name)
             self.load_lib()
 
-    def view_lib(self, *_):
-        idx = self.librariesLwg.currentRow()
-        if idx < 0:
-            return
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            self.load_geo_data_from_lib(self.libraries[idx])
-        finally:
-            QApplication.restoreOverrideCursor()
-
-    def commit_lib(self, editor: QWidget):
-        lib_name = editor.text().strip() or "Thư viện"
-        last = self.librariesLwg.count() - 1
-        if any(self.librariesLwg.item(i).text() == lib_name for i in range(last)):
-            count = 1
-            new_name = f"{lib_name}{count}"
-            while self.is_exists_lib(new_name):
-                count += 1
-                new_name = f"{lib_name}{count}"
-            lib_name = new_name
-            self.librariesLwg.item(last).setText(lib_name)
-
-        # Thêm mới library vào CSDL rồi load lại lên GUI
-        self.lib_model.add_or_update(Library(0, lib_name, []))
-        self.load_lib()
-        # Đặt current index là library vừa tạo
-        for i in range(self.librariesLwg.count()):
-            if self.librariesLwg.item(i).text() == lib_name:
-                self.librariesLwg.setCurrentRow(i)
-                break
-
-    def load_geo_data_from_lib(self, lib: Library):
-        self.current_lib_in_rec_table = lib
-        model = self.geo_data_model.get_geo_data_from_lib(lib)
-        for col, title in enumerate(("Đường Dẫn", "Thời Gian Tạo", "Tọa Độ Khung", "Hệ Tọa Độ", "SRID")):
-            model.setHeaderData(col, Qt.Orientation.Horizontal, title)
-        self.geoDataTableLbl.setText(f"Dữ liệu đã thu thập: [{lib.name}]")
-        self.geoDataTbv.setModel(model)
-        self.geoDataTbv.resizeColumnsToContents()
-        self.geoDataTbv.horizontalHeader().setStretchLastSection(True)
+    def _saved(self):
+        self.noticeLbl.setText("<font color='green'>Đã lưu</font>")
+        QTimer.singleShot(2000, self.noticeLbl.clear)
 
     # ------------------------------------------------------------- formats
-    def load_supported_formats(self):
-        for f in sorted(set(supported_raster_formats() + supported_vector_formats())):
-            item = QListWidgetItem(f, self.formatsLwg)
-            item.setSizeHint(QSize(80, 30))
-            item.setToolTip(f)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(UNCHECKED)
+    def _show_formats(self, lib: Library | None):
+        chosen = set(lib.filters) if lib else set()
+        self.formatsLwg.blockSignals(True)
+        for i in range(self.formatsLwg.count()):
+            item = self.formatsLwg.item(i)
+            item.setCheckState(CHECKED if item.text() in chosen else UNCHECKED)
+        self.formatsLwg.blockSignals(False)
+        for kind, box in self.kinds.items():
+            has = [f in chosen for f in formats.of_kind(kind)]
+            box.setCheckState(CHECKED if all(has) else PARTLY if any(has) else UNCHECKED)
+        others = chosen - {f for kind in self.kinds for f in formats.of_kind(kind)}
+        self.advancedBtn.setText(f"Nâng cao (+{len(others)})" if others else "Nâng cao")
 
-    def _format_items(self):
-        return (self.formatsLwg.item(i) for i in range(self.formatsLwg.count()))
-
-    def set_formats_from_filters(self, filters: list[str]):
-        self.clear_selected_formats()
-        wanted = set(filters)
-        for item in self._format_items():
-            if item.text() in wanted:
-                item.setCheckState(CHECKED)
-
-    def clear_selected_formats(self, *_):
-        for item in self._format_items():
-            item.setCheckState(UNCHECKED)
-
-    def select_all_formats(self, *_):
-        for item in self._format_items():
-            item.setCheckState(CHECKED)
-
-    def _notice(self, label):
-        label.setText(_green("Lưu xong!"))
-        QTimer.singleShot(2000, label.clear)
-        QApplication.beep()
-
-    def update_filters_from_gui(self, *_):
-        idx = self.librariesLwg.currentRow()
-        if idx < 0:
+    def _set_filters(self, chosen: set[str]):
+        lib = self.current_library()
+        if lib is None:
             return
-        lib = self.libraries[idx]
-        lib.set_filters(" ".join(i.text() for i in self._format_items() if i.checkState() == CHECKED))
+        lib.filters = [f for f in formats.supported() if f in chosen]
         self.lib_model.add_or_update(lib)
-        self._notice(self.formatsNoticeLbl)
+        self._show_formats(lib)
+        self._saved()
+
+    def toggle_kind(self, kind: str):
+        lib = self.current_library()
+        if lib is None:
+            return
+        chosen, of_kind = set(lib.filters), set(formats.of_kind(kind))
+        self._set_filters(chosen - of_kind if of_kind <= chosen else chosen | of_kind)
+
+    def _format_changed(self, item: QListWidgetItem, *_):
+        lib = self.current_library()
+        if lib is not None:
+            chosen = set(lib.filters)
+            self._set_filters(chosen | {item.text()} if item.checkState() == CHECKED else chosen - {item.text()})
 
     # --------------------------------------------------------- directories
-    def _dir_item(self, path: str, enabled: bool) -> QListWidgetItem:
-        item = QListWidgetItem(QIcon(":/myicon/Folder.svg"), path, self.dirLwg)
-        item.setToolTip(path)
-        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-        item.setCheckState(CHECKED if enabled else UNCHECKED)
-        return item
+    def load_directories(self, lib: Library | None):
+        self.dirLwg.blockSignals(True)
+        self.dirLwg.clear()
+        for d in self.dir_model.get_dirs_from_lib(lib) if lib else []:
+            item = QListWidgetItem(QIcon(":/myicon/Folder.svg"), d.path, self.dirLwg)
+            item.setToolTip("Bỏ dấu tích để tạm không quét thư mục này")
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(CHECKED if d.enabled else UNCHECKED)
+        if self.dirLwg.count():
+            self.dirLwg.setCurrentRow(0)
+        self.dirLwg.blockSignals(False)
+        self._dir_selected()
+
+    def _dir_selected(self, *_):
+        for button in (self.removeDirBtn, self.showDirInExplorerBtn):
+            button.setEnabled(self.dirLwg.currentItem() is not None)
+
+    def _dir_changed(self, item: QListWidgetItem, *_):
+        lib = self.current_library()
+        if lib is not None:
+            self.dir_model.add_or_update(Directory(0, item.text(), item.checkState() == CHECKED, lib.id))
+            self._saved()
 
     def add_dir(self, *_):
-        if self.librariesLwg.currentRow() < 0:
+        lib = self.current_library()
+        folder = choose_folder(self) if lib is not None else ""
+        if not folder:
             return
-        directory = QFileDialog.getExistingDirectory(
-            self,
-            "Chọn thư mục giám sát",
-            "",
-            QFileDialog.Option.ShowDirsOnly | QFileDialog.Option.DontResolveSymlinks,
-        )
-        if not directory:
-            return
-        if self.is_exists_dir(directory):
+        if any(self.dirLwg.item(i).text() == folder for i in range(self.dirLwg.count())):
             QMessageBox.warning(self, CATALOG_NAME, "Thư mục này đã thêm rồi")
             return
-        self.dirLwg.setCurrentItem(self._dir_item(directory, True))
+        self.dir_model.add_or_update(Directory(0, folder, True, lib.id))
+        self.load_directories(lib)
+        self._saved()
 
     def remove_dir(self, *_):
-        item = self.dirLwg.currentItem()
-        if item is not None and QMessageBox.question(self, CATALOG_NAME, "Bạn muốn xóa thư mục này?") == Btn.Yes:
-            self.dirLwg.takeItem(self.dirLwg.row(item))
+        lib, item = self.current_library(), self.dirLwg.currentItem()
+        if lib is not None and item is not None and QMessageBox.question(
+                self, CATALOG_NAME, f"Thôi quét thư mục này?\n{item.text()}\n\nẢnh đã ghi vào thư viện vẫn còn.") == Btn.Yes:
+            self.dir_model.remove(item.text(), lib.id)
+            self.load_directories(lib)
+            self._saved()
 
     def show_dir_in_explorer(self, *_):
         item = self.dirLwg.currentItem()
-        if item is not None:
-            show_in_explorer(item.text())
-
-    def load_directories(self, lib: Library):
-        self.dirLwg.clear()
-        for d in self.dir_model.get_dirs_from_lib(lib):
-            self._dir_item(d.path, d.enabled)
-        if self.dirLwg.count():
-            self.dirLwg.setCurrentRow(0)
-
-    def _set_all_dirs(self, state):
-        for i in range(self.dirLwg.count()):
-            self.dirLwg.item(i).setCheckState(state)
-
-    def update_directory_from_gui(self, *_):
-        idx = self.librariesLwg.currentRow()
-        if idx < 0:
+        if item is None:
             return
-        lib = self.libraries[idx]
-        for d in self.dir_model.get_dirs_from_lib(lib):
-            if not self.is_exists_dir(d.path):
-                self.dir_model.remove(d.path, lib.id)
-        for i in range(self.dirLwg.count()):
-            item = self.dirLwg.item(i)
-            self.dir_model.add_or_update(Directory(0, item.text(), item.checkState() == CHECKED, lib.id))
-        self._notice(self.dirNoticeLbl)
+        if Path(item.text()).is_dir():
+            show_in_explorer(item.text())
+        else:
+            QMessageBox.warning(self, CATALOG_NAME, f"Không thấy thư mục:\n{item.text()}")
+
+    # ---------------------------------------------------------------- scan
+    def _show_scanning(self, scanning: bool):
+        self.scanBar.setVisible(scanning)
+        self.stopScanBtn.setVisible(scanning)
+        self.stopScanBtn.setEnabled(scanning)
+        self._enable_buttons()
+
+    def scan_lib(self, *_):
+        lib = self.current_library()
+        if lib is None or self.scanner_thread.isRunning():
+            return
+        folders = [d.path for d in self.dir_model.get_dirs_from_lib(lib) if d.enabled]
+        missing = [f for f in folders if not Path(f).is_dir()]
+        problem = ("Chưa có thư mục nào để quét." if not folders else
+                   "Chưa chọn loại ảnh nào." if not lib.filters else
+                   f"Không thấy thư mục: {', '.join(missing)}" if len(missing) == len(folders) else "")
+        self.scanLbl.setText(problem)
+        if problem:
+            return
+        self._stopped, self._missing = False, missing
+        self.report_dlg.clear()
+        self.reportBtn.show()
+        self.scanLbl.setText("Đang quét...")
+        self.scanner_thread.set_library(replace(lib))  # what is changed in the page meanwhile waits for the next scan
+        self._show_scanning(True)
+        self.scanner_thread.start()
+
+    def stop_scan(self, *_):
+        self._stopped = True
+        self.stopScanBtn.setEnabled(False)
+        self.scanner_thread.stop()
+
+    def _counts_text(self) -> str:
+        return f"{self.report_dlg.total_count} file, {self.report_dlg.geo_data_count} có tọa độ"
+
+    def _file_scanned(self, file_name: str, *_):
+        self.scanLbl.setText(f"Đã xem {self._counts_text()}: {PurePath(file_name).name}")
+
+    def _scan_finished(self, *_):
+        scanned = self.scanner_thread.library
+        text = f"{'Đã dừng' if self._stopped else 'Quét xong'} “{scanned.name}”: {self._counts_text()}."
+        if self._missing:
+            text += f" Không thấy thư mục: {', '.join(self._missing)}"
+        self.scanLbl.setText(text)
+        self._show_scanning(False)
+        lib = self.current_library()
+        self.load_lib(lib.name if lib else "")
+
+    def show_report(self, *_):
+        self.report_dlg.show()
+        self.report_dlg.raise_()
 
     # ------------------------------------------------------------- records
-    def _current_record(self):
+    def load_geo_data_from_lib(self, lib: Library):
+        model = self.geo_data_model.get_geo_data_from_lib(lib)
+        for col, title in enumerate(("Tên ảnh", "Ngày tạo", "Tọa độ khung", "Hệ tọa độ", "SRID")):
+            model.setHeaderData(col, Qt.Orientation.Horizontal, title)
+        self.geoDataTableLbl.setText(f"Ảnh trong thư viện: {model.rowCount()}")
+        self.geoDataTbv.setModel(model)
+        self.geoDataTbv.selectionModel().currentRowChanged.connect(self._record_changed)
+        self.geoDataTbv.resizeColumnsToContents()
+        self.geoDataTbv.horizontalHeader().setStretchLastSection(True)
+        self._record_changed()
+
+    def _record(self) -> list:
+        """The values of the current row; [] without one."""
         index = self.geoDataTbv.currentIndex()
-        model = self.geoDataTbv.model()
-        return (index, model) if index.isValid() and model is not None else (None, None)
+        return [index.model().data(index.siblingAtColumn(c)) for c in range(5)] if index.isValid() else []
+
+    def _record_changed(self, *_):
+        record = self._record()
+        self.pathLbl.setText(record[0] if record else "")
+        self.pathLbl.setToolTip(self.pathLbl.text())
+        self.showRecInExplorerBtn.setEnabled(bool(record))
+        self.copyRecContentBtn.setEnabled(bool(record))
 
     def show_rec_in_explorer(self, *_):
-        index, model = self._current_record()
-        if index is None:
+        record = self._record()
+        if not record:
             return
-        file_name = model.data(index.siblingAtColumn(0))
-        if QFile.exists(file_name):
-            show_in_explorer(file_name)
+        if QFile.exists(record[0]):
+            show_in_explorer(record[0])
         else:
-            QMessageBox.warning(self, CATALOG_NAME, "File không tồn tại")
+            QMessageBox.warning(self, CATALOG_NAME, f"Ảnh không còn ở chỗ cũ:\n{record[0]}")
 
     def copy_rec_content(self, *_):
-        index, model = self._current_record()
-        if index is None:
-            return
-        cell = lambda col: model.data(index.siblingAtColumn(col))  # noqa: E731
-        date = cell(1)
-        date_text = date.toString("M/d/yyyy h:mm AP") if hasattr(date, "toString") else str(date)
-        QApplication.clipboard().setText(f"{cell(0)}\n{date_text}\n{cell(2)}\n{cell(3)}\n{int(cell(4) or 0)}")
-        QApplication.beep()
+        record = self._record()
+        if record:
+            QApplication.clipboard().setText("\n".join(str(v) for v in record))
 
     def remove_rec_not_exists(self, *_):
-        model = self.geoDataTbv.model()
-        if model is None:
+        lib, model = self.current_library(), self.geoDataTbv.model()
+        if lib is None:
             return
-        if QMessageBox.question(self, CATALOG_NAME, "Bạn muốn xóa các file không còn tồn tại?") != Btn.Yes:
+        paths = [model.data(model.index(i, 0)) for i in range(model.rowCount())]
+        missing = [p for p in paths if not QFile.exists(p)]
+        if not missing:
+            QMessageBox.information(self, CATALOG_NAME, "Mọi ảnh trong thư viện đều còn trên đĩa.")
             return
-        missing = [
-            model.data(model.index(i, 0))
-            for i in range(model.rowCount())
-            if not QFile.exists(model.data(model.index(i, 0)))
-        ]
-        for file_name in missing:
-            self.geo_data_model.remove(file_name, self.current_lib_in_rec_table.id)
-        self.load_geo_data_from_lib(self.current_lib_in_rec_table)
-
-    # -------------------------------------------------------------- lookups
-    def is_exists_lib(self, name: str) -> bool:
-        return any(self.librariesLwg.item(i).text() == name for i in range(self.librariesLwg.count()))
-
-    def is_exists_dir(self, path: str) -> bool:
-        return any(self.dirLwg.item(i).text() == path for i in range(self.dirLwg.count()))
+        if QMessageBox.question(
+                self, CATALOG_NAME, f"{len(missing)} ảnh không còn trên đĩa. Bỏ khỏi thư viện?\n\n"
+                "Nếu ảnh nằm trên ổ cứng rời hoặc ổ mạng, hãy kết nối ổ đó trước.") != Btn.Yes:
+            return
+        for path in missing:
+            self.geo_data_model.remove(path, lib.id)
+        self.load_lib(lib.name)
 
     def shutdown(self):
         """Stop a running scan before the window closes."""

@@ -43,7 +43,7 @@ SIGNAL_ARGS = {
     "writeProject": 1, "readProject": 1, "willBeDeleted": 0, "renderStarting": 0,
     "mapCanvasRefreshed": 0, "layersChanged": 0, "isDirtyChanged": 1, "geometryChanged": 2,
     "focusWindowChanged": 1, "featuresDeleted": 1, "featureAdded": 1, "editingStopped": 0,
-    "editingStarted": 0, "customPropertyChanged": 1, "cursorPositionChanged": 2, "commitData": 1, "closeEditor": 2,
+    "editingStarted": 0, "customPropertyChanged": 1, "cursorPositionChanged": 2, "commitData": 1,
     "annotationAdded": 1, "annotationAboutToBeRemoved": 1, "addedChildren": 3, "cleared": 0,
     "modelReset": 0, "returnPressed": 0, "editingFinished": 0, "released": 0, "started": 0,
 }

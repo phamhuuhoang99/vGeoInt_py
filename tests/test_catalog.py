@@ -222,41 +222,172 @@ def test_draw_an_area_and_find(qtbot, catalog, data_dir):
     assert w.map_canvas.layers() == [w.result_layer, w.background_raster]
 
 
-def test_library_widget_flow(qtbot, catalog, data_dir, monkeypatch, no_modal):
-    from qgis.PyQt.QtCore import Qt
-    from qgis.PyQt.QtWidgets import QFileDialog
-
+@pytest.fixture
+def page(qtbot, catalog, no_modal):
     from vgeoint.catalog.library_widget import LibraryWidget
-    from vgeoint.catalog.models import Library
 
     w = LibraryWidget()
     qtbot.addWidget(w)
-    w.lib_model.add_or_update(Library(0, "Kho", []))
-    w.load_lib()
-    w.librariesLwg.setCurrentRow(0)
+    w.resize(1000, 700)
+    w.show()
+    yield w
+    w.shutdown()
 
-    # formats
-    for i in range(w.formatsLwg.count()):
-        item = w.formatsLwg.item(i)
-        if item.text() == "TIF":
-            item.setCheckState(Qt.CheckState.Checked)
-    w.update_filters_from_gui()
-    assert w.lib_model.get_all()[0].filters == ["TIF"]
 
-    # directories
+def _create(qtbot, page, name, folder, filters):
+    with qtbot.waitSignal(page.scanner_thread.finished, timeout=60000):
+        page.create_library(name, [str(folder)], filters)
+    qtbot.waitUntil(lambda: page.scanLibBtn.isEnabled())
+
+
+def test_add_library_dialog(qtbot, qgis_app, data_dir, monkeypatch):
+    from qgis.PyQt.QtWidgets import QDialog, QFileDialog
+
+    from vgeoint.catalog.add_library_dialog import AddLibraryDialog
+
+    d = AddLibraryDialog(["Thư viện 1", "Kho"])
+    qtbot.addWidget(d)
+    assert d.name() == "Thư viện 2" and "TIF" in d.filters() and "PNG" not in d.filters()
+
+    def refused(said):
+        d.createBtn.click()
+        return said in d.messageLbl.text() and d.result() != QDialog.DialogCode.Accepted
+
+    assert refused("Chưa chọn thư mục")
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(data_dir))
-    w.add_dir()
-    w.add_dir()  # duplicate -> warning, not added twice
-    assert w.dirLwg.count() == 1
-    w.update_directory_from_gui()
+    d.addDirBtn.click()
+    d.addDirBtn.click()
+    assert d.folders() == [str(data_dir)]
+    d.nameLedr.setText("kho")
+    assert refused("Đã có thư viện")  # it would have written over the other one
+    d.nameLedr.setText(" ")
+    assert refused("Chưa đặt tên")
+    d.nameLedr.setText("Kho mới")
+    d.satelliteChk.setChecked(False)
+    assert refused("Chưa chọn loại ảnh")
+    d.photoChk.setChecked(True)
+    d.createBtn.click()
+    assert d.result() == QDialog.DialogCode.Accepted and "PNG" in d.filters()
 
-    # scan + view
-    with qtbot.waitSignal(w.scanner_thread.finished, timeout=60000):
-        w.scan_lib()
-    assert w.report_dlg.geoDataCountLbl.text() == "2" and w.report_dlg.totalCountLbl.text() == "2"
-    w.view_lib()
-    assert w.geoDataTbv.model().rowCount() == 2
-    assert "Kho" in w.geoDataTableLbl.text()
+
+def test_create_and_scan(qtbot, page, data_dir):
+    assert "Chưa có thư viện" in page.titleLbl.text() and not page.scanLibBtn.isEnabled()
+    _create(qtbot, page, "Kho d'A", data_dir, ["TIF", "PNG"])
+    assert "3 file, 2 có tọa độ" in page.scanLbl.text() and "Quét xong" in page.scanLbl.text()
+    assert not page.scanBar.isVisible() and not page.stopScanBtn.isVisible()
+    assert page.titleLbl.text() == "Kho d'A" and "2 ảnh" in page.librariesLwg.currentItem().text()
+    assert page.geoDataTbv.model().rowCount() == 2  # shown without asking
+    page.reportBtn.click()
+    assert page.report_dlg.totalCountLbl.text() == "3" and "photo.png" in page.report_dlg.textEdit.toPlainText()
+    page.report_dlg.close()
+    with qtbot.waitSignal(page.scanner_thread.finished, timeout=60000):
+        page.scanLibBtn.click()
+        assert page.scanBar.isVisible() and not page.removeLibBtn.isEnabled() and not page.addLibBtn.isEnabled()
+    qtbot.waitUntil(lambda: page.scanLibBtn.isEnabled())
+    assert page.geoDataTbv.model().rowCount() == 2 and "3 file" in page.scanLbl.text()  # counted from 0 again
+
+
+def test_changes_are_saved_at_once(qtbot, page, data_dir, monkeypatch):
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtWidgets import QFileDialog
+
+    _create(qtbot, page, "Kho", data_dir, ["TIF"])
+
+    def saved():
+        return set(page.lib_model.get_all()[0].filters)
+
+    assert page.satelliteChk.checkState() == Qt.CheckState.PartiallyChecked
+    page.satelliteChk.click()
+    assert {"TIF", "JP2"} <= saved() and page.satelliteChk.checkState() == Qt.CheckState.Checked
+    page.satelliteChk.click()
+    assert not saved() and page.satelliteChk.checkState() == Qt.CheckState.Unchecked
+    page.scanLibBtn.click()
+    assert "Chưa chọn loại ảnh" in page.scanLbl.text() and not page.scanner_thread.isRunning()  # it read every file
+    page.photoChk.click()
+    page.advancedBtn.click()
+    assert page.formatsLwg.isVisible()
+    [dem] = page.formatsLwg.findItems("DEM", Qt.MatchFlag.MatchExactly)
+    dem.setCheckState(Qt.CheckState.Checked)
+    assert {"PNG", "DEM"} <= saved() and "+1" in page.advancedBtn.text()
+
+    lib = page.current_library()
+    page.dirLwg.item(0).setCheckState(Qt.CheckState.Unchecked)
+    assert [d.enabled for d in page.dir_model.get_dirs_from_lib(lib)] == [False]
+    page.scanLibBtn.click()
+    assert "Chưa có thư mục" in page.scanLbl.text()
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a, **k: str(data_dir / "sub"))
+    page.addDirBtn.click()
+    page.addDirBtn.click()  # twice: told, not added
+    assert page.dirLwg.count() == len(page.dir_model.get_dirs_from_lib(lib)) == 2
+    page.dirLwg.setCurrentRow(1)
+    page.removeDirBtn.click()
+    assert len(page.dir_model.get_dirs_from_lib(lib)) == 1
+
+
+def test_records_and_removal(qtbot, page, data_dir, monkeypatch):
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtWidgets import QApplication
+
+    _create(qtbot, page, "Một", data_dir, ["TIF"])
+    _create(qtbot, page, "Hai", data_dir / "sub", ["TIF"])
+    assert page.current_library().name == "Hai" and page.geoDataTbv.model().rowCount() == 1
+    page.librariesLwg.setCurrentRow(1)
+    assert page.current_library().name == "Một" and page.geoDataTbv.model().rowCount() == 2
+    assert not page.showRecInExplorerBtn.isEnabled()
+    page.geoDataTbv.setCurrentIndex(page.geoDataTbv.model().index(0, 0))
+    assert page.pathLbl.text().endswith("/a.tif")
+    page.copyRecContentBtn.click()
+    assert "/a.tif" in QApplication.clipboard().text() and "32648" in QApplication.clipboard().text()
+    opened = []
+    monkeypatch.setattr("vgeoint.catalog.library_widget.show_in_explorer", opened.append)
+    page.showRecInExplorerBtn.click()
+    assert opened == [page.pathLbl.text()]
+
+    page.removeRecNotExistsBtn.click()
+    assert page.geoDataTbv.model().rowCount() == 2
+    (data_dir / "a.tif").unlink()
+    page.removeRecNotExistsBtn.click()
+    assert page.geoDataTbv.model().rowCount() == 1 and "1 ảnh" in page.librariesLwg.currentItem().text()
+
+    page.removeLibBtn.click()
+    assert [lib.name for lib in page.libraries] == ["Hai"] and page.geoDataTableLbl.text().endswith(": 1")
+    page.removeLibBtn.click()
+    assert not page.libraries and page.geoDataTbv.model().rowCount() == 0  # nothing of the old one stays
+    assert page.dirLwg.count() == 0 and page.satelliteChk.checkState() == Qt.CheckState.Unchecked
+
+
+def test_stop_a_scan(qtbot, page, tmp_path):
+    folder = tmp_path / "nhiều"
+    folder.mkdir()
+    for i in range(300):
+        make_raster(folder / f"{i}.tif", bands=1, width=4, height=4)
+    page.create_library("Nhiều", [str(folder), str(tmp_path / "không có")], ["TIF"])
+    qtbot.waitUntil(lambda: page.report_dlg.total_count > 5, timeout=30000)
+    page.reportBtn.click()
+    page.report_dlg.close()  # it used to stop the scan
+    assert page.scanner_thread.isRunning() and not page._stopped
+    page.stopScanBtn.click()
+    qtbot.waitUntil(lambda: page.scanLibBtn.isEnabled(), timeout=30000)
+    assert "Đã dừng" in page.scanLbl.text() and "Không thấy thư mục" in page.scanLbl.text()
+    assert 5 < page.report_dlg.total_count < 300
+    assert page.geoDataTbv.model().rowCount() == page.report_dlg.geo_data_count
+
+
+def test_vector_files_with_a_raster_suffix(qgis_app, tmp_path):
+    from vgeoint.catalog.geo_info_reader import GeoInfoReader
+
+    gdal.UseExceptions()
+    try:
+        (tmp_path / "v.geojson").write_text('{"type": "Feature", "properties": {}, "geometry": '
+                                            '{"type": "LineString", "coordinates": [[105, 21], [106, 22]]}}')
+        for name, driver in (("v.gpkg", "GPKG"), ("v.kml", "KML")):
+            gdal.VectorTranslate(str(tmp_path / name), str(tmp_path / "v.geojson"), format=driver)
+    finally:
+        gdal.DontUseExceptions()
+    for name in ("v.geojson", "v.gpkg", "v.kml"):
+        r = GeoInfoReader(str(tmp_path / name))
+        r.exec()
+        assert r.is_geo_data() and r.extent_str == "(105, 21) (106, 22)", name
 
 
 def test_main_window(qtbot, catalog, no_modal):
@@ -338,32 +469,3 @@ def test_repeated_searches(qtbot, catalog, data_dir):
         assert w.map_canvas.extent().width() < 1
         qtbot.wait(10)
     assert len(w.map_canvas.layers()) == 2
-
-
-def test_escape_drops_the_new_library(qtbot, catalog, no_modal):
-    from qgis.PyQt.QtCore import Qt
-    from qgis.PyQt.QtWidgets import QLineEdit
-
-    from vgeoint.catalog.library_widget import LibraryWidget
-    from vgeoint.catalog.models import Library
-
-    w = LibraryWidget()
-    qtbot.addWidget(w)
-    w.show()
-
-    def add(key):
-        w.addLibBtn.click()
-        qtbot.keyClick(w.librariesLwg.findChild(QLineEdit), key)
-        qtbot.wait(10)
-        return w.librariesLwg.count(), len(w.libraries)
-
-    assert add(Qt.Key.Key_Escape) == (0, 0)
-    w.lib_model.add_or_update(Library(0, "Kho", []))
-    w.load_lib()
-    assert add(Qt.Key.Key_Escape) == (1, 1)
-    assert w.librariesLwg.currentItem().text() == "Kho"
-    w.viewLibBtn.click()  # these raised IndexError on the row that stayed
-    w.saveFormatsBtn.click()
-    w.saveDirBtn.click()
-    assert w.scanLibBtn.isEnabled()
-    assert add(Qt.Key.Key_Return) == (2, 2)

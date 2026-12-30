@@ -61,7 +61,8 @@ class GeoInfoReader:
         suffix = Path(self.file_name).suffix.lstrip(".").upper()
         if suffix in self.raster_formats:
             layer = QgsRasterLayer(self.file_name)
-            if layer.isValid():
+            is_raster = layer.isValid()
+            if is_raster:
                 extent = layer.extent()
                 # Ảnh không có tọa độ (extent từ 0) không được coi là dữ liệu địa lý
                 if extent.xMinimum() > 0.0 or extent.yMinimum() > 0.0:
@@ -69,14 +70,16 @@ class GeoInfoReader:
             del layer
             if not had_aux:
                 QFile.remove(aux_file)
-        elif suffix in self.vector_formats:
+            if is_raster or suffix not in self.vector_formats:
+                return
+        if suffix in self.vector_formats:  # .gpkg, .kml... may be either
             layer = QgsVectorLayer(self.file_name)
             if layer.isValid():
                 self._read_layer(layer)
             del layer
             if not had_aux:
                 QFile.remove(aux_file)
-        else:
+        elif suffix not in self.raster_formats:
             log.error("Cannot read file: %s", self.file_name)
 
     def _read_layer(self, layer):
