@@ -315,10 +315,11 @@ def test_ship_initial_state_and_settings(window, tmp_path):
 
 
 def test_ship_missing_model_message(window, boxes, tmp_path, monkeypatch):
-    """Ship_Detection_RGB.pth is not shipped: the C++ validation message is shown."""
+    """Without Ship_Detection_RGB.pth the C++ validation message is shown."""
     from vgeoint.ai import runner
 
     monkeypatch.setattr(runner, "MODELS_DIR", tmp_path / "no_models")
+    monkeypatch.setattr(runner, "ROOT", tmp_path)  # no models_extra/ either
     dlg = _ship(window)
     dlg.inputDirLineEdit.setText(str(tmp_path))
     dlg.okButton.click()

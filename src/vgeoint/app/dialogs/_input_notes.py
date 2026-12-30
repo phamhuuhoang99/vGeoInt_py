@@ -105,6 +105,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "1 ảnh vệ tinh / UAV độ phân giải cao (khoảng 0,3–1,5 m/pixel) trên bản đồ; dùng kênh 1-2-3 (RGB).",
         "Ảnh có tọa độ → kết quả mặt nạ nhà và Shapefile đa giác nhà đúng vị trí.",
     ],
+    "WaterExtractionDialog": [
+        "1 ảnh Sentinel-2 L2A có đủ 6 kênh <b>B2, B3, B4, B8, B11, B12</b>; ảnh 3 kênh màu không dùng được.",
+        "Lấy ảnh: <i>Tải ảnh miễn phí › Sentinel-2 › 10 kênh cho Phát hiện biến động</i>.",
+        "Ruộng ngập nước và bãi bồi ướt cũng được tính là mặt nước. Chưa thử với ảnh nhiều mây.",
+    ],
     "TankDetectionDialog": [
         "1 ảnh màu RGB 8 bit (vệ tinh / UAV) trên bản đồ.",
         "Ảnh GeoTIFF có tọa độ → kết quả Shapefile; ảnh thường → ảnh .jpg có khung.",
@@ -236,6 +241,7 @@ ANCHORS: dict[str, str] = {
     "MotionDetectionDialog": "beforeRasterLayerCbx", "ObjectTrackingDialog": "videoPathLedr",
     "ShipDetectionDialog": "inputLayerComboBox", "ShipTrackingDialog": "inputDirLineEdit",
     "VehicleTrackingDialog": "inputDirLineEdit", "BuildingSegmentationDialog": "inputLayerComboBox",
+    "WaterExtractionDialog": "inputLayerComboBox",
     "TankDetectionDialog": "inputLayerComboBox", "ImageBlendingDialog": "pan_layer_combo",
     "AutoClassificationDialog": "inputLayerComboBox", "GoogleEarthEngineDialog": "dataset_combo",
     "FreeImageryDialog": "dataset_combo", "UavTrajectoryDialog": "edits:input_dir",

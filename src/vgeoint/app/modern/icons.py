@@ -78,6 +78,7 @@ ICON_BY_TEXT = {
     "Theo dõi tàu thuyền": "ship",
     "Theo dõi phương tiện": "car",
     "Phân đoạn tòa nhà": "building",
+    "Tách mặt nước": "water",
     "Trộn ảnh": "image_multiple",
     "Phân loại tự động": "grid",
     "Chèn ghi chú văn bản": "note_add",

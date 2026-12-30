@@ -1268,6 +1268,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.ship_tracking_act: mc.ship_tracking,
             mb.vehicle_tracking_act: mc.vehicle_tracking,
             mb.building_segmentation_act: mc.building_segmentation,
+            mb.water_extraction_act: mc.water_extraction,
             mb.tank_detection_act: mc.tank_detection,
             mb.image_blending_act: mc.image_blending,
             mb.auto_classification_act: mc.auto_classification,

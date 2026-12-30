@@ -17,6 +17,7 @@ MODULES = {
     "MotionDetectionDialog": "motion_detection", "ObjectTrackingDialog": "object_tracking",
     "ShipDetectionDialog": "ship_detection", "ShipTrackingDialog": "ship_tracking",
     "VehicleTrackingDialog": "vehicle_tracking", "BuildingSegmentationDialog": "building_segmentation",
+    "WaterExtractionDialog": "water_extraction",
     "TankDetectionDialog": "tank_detection", "ImageBlendingDialog": "image_blending",
     "MetadataViewerDialog": "metadata_viewer", "AutoClassificationDialog": "auto_classification",
     "GoogleEarthEngineDialog": "google_earth_engine", "FreeImageryDialog": "free_imagery",

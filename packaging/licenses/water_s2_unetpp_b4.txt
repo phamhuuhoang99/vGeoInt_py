@@ -1,0 +1,7 @@
+water_s2_unetpp_b4.pth
+
+Mô hình tách mặt nước trên ảnh Sentinel-2 (UNet++, EfficientNet-B4) của Qiusheng Wu (giswqs), dùng trong "Tách mặt nước".
+Nguồn: https://huggingface.co/giswqs/s2-water-unetplusplus-efficientnet-b4 (file model.pth).
+Dữ liệu huấn luyện: Earth Surface Water Dataset, https://zenodo.org/records/5205674
+Giấy phép: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+File mô hình chỉ được đổi tên, không sửa nội dung.

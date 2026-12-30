@@ -262,7 +262,7 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
         act("Tàu thuyền..."), "Tàu thuyền")
     ai.group("Theo dõi").large(act("Theo dõi đối tượng"), "Đối tượng\n(video)").large(
         act("Theo dõi tàu thuyền"), "Tàu\nthuyền").large(act("Theo dõi phương tiện"), "Phương\ntiện")
-    ai.group("Phân đoạn").large(act("Phân đoạn tòa nhà"), "Tòa nhà")
+    ai.group("Phân đoạn").large(act("Phân đoạn tòa nhà"), "Tòa nhà").large(act("Tách mặt nước"), "Mặt nước")
     ai.group("Quỹ đạo").large(act("Phát hiện quỹ đạo trên ảnh UAV..."), "Ảnh\nUAV").large(
         act("Phát hiện quỹ đạo bằng ảnh vệ tinh..."), "Ảnh\nvệ tinh")
 
