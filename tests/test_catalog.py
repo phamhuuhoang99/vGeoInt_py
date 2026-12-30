@@ -1,5 +1,7 @@
 """vGeoCatalog: reading the images, the models, the scanner, the searches and the windows."""
 
+import struct
+
 import pytest
 from osgeo import gdal
 
@@ -469,3 +471,172 @@ def test_repeated_searches(qtbot, catalog, data_dir):
         assert w.map_canvas.extent().width() < 1
         qtbot.wait(10)
     assert len(w.map_canvas.layers()) == 2
+
+
+# ------------------------------------------------------------- name, date, preview, vGeoInt
+@pytest.fixture
+def search_page(qtbot, catalog, no_modal):
+    from tests.test_catalog_file import image, library
+    from vgeoint.catalog.main_widget import MainWidget
+    from vgeoint.catalog.models import GeoDataModel
+
+    lib = library(catalog)
+    model = GeoDataModel(catalog)
+    for name, box, day in (("D:/kho/Ảnh ĐÀ NẴNG 01.tif", (108, 16, 109, 17), "2026-01-02"),
+                           ("D:/kho/ảnh Hà Nội.tif", (105, 20, 106, 21), "2026-03-04"),
+                           ("D:/Đà Nẵng/hue.tif", (107, 16, 107.5, 16.5), "2025-06-01")):
+        record = image(name, box, lib.id)
+        record.date_time = record.date_time.fromString(f"{day} 23:30:00", "yyyy-MM-dd hh:mm:ss")
+        model.add_or_update(record)
+    w = MainWidget()
+    qtbot.addWidget(w)
+    w.resize(1100, 700)
+    w.show()
+    yield w
+    w.shutdown()
+
+
+def _found(w):
+    return sorted(f["ten"] for f in w.result_layer.getFeatures())
+
+
+def test_search_by_name_and_date(search_page):
+    from qgis.core import QgsRectangle
+    from qgis.PyQt.QtCore import QDate, Qt
+    from qgis.PyQt.QtTest import QTest
+
+    w = search_page
+    w.searchBtn.click()
+    assert "Chưa có vùng" in w.messageLbl.text() and w.result_layer is None
+    w.nameLedr.setText("đà ảnh")  # any order, any case; the folder does not count
+    QTest.keyClick(w.nameLedr, Qt.Key.Key_Return)
+    assert _found(w) == ["Ảnh ĐÀ NẴNG 01.tif"]
+    assert w.map_canvas.extent().contains(QgsRectangle(108, 16, 109, 17)) and w.map_canvas.extent().width() < 20
+    w.set_area_searching(QgsRectangle(104, 19, 107, 22))
+    w.searchBtn.click()  # the name and the area together
+    assert _found(w) == [] and "tên hoặc ngày" in w.messageLbl.text()
+
+    w.clearExtentBtn.click()
+    w.nameLedr.clear()
+    assert not w.fromDateEdt.isEnabled()
+    w.dateChk.click()
+    w.fromDateEdt.setDate(QDate(2026, 1, 1))
+    w.toDateEdt.setDate(QDate(2026, 3, 4))  # that day to its end
+    w.searchBtn.click()
+    assert _found(w) == ["Ảnh ĐÀ NẴNG 01.tif", "ảnh Hà Nội.tif"]
+    w.toDateEdt.setDate(QDate(2025, 1, 1))
+    w.searchBtn.click()
+    assert "Ngày chưa đúng" in w.messageLbl.text()
+
+
+def test_the_background_is_remembered(search_page, qtbot):
+    from vgeoint.catalog.main_widget import MainWidget
+
+    for index in (1, 0):
+        search_page.backgroundCbx.setCurrentIndex(index)
+        search_page.save_settings()
+        again = MainWidget()
+        qtbot.addWidget(again)
+        assert again.backgroundCbx.currentIndex() == index
+
+
+@pytest.fixture
+def preview(qtbot, qgis_app):
+    from vgeoint.catalog.preview import ImagePreview
+
+    p = ImagePreview()
+    qtbot.addWidget(p)
+    p.resize(300, 200)
+    p.show()
+    yield p
+    p.shutdown()
+
+
+def test_preview_of_images_and_vectors(qtbot, preview, tmp_path):
+    def shown(path):
+        preview.show_file(str(path))
+        qtbot.waitUntil(lambda: "Đang đọc" not in preview.text, timeout=10000)
+        preview.grab()
+        return preview.image, preview.text
+
+    img, text = shown(make_raster(tmp_path / "rgb.tif", width=2000, height=1000))
+    assert (img.width(), img.height()) == (640, 320) and "2000 × 1000" in text and "3 kênh" in text
+
+    ds = gdal.GetDriverByName("GTiff").Create(str(tmp_path / "dem.tif"), 40, 20, 1, gdal.GDT_Float32)
+    ds.GetRasterBand(1).SetNoDataValue(-9999)
+    ds.GetRasterBand(1).Fill(-9999)
+    ds.GetRasterBand(1).WriteRaster(20, 0, 20, 20, b"".join(struct.pack("f", i) for i in range(400)))
+    ds = None
+    img, _ = shown(tmp_path / "dem.tif")
+    assert img.pixelColor(5, 5).alpha() == 0 and img.pixelColor(30, 0).red() < 30 and img.pixelColor(30, 19).red() > 220
+
+    ds = gdal.GetDriverByName("GTiff").Create(str(tmp_path / "pal.tif"), 10, 10, 1)
+    table = gdal.ColorTable()
+    table.SetColorEntry(3, (10, 200, 30, 255))
+    ds.GetRasterBand(1).SetColorTable(table)
+    ds.GetRasterBand(1).Fill(3)
+    ds = None
+    img, _ = shown(tmp_path / "pal.tif")
+    assert img.pixelColor(5, 5).getRgb() == (10, 200, 30, 255)
+
+    (tmp_path / "v.geojson").write_text('{"type": "Feature", "properties": {}, "geometry": '
+                                        '{"type": "Point", "coordinates": [105, 21]}}')
+    img, text = shown(tmp_path / "v.geojson")
+    assert not img.isNull() and text == "1 đối tượng"
+    (tmp_path / "bad.tif").write_bytes(b"II*\0 not an image")
+    assert shown(tmp_path / "bad.tif")[0].isNull()
+    assert shown(tmp_path / "none.tif")[1] == "Ảnh không còn ở chỗ cũ."
+    preview.show_file("")
+    assert "Chọn một ảnh" in preview.text and preview.image.isNull()
+
+
+def test_preview_shows_the_last_one_chosen(qtbot, preview, tmp_path):
+    from vgeoint.catalog.preview import ImageReader
+
+    paths = [make_raster(tmp_path / f"{i}.tif", bands=1, width=100 + i, height=50) for i in range(8)]
+    for path in paths:
+        preview.show_file(path)
+        preview._read()  # do not wait for the timer: a reader per file
+    qtbot.waitUntil(lambda: "107 × 50" in preview.text, timeout=10000)
+    qtbot.waitUntil(lambda: not ImageReader.running, timeout=10000)
+    assert "107 × 50" in preview.text
+
+
+def test_open_in_vgeoint(search_page, data_dir, monkeypatch):
+    from vgeoint.catalog import app_opener
+
+    w, running, sent, started = search_page, [False], [], []
+
+    class Process:
+        code = None
+
+        def poll(self):
+            return self.code
+
+    def send(files):
+        sent.extend(files if running[0] else [])
+        return running[0]
+
+    def launch(*args):
+        started.append(args)
+        return Process()
+
+    monkeypatch.setattr(app_opener, "send_files", send)
+    monkeypatch.setattr(app_opener, "launch", launch)
+    w.nameLedr.setText("Hà Nội")
+    w.searchBtn.click()
+    assert not w.openInAppBtn.isEnabled()
+    w.geoDataRecTbv.setCurrentIndex(w.geoDataRecTbv.model().index(0, 1))
+    w.openInAppBtn.click()
+    assert "không còn" in w.messageLbl.text() and not started  # that file is not there
+
+    opener, a, b = w.app_opener, str(data_dir / "a.tif"), str(data_dir / "sub" / "b.tif")
+    opener.open(a)
+    assert started == [("vgeoint.app", a)]
+    opener.open(b)  # while it starts: not a second vGeoInt
+    assert len(started) == 1 and "đang khởi động" in w.messageLbl.text()
+    running[0] = True
+    opener._send_waiting()
+    assert sent == [b] and not opener.waiting and not opener.timer.isActive()
+    opener.open(a)
+    assert sent == [b, a] and len(started) == 1

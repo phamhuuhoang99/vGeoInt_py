@@ -1,7 +1,5 @@
 """Port of MainWindow.cpp — same docks, toolbars, menus, order, icons and texts as the C++ app."""
 
-import subprocess
-import sys
 from pathlib import Path
 
 from qgis.core import (
@@ -36,6 +34,7 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QAction, QColor, QCursor, QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import (
+    QApplication,
     QDockWidget,
     QGridLayout,
     QLineEdit,
@@ -67,6 +66,7 @@ from vgeoint.app.watches import WatchScheduler
 from vgeoint.common import theme
 from vgeoint.common.defines import CATALOG_NAME, ENGINE_NAME, SOFT_NAME, VERSION
 from vgeoint.common.minimize import add_minimize_button
+from vgeoint.common.open_files import launch
 from vgeoint.common.paths import RESOURCES_DIR
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import get_icon, message_timeout, settings
@@ -145,12 +145,6 @@ def _value_edit(text: str, tooltip: str, size: QSize, parent) -> QLineEdit:
     return edit
 
 
-def _launch_module(module: str):
-    """Start a sibling app (vGeoCatalog / vGeoEngine) detached, like QProcess::startDetached."""
-    flags = subprocess.DETACHED_PROCESS if sys.platform == "win32" else 0
-    subprocess.Popen([sys.executable, "-m", module], creationflags=flags)
-
-
 class MainWindow(QMainWindow, Ui_MainWindowClass):
     _instance = None
 
@@ -168,6 +162,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.project = QgsProject.instance()
         self.gpkg_keeper = GpkgKeeper(self.project, self)
 
+        self._files_waiting: list[str] = []
         self.plugins: dict[str, list] = {}  # name -> [action, plugin]
         self.rubber_band: QgsRubberBand | None = None
 
@@ -341,13 +336,44 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             event.acceptProposedAction()
 
     def dropEvent(self, event):
-        for url in event.mimeData().urls():
-            file_name = url.toLocalFile()
+        self.open_files([f for f in (u.toLocalFile() for u in event.mimeData().urls()) if self._supported(f)])
+
+    def open_files(self, file_names: list[str]):
+        for file_name in file_names:
             kind = self._supported(file_name)
-            if kind == "raster":
-                self.main_controller.add_raster(file_name)
-            elif kind == "vector":
+            if kind == "raster" and Path(file_name).suffix.lstrip(".").upper() in self.supported_vector_formats:
+                kind = "raster" if QgsRasterLayer(file_name).isValid() else "vector"  # .gpkg, .kml... may be either
+            if kind == "vector":
                 self.main_controller.add_vector(file_name)
+            else:  # tells when it cannot be read
+                self.main_controller.add_raster(file_name)
+
+    def open_from_outside(self, file_names: list[str], *_):
+        """Files that vGeoCatalog sent: this window comes forward and the map goes to them. A file that is open already is
+        not added again."""
+        if self.isMinimized():
+            self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.raise_()
+        self.activateWindow()
+        self._files_waiting += file_names
+        self._open_waiting_files()
+
+    def _open_waiting_files(self, *_):
+        if QApplication.activeModalWidget() is not None:  # a dialog is using the layers as they are
+            QTimer.singleShot(500, self._open_waiting_files)
+            return
+        files, self._files_waiting = self._files_waiting, []
+        for file_name in files:
+            def opened(path=Path(file_name)):
+                return next((lyr for lyr in self.project.mapLayers().values()
+                             if Path(lyr.source().partition("|")[0]) == path), None)
+
+            if opened() is None:
+                self.open_files([file_name])
+            layer = opened()
+            if layer is not None:
+                self.layer_tree_view.setCurrentLayer(layer)
+                self.layer_panel_menu.zoom_to_layer(layer)
 
     # --------------------------------------------------------------- plugins
     def load_plugins(self):
@@ -1110,8 +1136,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             act.triggered.connect(lambda _c=False: slot())
             return act
 
-        file_action("vGeoCatalog.svg", CATALOG_NAME, lambda: _launch_module("vgeoint.catalog"))
-        file_action("vGeoEngine.svg", ENGINE_NAME, lambda: _launch_module("vgeoint.engine"))
+        file_action("vGeoCatalog.svg", CATALOG_NAME, lambda: launch("vgeoint.catalog"))
+        file_action("vGeoEngine.svg", ENGINE_NAME, lambda: launch("vgeoint.engine"))
         file_menu.addSeparator()
         self.mainToolBar.addSeparator()
 

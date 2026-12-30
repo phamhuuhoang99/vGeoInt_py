@@ -36,6 +36,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     def closeEvent(self, event):
         if QMessageBox.question(self, "Thoát chương trình", "Bạn có chắc chắn muốn thoát?") == QMessageBox.StandardButton.Yes:
             self.libraryWidget.shutdown()
+            self.mainWidget.shutdown()
             self.save_settings()
             super().closeEvent(event)
         else:

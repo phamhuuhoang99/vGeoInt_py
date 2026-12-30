@@ -386,6 +386,86 @@
         </widget>
        </item>
        <item>
+        <widget class="QLabel" name="nameLbl">
+         <property name="text">
+          <string>Tên ảnh</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLineEdit" name="nameLedr">
+         <property name="placeholderText">
+          <string>Một phần tên, để trống: mọi ảnh</string>
+         </property>
+         <property name="clearButtonEnabled">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="dateChk">
+         <property name="text">
+          <string>Ngày tạo file</string>
+         </property>
+         <property name="toolTip">
+          <string>Ngày sửa file lần cuối, là cột Ngày tạo trong bảng; không phải ngày chụp</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="dateLayout">
+         <property name="spacing">
+          <number>6</number>
+         </property>
+         <item>
+          <widget class="QLabel" name="fromLbl">
+           <property name="text">
+            <string>Từ</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QDateEdit" name="fromDateEdt">
+           <property name="calendarPopup">
+            <bool>true</bool>
+           </property>
+           <property name="displayFormat">
+            <string>dd/MM/yyyy</string>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="toLbl">
+           <property name="text">
+            <string>đến</string>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QDateEdit" name="toDateEdt">
+           <property name="calendarPopup">
+            <bool>true</bool>
+           </property>
+           <property name="displayFormat">
+            <string>dd/MM/yyyy</string>
+           </property>
+           <property name="sizePolicy">
+            <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+             <horstretch>0</horstretch>
+             <verstretch>0</verstretch>
+            </sizepolicy>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
         <widget class="QCheckBox" name="intersectsChk">
          <property name="text">
           <string>Lấy cả ảnh chỉ nằm một phần trong vùng</string>
@@ -607,7 +687,7 @@
        </layout>
       </widget>
       <widget class="QWidget" name="resultPanel">
-       <layout class="QVBoxLayout" name="resultLayout">
+       <layout class="QVBoxLayout" name="resultLayout" stretch="0,1,0">
         <property name="spacing">
          <number>4</number>
         </property>
@@ -668,6 +748,20 @@
            </widget>
           </item>
           <item>
+           <widget class="QPushButton" name="openInAppBtn">
+            <property name="text">
+             <string>Mở trong vGeoInt</string>
+            </property>
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/vGeoInt.svg</normaloff>:/myicon/vGeoInt.svg</iconset>
+            </property>
+            <property name="toolTip">
+             <string>Mở ảnh đang chọn trong vGeoInt</string>
+            </property>
+           </widget>
+          </item>
+          <item>
            <widget class="QPushButton" name="showRecInExplorerBtn">
             <property name="text">
              <string>Mở thư mục</string>
@@ -706,7 +800,20 @@
          </layout>
         </item>
         <item>
-         <widget class="QgsAttributeTableView" name="geoDataRecTbv" />
+         <widget class="QSplitter" name="previewSplitter">
+          <property name="orientation">
+           <enum>Qt::Horizontal</enum>
+          </property>
+          <widget class="QgsAttributeTableView" name="geoDataRecTbv" />
+          <widget class="QWidget" name="previewWidget">
+           <property name="minimumSize">
+            <size>
+             <width>160</width>
+             <height>0</height>
+            </size>
+           </property>
+          </widget>
+         </widget>
         </item>
         <item>
          <widget class="QLabel" name="pathLbl">
@@ -753,6 +860,10 @@
   <tabstop>clearExtentBtn</tabstop>
   <tabstop>countryCbx</tabstop>
   <tabstop>regionCbx</tabstop>
+  <tabstop>nameLedr</tabstop>
+  <tabstop>dateChk</tabstop>
+  <tabstop>fromDateEdt</tabstop>
+  <tabstop>toDateEdt</tabstop>
   <tabstop>intersectsChk</tabstop>
   <tabstop>searchBtn</tabstop>
   <tabstop>zoomInBtn</tabstop>
@@ -761,6 +872,7 @@
   <tabstop>zoomFullExtentBtn</tabstop>
   <tabstop>backgroundCbx</tabstop>
   <tabstop>gotoRecInMapViewBtn</tabstop>
+  <tabstop>openInAppBtn</tabstop>
   <tabstop>showRecInExplorerBtn</tabstop>
   <tabstop>copyRecAsTextBtn</tabstop>
   <tabstop>clearRecSelectionBtn</tabstop>

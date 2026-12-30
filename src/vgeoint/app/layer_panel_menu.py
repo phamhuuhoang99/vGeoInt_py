@@ -55,7 +55,7 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
             layer = node.layer()
 
             zoom_to_layer = QAction("Đi tới layer này", menu)
-            zoom_to_layer.triggered.connect(lambda *_: self._zoom_to_layer(layer))
+            zoom_to_layer.triggered.connect(lambda *_: self.zoom_to_layer(layer))
             menu.addAction(zoom_to_layer)
 
             show_in_overview = actions.actionShowInOverview(menu)
@@ -109,7 +109,7 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
 
         return open_attribute_table(layer, self.map_canvas, self.view.window())
 
-    def _zoom_to_layer(self, layer):
+    def zoom_to_layer(self, layer):
         if layer is None or self.map_canvas is None:
             return
         extent = layer.extent()

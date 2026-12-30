@@ -26,13 +26,15 @@ from qgis.gui import (
     QgsMapToolZoom,
 )
 from qgis.PyQt import sip
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import QDate, Qt
 from qgis.PyQt.QtGui import QColor, QCursor, QIcon, QPixmap
 from qgis.PyQt.QtWidgets import QApplication, QCompleter, QGridLayout, QSizePolicy, QWidget
 
 from vgeoint.catalog import context, file_store
+from vgeoint.catalog.app_opener import AppOpener
 from vgeoint.catalog.explorer import show_in_explorer
 from vgeoint.catalog.models import LibraryModel
+from vgeoint.catalog.preview import ImagePreview
 from vgeoint.common.defines import CATALOG_NAME
 from vgeoint.common.paths import CATALOG_DATA_DIR
 from vgeoint.common.ui import load_ui_class
@@ -83,7 +85,8 @@ class MainWidget(QWidget, Ui_MainWidget):
         self._record_changed()
 
     # ------------------------------------------------------------ settings
-    _SPLITTERS = (("searchSplitter", "SearchSplitter"), ("resultSplitter", "ResultSplitter"))
+    _SPLITTERS = (("searchSplitter", "SearchSplitter"), ("resultSplitter", "ResultSplitter"),
+                  ("previewSplitter", "PreviewSplitter"))
 
     def restore_settings(self):
         s = app_settings(CATALOG_NAME)
@@ -100,6 +103,11 @@ class MainWidget(QWidget, Ui_MainWidget):
             splitter = getattr(self, attr)
             s.setValue(f"{key}/Geometry", splitter.saveGeometry())
             s.setValue(f"{key}/State", splitter.saveState())
+        s.setValue("MapBackgroundType", 1 if self.backgroundCbx.currentIndex() == 0 else 0)
+
+    def shutdown(self):
+        """Before the window closes."""
+        self.preview.shutdown()
 
     def refresh(self):
         """Cập nhật các thư viện hiện hành."""
@@ -130,6 +138,18 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.resultSplitter.setStretchFactor(1, 2)
         self.searchSplitter.setSizes([290, 900])
         self.resultSplitter.setSizes([420, 260])
+        self.previewSplitter.setStretchFactor(0, 1)
+        self.previewSplitter.setSizes([640, 280])
+        self.previewSplitter.setCollapsible(0, False)
+        self.preview = ImagePreview(self.previewWidget)
+        layout = QGridLayout(self.previewWidget)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.preview)
+        self.app_opener = AppOpener(self)
+        self.app_opener.said.connect(self._say)
+        self.toDateEdt.setDate(QDate.currentDate())
+        self.fromDateEdt.setDate(QDate.currentDate().addYears(-1))
+        self._dates_wanted(False)
         for name in ("Ảnh vệ tinh", "Ranh giới các nước"):
             self.backgroundCbx.addItem(name)
         # 209 countries: type a part of the name
@@ -145,8 +165,9 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.drawOnCanvasBtn.clicked.connect(self._draw_on_canvas)
         self.currentViewBtn.clicked.connect(self._search_current_view)
         self.clearExtentBtn.clicked.connect(self._clear_extent)
-        for edit in self._extent_edits():
+        for edit in (*self._extent_edits(), self.nameLedr):
             edit.returnPressed.connect(self.search)
+        self.dateChk.toggled.connect(self._dates_wanted)
         for page, button in enumerate((self.areaModeBtn, self.countryModeBtn, self.regionModeBtn)):
             button.clicked.connect(lambda *_, p=page: self.set_mode(p))
 
@@ -164,6 +185,7 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.searchBtn.clicked.connect(self.search)
         self.geoDataRecTbv.doubleClicked.connect(self.view_rec_in_map_view)
         self.gotoRecInMapViewBtn.clicked.connect(self.view_rec_in_map_view)
+        self.openInAppBtn.clicked.connect(self.open_rec_in_app)
         self.showRecInExplorerBtn.clicked.connect(self.show_rec_in_explorer)
         self.copyRecAsTextBtn.clicked.connect(self.copy_rec_as_text)
         self.clearRecSelectionBtn.clicked.connect(self.clear_rec_selection)
@@ -193,6 +215,10 @@ class MainWidget(QWidget, Ui_MainWidget):
         self._say("")
         if page and self.map_canvas.mapTool() is self.map_tool_extent:
             self.map_canvas.setMapTool(self.pan_tool)
+
+    def _dates_wanted(self, wanted: bool, *_):
+        self.fromDateEdt.setEnabled(wanted)
+        self.toDateEdt.setEnabled(wanted)
 
     def _extent_edits(self):
         return self.topValueLedr, self.bottomValueLedr, self.leftValueLedr, self.rightValueLedr
@@ -288,20 +314,36 @@ class MainWidget(QWidget, Ui_MainWidget):
         self._say("")
         self._busy((self.search_by_area, self.search_by_country, self.search_by_region)[self.modeStack.currentIndex()])
 
-    def _search(self, place: QgsGeometry):
+    def _search(self, place: QgsGeometry | None):
+        """None: anywhere, by the name or the date only."""
         if not self.libraries:
             self.refresh()  # tells how to begin
             return
         inside = not self.intersectsChk.isChecked()
-        self.show_result(file_store.search(self.db, place, inside, self.librariesCbx.currentData()))
+        since = until = ""
+        if self.dateChk.isChecked():
+            since, until = (e.date().toString("yyyy-MM-dd") for e in (self.fromDateEdt, self.toDateEdt))
+            if since > until:
+                self._say("Ngày chưa đúng: “Từ” phải trước “đến”.")
+                return
+        self.show_result(file_store.search(self.db, place, inside, self.librariesCbx.currentData(),
+                                           self.nameLedr.text(), since, until))
+        if place is None:
+            self._show_extent(self.result_layer.extent(), 1.2)
         if not self.result_layer.featureCount():
-            hint = " Thử bật “Lấy cả ảnh chỉ nằm một phần trong vùng”." if inside else ""
+            hint = " Thử bật “Lấy cả ảnh chỉ nằm một phần trong vùng”." if inside and place is not None else ""
+            if self.nameLedr.text().strip() or since:
+                hint = " Thử bớt điều kiện tên hoặc ngày."
             self._say(f"Không tìm thấy ảnh nào.{hint}")
 
     def search_by_area(self):
         texts = [e.text().strip().replace(",", ".") for e in self._extent_edits()]
         if not any(texts):
-            self._say("Chưa có vùng tìm kiếm: bấm “Vẽ vùng trên bản đồ” hoặc “Tìm trong khung đang xem”.")
+            if self.nameLedr.text().strip() or self.dateChk.isChecked():
+                self._search(None)
+                return
+            self._say("Chưa có vùng tìm kiếm: bấm “Vẽ vùng trên bản đồ” hoặc “Tìm trong khung đang xem”, "
+                      "hoặc nhập tên ảnh, ngày.")
             return
         try:
             top, bottom, left, right = map(float, texts)
@@ -400,8 +442,10 @@ class MainWidget(QWidget, Ui_MainWidget):
 
     def _record_changed(self, *_):
         path = self._record("filename")
-        for button in (self.gotoRecInMapViewBtn, self.showRecInExplorerBtn, self.copyRecAsTextBtn, self.clearRecSelectionBtn):
+        for button in (self.gotoRecInMapViewBtn, self.openInAppBtn, self.showRecInExplorerBtn, self.copyRecAsTextBtn,
+                       self.clearRecSelectionBtn):
             button.setEnabled(bool(path))
+        self.preview.show_file(path)
         self.pathLbl.setText(path)
         self.pathLbl.setToolTip(path and f"{path}\nTọa độ khung: {self._record('extent')}")
 
@@ -415,22 +459,38 @@ class MainWidget(QWidget, Ui_MainWidget):
         extent = QgsRectangle()
         extent.setNull()
         for fid in layer.selectedFeatureIds():
-            extent.combineExtentWith(layer.getFeature(fid).geometry().boundingBox())
-        if not extent.isNull():
-            extent.scale(1.5)  # some ground around the image
-            self.map_canvas.setExtent(extent)
-            self.map_canvas.refresh()
+            geometry = layer.getFeature(fid).geometry()
+            if not geometry.isNull():
+                extent.combineExtentWith(geometry.boundingBox())
+        self._show_extent(extent, 1.5)
+        if extent.isNull():
+            self._say("Không rõ vị trí của ảnh này trên bản đồ.")
         self.geoDataRecTbv.setFocus()
 
-    def show_rec_in_explorer(self, *_):
+    def _show_extent(self, extent: QgsRectangle, scale: float):
+        """With some ground around it."""
+        if not extent.isNull():
+            extent = QgsRectangle(extent)
+            extent.scale(scale)
+            self.map_canvas.setExtent(extent)
+            self.map_canvas.refresh()
+
+    def _existing_file(self) -> str:
+        """Of the current row; "" without one, or when the file is gone (which is told)."""
         path = self._record("filename")
-        if not path:
-            return
-        if Path(path).exists():
-            self._say("")
+        gone = path and not Path(path).exists()
+        self._say(f"Ảnh không còn ở chỗ cũ: {path}" if gone else "")
+        return "" if gone else path
+
+    def open_rec_in_app(self, *_):
+        path = self._existing_file()
+        if path:
+            self.app_opener.open(path)
+
+    def show_rec_in_explorer(self, *_):
+        path = self._existing_file()
+        if path:
             show_in_explorer(path)
-        else:
-            self._say(f"Ảnh không còn ở chỗ cũ: {path}")
 
     def copy_rec_as_text(self, *_):
         path = self._record("filename")

@@ -5,6 +5,7 @@ candidates and QGIS decides. The tables are those of resources/database/kho_anh.
 """
 
 import logging
+import unicodedata
 from pathlib import PurePath
 
 from qgis.core import (
@@ -52,15 +53,33 @@ def footprint_values(geometry: QgsGeometry) -> list:
     return [geometry.asWkb(), box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()]
 
 
-def search(db: QSqlDatabase, place: QgsGeometry, inside: bool, id_lib: int | None = None) -> QgsVectorLayer:
-    """The records whose footprint is inside `place` (WGS 84) or meets it, as the layer "result"."""
+def _plain(text: str) -> str:
+    """The same letters however they are typed: Đ and đ, an accent apart or not."""
+    return unicodedata.normalize("NFC", text).casefold()
+
+
+def search(db: QSqlDatabase, place: QgsGeometry | None, inside: bool, id_lib: int | None = None, name: str = "",
+           since: str = "", until: str = "") -> QgsVectorLayer:
+    """The records whose footprint is inside `place` (WGS 84) or meets it, as the layer "result"; None: anywhere.
+
+    `name`: words that are all in the name of the file. `since`, `until`: days as yyyy-MM-dd, both included.
+    """
     layer = QgsVectorLayer(f"Polygon?crs=EPSG:4326&{FIELDS}", "result", "memory")
-    if place.isNull():
+    if place is not None and place.isNull():
         return layer
-    box = place.boundingBox()
     sql = ("select g.id, filename, datetime, extent, coordinatesystem, l.name, geom from geodata g "
-           "join library l on l.id = g.idlib where xmin <= ? and xmax >= ? and ymin <= ? and ymax >= ?")
-    values = [box.xMaximum(), box.xMinimum(), box.yMaximum(), box.yMinimum()]
+           "join library l on l.id = g.idlib where 1")
+    values = []
+    if place is not None:
+        box = place.boundingBox()
+        sql += " and xmin <= ? and xmax >= ? and ymin <= ? and ymax >= ?"
+        values += [box.xMaximum(), box.xMinimum(), box.yMaximum(), box.yMinimum()]
+    if since:
+        sql += " and datetime >= ?"
+        values.append(since)
+    if until:
+        sql += " and datetime <= ?"
+        values.append(f"{until} 23:59:59")
     if id_lib is not None:
         sql += " and g.idlib = ?"
         values.append(id_lib)
@@ -72,17 +91,23 @@ def search(db: QSqlDatabase, place: QgsGeometry, inside: bool, id_lib: int | Non
     if not query.exec():
         log.error("%s: %s", sql, query.lastError().text())
         return layer
-    engine = QgsGeometry.createGeometryEngine(place.constGet())
-    engine.prepareGeometry()
-    test, features = engine.contains if inside else engine.intersects, []
+    if place is not None:
+        engine = QgsGeometry.createGeometryEngine(place.constGet())
+        engine.prepareGeometry()
+        test = engine.contains if inside else engine.intersects
+    words, features = _plain(name).split(), []  # SQLite knows upper and lower case only of a - z
     while query.next():
+        path = query.value(1)
+        file_name = PurePath(path).name
+        if words and not all(word in _plain(file_name) for word in words):
+            continue
         geometry = QgsGeometry()
-        geometry.fromWkb(query.value(6))
-        if geometry.isNull() or not test(geometry.constGet()):
+        if query.value(6):
+            geometry.fromWkb(query.value(6))
+        if place is not None and (geometry.isNull() or not test(geometry.constGet())):
             continue
         feature = QgsFeature(layer.fields())
-        path = query.value(1)
-        feature.setAttributes([query.value(0), PurePath(path).name, path, *(query.value(i) for i in range(2, 6))])
+        feature.setAttributes([query.value(0), file_name, path, *(query.value(i) for i in range(2, 6))])
         feature.setGeometry(geometry)
         features.append(feature)
     layer.dataProvider().addFeatures(features)
