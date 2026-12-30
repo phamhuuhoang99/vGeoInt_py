@@ -110,6 +110,8 @@ TEMPLATES = {
     "regions": Template("Tổng hợp nhiều khu vực", "Kết quả theo dõi các khu vực bằng ảnh vệ tinh", "đối tượng", "Khu vực"),
     "yearly": Template("Diễn biến qua nhiều năm", "Kết quả theo dõi diễn biến khu vực qua các năm bằng ảnh vệ tinh", "đối tượng",
                        "Khu vực"),
+    "accuracy": Template("Đánh giá độ chính xác", "Kết quả đánh giá độ chính xác phát hiện đối tượng trên ảnh", "đối tượng",
+                         "Khu vực"),
     "compare": Template("So sánh ảnh trước/sau", "Kết quả đối chiếu ảnh vệ tinh ở hai thời điểm", "mục tiêu", "Khu vực"),
 }
 

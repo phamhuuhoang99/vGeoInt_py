@@ -53,7 +53,7 @@ def attach(layer, section: dict):
 
 def of_a_tool(layer) -> bool:
     """A result layer of these tools: neither an image nor detected targets."""
-    return any(layer.customProperty(f"vgeoint/{name}") for name in ("route", "posts", "terrain", "landing"))
+    return any(layer.customProperty(f"vgeoint/{name}") for name in ("route", "posts", "terrain", "landing", "accuracy"))
 
 
 def on_map() -> list[Section]:
@@ -204,7 +204,8 @@ def _map(figure: dict, lines: list[str]) -> QImage:
     p.drawRect(frame)
     p.setBrush(Qt.BrushStyle.NoBrush)
     _legend(p, QPointF(frame.left() + 8, top), rows, places)
-    _scale_bar(p, frame, top, extent, crs)
+    if not figure.get("pixel"):  # an image without a position has no metres
+        _scale_bar(p, frame, top, extent, crs)
     p.end()
     return whole
 

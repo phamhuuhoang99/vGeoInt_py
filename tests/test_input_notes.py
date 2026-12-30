@@ -30,7 +30,7 @@ MODULES = {
     "AlertZonesDialog": "alert_zones",
     "CoordinatesDialog": "coordinates",
     "PostsDialog": "posts",
-    "RouteDialog": "route", "LandingDialog": "landing",
+    "RouteDialog": "route", "LandingDialog": "landing", "AccuracyDialog": "accuracy",
 }
 
 

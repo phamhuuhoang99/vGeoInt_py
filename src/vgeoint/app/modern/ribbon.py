@@ -266,6 +266,7 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
     ai.group("Phân đoạn").large(act("Phân đoạn tòa nhà"), "Tòa nhà").large(act("Tách mặt nước"), "Mặt nước")
     ai.group("Quỹ đạo").large(act("Phát hiện quỹ đạo trên ảnh UAV..."), "Ảnh\nUAV").large(
         act("Phát hiện quỹ đạo bằng ảnh vệ tinh..."), "Ảnh\nvệ tinh")
+    ai.group("Đánh giá").large(act("Đánh giá độ chính xác..."), "Độ\nchính xác")
 
     note = ribbon.page("Ghi chú && đo đạc")  # "&&": a single "&" would be a mnemonic
     note.group("Ghi chú").large(act("Chèn ghi chú văn bản"), "Ghi chú\nvăn bản").large(

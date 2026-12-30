@@ -139,6 +139,7 @@ class MenuBar:
         self.vehicle_tracking_act = _action("DetectVehicles.svg", "Theo dõi phương tiện", m)
         self.building_segmentation_act = _action("BuildingSegmentation.svg", "Phân đoạn tòa nhà", m)
         self.water_extraction_act = _action("LandCoverChange.svg", "Tách mặt nước", m)
+        self.accuracy_act = _action("Classification.svg", "Đánh giá độ chính xác...", m)
         # Not in the menu any more: tanks are detected from "Phát hiện đối tượng" > "Xe tăng..."
         # (the old single-model tool stays connected for its callers).
         self.tank_detection_act = _action("tank_detection.svg", "Phát hiện xe tăng", m)
@@ -169,6 +170,7 @@ class MenuBar:
             self.vehicle_tracking_act,
             self.building_segmentation_act,
             self.water_extraction_act,
+            self.accuracy_act,
             self.image_blending_act,
             self.auto_classification_act,
         ):

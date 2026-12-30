@@ -196,6 +196,12 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Cần Internet, không cần tài khoản: địa hình, lớp phủ, ảnh mới, đường sá, đường dây điện được tự tải về (khoảng 1 phút).",
         "Khoảng trống và độ dốc tối đa: nhập theo quy định cho loại máy bay sử dụng.",
     ],
+    "AccuracyDialog": [
+        "Một lớp kết quả phát hiện đang có trên bản đồ (tàu thuyền, xe tăng, máy bay, tòa nhà...) và ảnh của nó.",
+        "Không cần nhãn: xem từng kết quả, bấm Đúng hoặc Báo nhầm; bấm lên bản đồ vào chỗ máy bỏ sót, bấm lại để xóa.",
+        "Nếu có sẵn nhãn: lớp điểm hoặc đa giác (.gpkg, .shp, .geojson); cột loai hoặc class nếu có nhiều loại.",
+        "Nên dùng ảnh chưa đưa vào huấn luyện mô hình, có từ 30 đối tượng trở lên.",
+    ],
     "CoordinatesDialog": [
         "Không cần file đầu vào: bấm một điểm trên bản đồ, hoặc gõ tọa độ rồi nhấn Enter.",
         "Gõ được: độ thập phân, độ phút giây, mét (X, Y), MGRS. Bản đồ phải có hệ tọa độ (ảnh có tọa độ hoặc bản đồ nền).",
@@ -267,7 +273,7 @@ ANCHORS: dict[str, str] = {
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
-    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "PostsDialog": "target_spin",
+    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "PostsDialog": "target_spin",
 }
 
 

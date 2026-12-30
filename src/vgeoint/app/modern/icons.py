@@ -108,6 +108,7 @@ ICON_BY_TEXT = {
     "Nhiều điểm đứng chân...": "posts",
     "Đường cơ động...": "route",
     "Tìm bãi đáp trực thăng...": "helipad",
+    "Đánh giá độ chính xác...": "target",
     # Trợ giúp
     "Thông tin chương trình": "info",
     "Liên hệ": "call",
