@@ -202,6 +202,12 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Ngày chụp đọc từ tên ảnh (20260415..., 15/04/2026); tên không có ngày thì nhập trong Hồ sơ.",
         "Sổ nằm trong Documents\\SoMucTieu trên máy này, không gửi đi đâu; chép cả thư mục để sao lưu.",
     ],
+    "UnitListDialog": [
+        "Tệp Excel (.xlsx, .xls), .ods hoặc .csv, mỗi dòng một điểm, có cột tọa độ; nên có tên, loại, ghi chú, ngày.",
+        "Tọa độ: kinh vĩ độ (thập phân hoặc độ phút giây), VN-2000, UTM (mét) hoặc MGRS; ghi ở một cột hay hai cột đều được.",
+        "Nên ghi hệ tọa độ ở tiêu đề, ví dụ VN-2000 múi 48 hoặc kinh tuyến trục 105°00'; không ghi thì phải chọn trong cửa sổ.",
+        "Đọc ngay trên máy này, không gửi đi đâu. Tệp gốc không bị sửa.",
+    ],
     "BasesDialog": [
         "Không cần file đầu vào: bấm vào giữa khu vực trên bản đồ, tìm trong bán kính tối đa 200 km.",
         "Cần Internet, không cần tài khoản: tra bản đồ mở OpenStreetMap (khoảng 10 đến 30 giây). Điểm bấm được gửi tới máy chủ này.",
@@ -284,7 +290,7 @@ ANCHORS: dict[str, str] = {
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
-    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "PostsDialog": "target_spin",
+    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "UnitListDialog": "details_btn", "PostsDialog": "target_spin",
 }
 
 

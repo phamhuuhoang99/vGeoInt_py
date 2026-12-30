@@ -320,6 +320,9 @@ class MainController:
     def landing(self):
         self._modeless_dialog("landing", "LandingDialog")
 
+    def unit_list(self):
+        self._modeless_dialog("unit_list", "UnitListDialog")
+
     def bases(self):
         self._modeless_dialog("bases", "BasesDialog")
 

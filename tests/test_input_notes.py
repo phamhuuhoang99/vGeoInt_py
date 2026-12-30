@@ -31,6 +31,7 @@ MODULES = {
     "CoordinatesDialog": "coordinates",
     "PostsDialog": "posts",
     "RouteDialog": "route", "LandingDialog": "landing", "AccuracyDialog": "accuracy", "TargetBookDialog": "target_book", "BasesDialog": "bases",
+    "UnitListDialog": "unit_list",
 }
 
 

@@ -103,6 +103,7 @@ ICON_BY_TEXT = {
     "Giám sát định kỳ...": "history",
     "Vùng cảnh báo...": "alert_zone",
     "Sổ theo dõi mục tiêu...": "target_book",
+    "Nạp danh sách của đơn vị...": "unit_list",
     "Tìm sân bay, doanh trại...": "bases",
     "So sánh ảnh trước/sau": "swipe",
     "Diễn biến khu vực qua nhiều năm...": "history",

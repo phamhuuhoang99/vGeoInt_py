@@ -22,6 +22,16 @@ COLUMNS = ("ABCDEFGH", "JKLMNPQR", "STUVWXYZ")
 ROWS = "ABCDEFGHJKLMNPQRSTUV"
 
 
+DEGREE_SYSTEMS = [("WGS 84 (GPS, Google Maps)", "wgs"), ("VN-2000", "vn")]
+
+
+def plane_systems() -> list[tuple[str, str]]:
+    """(name, "system:number" for from_plane) of the systems that a file or a map of Viet Nam may be in."""
+    return [*((f"VN-2000, UTM múi {zone} (6°)", f"vn_utm:{zone}") for zone in (48, 49, 50)),
+            *((f"WGS 84, UTM múi {zone}N", f"utm:{zone}") for zone in (48, 49, 50)),
+            *((f"VN-2000, múi 3°, kinh tuyến trục {meridian_text(m)}", f"tm3:{m}") for m in MERIDIANS)]
+
+
 class CoordinateError(ValueError):
     """Message for the user."""
 

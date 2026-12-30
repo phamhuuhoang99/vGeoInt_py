@@ -83,15 +83,11 @@ class CoordinatesDialog(QDialog):
         # Degrees and metres do not say in which system they are
         self.system_label = QLabel("Tọa độ này thuộc hệ:", self)
         self.degree_combo = QComboBox(self)
-        self.degree_combo.addItem("WGS 84 (GPS, Google Maps)", "wgs")
-        self.degree_combo.addItem("VN-2000", "vn")
+        for text, data in cd.DEGREE_SYSTEMS:
+            self.degree_combo.addItem(text, data)
         self.plane_combo = QComboBox(self)
-        for zone in (48, 49, 50):
-            self.plane_combo.addItem(f"VN-2000, UTM múi {zone} (6°)", f"vn_utm:{zone}")
-        for zone in (48, 49, 50):
-            self.plane_combo.addItem(f"WGS 84, UTM múi {zone}N", f"utm:{zone}")
-        for meridian in cd.MERIDIANS:
-            self.plane_combo.addItem(f"VN-2000, múi 3°, kinh tuyến trục {cd.meridian_text(meridian)}", f"tm3:{meridian}")
+        for text, data in cd.plane_systems():
+            self.plane_combo.addItem(text, data)
         stored = self.plane_combo.findData(settings().value(f"{SETTINGS_GROUP}/Plane", ""))
         self.plane_combo.setCurrentIndex(max(stored, 0))
 

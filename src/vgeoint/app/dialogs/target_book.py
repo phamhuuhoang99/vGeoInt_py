@@ -61,6 +61,10 @@ ANSWERS = [(tb.THERE, "Còn"), (tb.CHANGED, "Có thay đổi"), (tb.GONE, "Khôn
 SHOWN, SMALL = 250, 64  # pixels, of the pictures
 
 
+def book_folder() -> str:
+    return settings().value(SETTINGS_KEY, "") or QDir.home().filePath("Documents/SoMucTieu")
+
+
 class TargetBookDialog(MapRunDialog):
     TITLE, SCRIPT, LAYER_PROPERTY = TITLE, "targets", LAYER_PROPERTY
     COMPACT, WIDE = (520, 340), (840, 670)
@@ -73,9 +77,8 @@ class TargetBookDialog(MapRunDialog):
         self.pending: tuple | None = None  # (target id, type, size, lon, lat): the same target, or a new one?
         self._filling = False
         self._problem = ""
-        folder = settings().value(SETTINGS_KEY, "") or QDir.home().filePath("Documents/SoMucTieu")
         try:
-            self.book = tb.Book(folder)
+            self.book = tb.Book(book_folder())
         except tb.BookError as e:
             self.book, self._problem = None, str(e)
         self._build_ui()
@@ -266,6 +269,12 @@ class TargetBookDialog(MapRunDialog):
             self._say(str(e), wrong=True)
             return False
         return True
+
+    def reload(self):
+        """After Nạp danh sách của đơn vị wrote into the book."""
+        if self.book is not None and self._do(self.book.load):
+            self._refresh()
+            self._say_next()
 
     def _refresh(self, sighting: int | None = None):
         """Table, map and file from the book. `sighting`: the one to show, else the first not looked at."""

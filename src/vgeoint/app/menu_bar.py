@@ -228,6 +228,8 @@ class MenuBar:
         self.satellite_menu.addAction(self.alert_zones_act)
         self.target_book_act = _action("Library.svg", "Sổ theo dõi mục tiêu...", self.satellite_menu)
         self.satellite_menu.addAction(self.target_book_act)
+        self.unit_list_act = _action("mActionOpenTable.svg", "Nạp danh sách của đơn vị...", self.satellite_menu)
+        self.satellite_menu.addAction(self.unit_list_act)
         self.bases_act = _action("Engine/Airplane.svg", "Tìm sân bay, doanh trại...", self.satellite_menu)
         self.satellite_menu.addAction(self.bases_act)
         self.yearly_images_act = _action("Date.svg", "Diễn biến khu vực qua nhiều năm...", self.satellite_menu)
