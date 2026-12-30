@@ -52,6 +52,7 @@ from qgis.PyQt.QtWidgets import (
 from vgeoint.app import maptools
 from vgeoint.app.compare_view import CompareView
 from vgeoint.app.create_features_panel import CreateFeaturesPanel
+from vgeoint.app.gpkg_keeper import GpkgKeeper
 from vgeoint.app.layer_panel_menu import LayerPanelMenu
 from vgeoint.app.main_controller import MainController
 from vgeoint.app.maptools.add_feature import EditAttributeDialog
@@ -165,6 +166,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.setAcceptDrops(True)
         MainWindow._instance = self
         self.project = QgsProject.instance()
+        self.gpkg_keeper = GpkgKeeper(self.project, self)
 
         self.plugins: dict[str, list] = {}  # name -> [action, plugin]
         self.rubber_band: QgsRubberBand | None = None
@@ -276,6 +278,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.compare_view.stop()
         super().closeEvent(event)
         self.disconnect_project_signals()
+        self.gpkg_keeper.close()
         self.delete_extent_dialogs()
         self.delete_map_tools()
 
