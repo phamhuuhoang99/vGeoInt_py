@@ -39,6 +39,7 @@ from qgis.PyQt.QtGui import (
     QPdfWriter,
     QPen,
     QTextBlockFormat,
+    QTextCharFormat,
     QTextCursor,
     QTextDocument,
 )
@@ -107,6 +108,8 @@ TEMPLATES = {
     "terrain": Template("Địa hình, cơ động, quan sát", "Kết quả phân tích địa hình phục vụ cơ động, quan sát", "mục tiêu",
                         "Khu vực"),
     "regions": Template("Tổng hợp nhiều khu vực", "Kết quả theo dõi các khu vực bằng ảnh vệ tinh", "đối tượng", "Khu vực"),
+    "yearly": Template("Diễn biến qua nhiều năm", "Kết quả theo dõi diễn biến khu vực qua các năm bằng ảnh vệ tinh", "đối tượng",
+                       "Khu vực"),
     "compare": Template("So sánh ảnh trước/sau", "Kết quả đối chiếu ảnh vệ tinh ở hai thời điểm", "mục tiêu", "Khu vực"),
 }
 
@@ -836,7 +839,9 @@ def _text_block(text: str, style: str, width: float, bold: bool | None = None, a
     fmt.setAlignment(_QT_ALIGN[align or default_align])
     fmt.setTextIndent(indent * U)
     cursor.setBlockFormat(fmt)
-    cursor.insertText(text)
+    ink = QTextCharFormat()
+    ink.setForeground(QColor("black"))  # not the text colour of the dark theme: the page is white
+    cursor.insertText(text, ink)
     doc.setTextWidth(width)
     return doc
 

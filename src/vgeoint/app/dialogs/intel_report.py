@@ -252,7 +252,7 @@ class IntelReportDialog(QDialog):
         for key, text in (("ParentAgency", self.parent_agency_edit.text()), ("Agency", self.agency_edit.text()),
                           ("Place", self.place_edit.text()), ("Template", self.template_combo.currentData()),
                           ("Folder", self.folder_edit.text())):
-            if text in ("terrain", "compare", "regions"):  # chosen by the button of a tool, not for the next reports
+            if text in ("terrain", "compare", "regions", "yearly"):  # chosen by the button of a tool, not for the next reports
                 continue
             s.setValue(f"{SETTINGS_GROUP}/{key}", text)
 

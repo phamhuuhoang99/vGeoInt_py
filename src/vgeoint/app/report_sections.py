@@ -43,7 +43,7 @@ class Section:
     source: str
     paragraphs: list[str]
     tables: list[dict] = field(default_factory=list)  # caption, headers, rows, widths, aligns
-    figures: list[dict] = field(default_factory=list)  # caption, title, layers, background, extent, legend; or profile; or pair
+    figures: list[dict] = field(default_factory=list)  # caption, title, layers, background, extent, legend; or profile; or pair; or grid
     images: list[tuple[str, QImage]] = field(default_factory=list)  # (caption, picture), filled by draw()
 
 
@@ -84,7 +84,7 @@ def thinned(values, most: int = 400) -> list:
 def draw(section: Section, lines: list[str]) -> Section:
     """`lines`: under the title of the maps."""
     section.images = [(f["caption"], _profile(f["profile"]) if "profile" in f else pair_picture(f) if "pair" in f else
-                       _map(f, lines)) for f in section.figures]
+                       grid_picture(f) if "grid" in f else _map(f, lines)) for f in section.figures]
     return section
 
 
@@ -123,6 +123,32 @@ def pair_picture(figure: dict) -> QImage:
         p.drawRect(frame.translated(x, top - frame.top()))
     last = QRectF(frame.left() + image.width() + gap, top, frame.width(), frame.height())
     _scale_bar(p, last, last.bottom() + 14, extent, crs)
+    p.end()
+    return whole
+
+
+def grid_picture(figure: dict) -> QImage:
+    """Diễn biến khu vực qua nhiều năm: the same place on several images, three in a row, with the scale under them."""
+    from vgeoint.app.intel_report import map_frame
+
+    gap, cells = 16, figure["grid"]
+    columns = 2 if len(cells) in (2, 4) else min(3, len(cells))
+    box, crs = _mercator(figure["extent"])
+    drawn = [map_frame(title, [], [QgsRasterLayer(path, "anh", "gdal")] if os.path.isfile(path) else [], box, crs,
+                       (FIGURE_WIDTH - gap * (columns - 1)) // columns, 150) for title, path in cells]
+    image, frame, extent = drawn[0]
+    height = max(i.height() for i, *_ in drawn) + gap
+    rows = -(-len(drawn) // columns)
+    whole = QImage(FIGURE_WIDTH, int(rows * height + 80), QImage.Format.Format_RGB32)
+    whole.fill(QColor("white"))
+    p = QPainter(whole)
+    p.setPen(QPen(QColor("black"), 2))
+    for n, (image, frame, _) in enumerate(drawn):
+        corner = QPointF(n % columns * (image.width() + gap), n // columns * height)
+        p.drawImage(corner, image)
+        p.drawRect(frame.translated(corner))
+    # The scale is that of one of the images
+    _scale_bar(p, QRectF(FIGURE_WIDTH - frame.width() - 2, 0, frame.width(), frame.height()), rows * height, extent, crs, 300)
     p.end()
     return whole
 
@@ -223,7 +249,7 @@ def _legend(p: QPainter, corner: QPointF, rows: list, places: list[QPointF]):
         p.drawText(QRectF(area.right() + 14, area.top(), 2000, LINE), Qt.AlignmentFlag.AlignVCenter, text)
 
 
-def _scale_bar(p: QPainter, frame: QRectF, top: float, extent: QgsRectangle, crs):
+def _scale_bar(p: QPainter, frame: QRectF, top: float, extent: QgsRectangle, crs, most: int = BAR):
     from vgeoint.app.dialogs.terrain import nice_step, number
 
     measure = QgsDistanceArea()
@@ -233,7 +259,7 @@ def _scale_bar(p: QPainter, frame: QRectF, top: float, extent: QgsRectangle, crs
     metres = measure.measureLine(QgsPointXY(extent.xMinimum(), y), QgsPointXY(extent.xMaximum(), y))
     if not metres > 0:
         return
-    longest = metres * BAR / frame.width()
+    longest = metres * most / frame.width()
     length = max(n for n in (nice_step(longest, k) for k in (1, 2, 5, 10)) if n <= longest)
     width = frame.width() * length / metres
     text = f"{number(length / 1000)} km" if length >= 1000 else f"{number(length)} m"

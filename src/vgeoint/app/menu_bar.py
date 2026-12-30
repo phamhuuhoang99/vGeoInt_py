@@ -222,6 +222,8 @@ class MenuBar:
         self.satellite_menu.addAction(self.watches_act)
         self.alert_zones_act = _action("mIconWarning.svg", "Vùng cảnh báo...", self.satellite_menu)
         self.satellite_menu.addAction(self.alert_zones_act)
+        self.yearly_images_act = _action("Date.svg", "Diễn biến khu vực qua nhiều năm...", self.satellite_menu)
+        self.satellite_menu.addAction(self.yearly_images_act)
         self.compare_act = _action("SplitImage.svg", "So sánh ảnh trước/sau", self.satellite_menu)
         self.satellite_menu.addAction(self.compare_act)
         self.satellite_menu.addSeparator()

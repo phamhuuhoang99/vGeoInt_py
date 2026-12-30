@@ -156,6 +156,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Không cần tài khoản, cần Internet và phần mềm đang mở lúc đến hạn; nếu đang tắt thì kiểm tra bù khi mở lại.",
         "Kết quả lưu trong thư mục của từng khu vực; lần có thay đổi được giữ lại, lần không có gì mới chỉ giữ 3 lần gần nhất.",
     ],
+    "YearlyImagesDialog": [
+        "Khu vực tối đa 30 × 30 km và ít nhất 2 năm, từ năm 2016 (năm đầu có ảnh Sentinel-2 miễn phí nét 10 m).",
+        "Không cần tài khoản, cần Internet: mỗi năm tải khoảng 15–30 giây, tùy mạng và khu vực.",
+        "Mở lại kết quả đã tải: <i>Mở kết quả cũ</i>, chọn summary.json trong thư mục đã lưu; không cần Internet.",
+    ],
     "RegionReportDialog": [
         "Các khu vực trong <i>Giám sát định kỳ</i> đã có kết quả kiểm tra; không tải thêm ảnh.",
         "Chỉ có số liệu của thời gian đã theo dõi. Vệ tinh vài ngày mới chụp lại, nên kỳ 7 ngày có thể chỉ có 1–2 ảnh.",
@@ -256,7 +261,7 @@ ANCHORS: dict[str, str] = {
     "ConstructionMonitorDialog": "area_edit",
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
-    "RegionReportDialog": "details_check",
+    "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
     "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "PostsDialog": "target_spin",
 }
 

@@ -148,6 +148,8 @@ class SeaMonitorDialog(QDialog):
     area_example, default_region = "vùng biển Vũng Tàu", (106.95, 10.15, 107.25, 10.40)
     result_key, result_layer, result_name = "ships", "ships", "Tàu"  # in summary.json, in its .gpkg, on the map
     sources = SOURCES  # sensor: words of the report
+    region_title, result_title, run_text = "1. Khu vực giám sát", "Kết quả từng lượt chụp", "▶ Bắt đầu giám sát"
+    can_watch, panel_class = True, PassPanel  # Giám sát định kỳ; the small window
 
     def __init__(self, parent=None, map_canvas=None, layer_tree_view=None):
         super().__init__(parent)
@@ -187,7 +189,7 @@ class SeaMonitorDialog(QDialog):
         self.estimate_label.setWordWrap(True)
         self.area_edit = QLineEdit(self)
         self.area_edit.setPlaceholderText(f"dùng trong báo cáo tin, ví dụ: {self.area_example}")
-        region_box = QGroupBox("1. Khu vực giám sát", self)
+        region_box = QGroupBox(self.region_title, self)
         v = QVBoxLayout(region_box)
         v.addWidget(self.extent_widget)
         v.addWidget(self.estimate_label)
@@ -243,7 +245,7 @@ class SeaMonitorDialog(QDialog):
         self.report_btn = QPushButton("Lập báo cáo tin...", self)
         self.report_btn.setToolTip("Báo cáo tin của lượt chụp đang chọn, kèm bảng diễn biến cả thời gian giám sát")
         self.report_btn.clicked.connect(self._report_clicked)
-        result_box = QGroupBox("Kết quả từng lượt chụp", self)
+        result_box = QGroupBox(self.result_title, self)
         v = QVBoxLayout(result_box)
         v.addWidget(self.table, 1)
         row = QHBoxLayout()
@@ -267,13 +269,13 @@ class SeaMonitorDialog(QDialog):
         self.status_label = QLabel("Sẵn sàng", self)
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setVisible(False)
-        self.run_btn = QPushButton("▶ Bắt đầu giám sát", self)
+        self.run_btn = QPushButton(self.run_text, self)
         self.run_btn.setDefault(True)
         self.run_btn.clicked.connect(self._run_clicked)
         self.watch_btn = QPushButton("Theo dõi định kỳ...", self)
         self.watch_btn.setToolTip("Tự kiểm tra khu vực này khi có ảnh mới, báo khi có thay đổi (Giám sát định kỳ)")
         self.watch_btn.clicked.connect(self._watch_clicked)
-        self.watch_btn.setVisible(hasattr(self.parentWidget(), "watch_scheduler"))
+        self.watch_btn.setVisible(self.can_watch and hasattr(self.parentWidget(), "watch_scheduler"))
         self.stop_btn = QPushButton("Dừng", self)
         self.stop_btn.clicked.connect(self.stop)
         close_btn = QPushButton("Đóng", self)
@@ -663,6 +665,10 @@ class SeaMonitorDialog(QDialog):
             if self._show_pass():
                 self._update_panel()
 
+    def panel_text(self, p: dict) -> str:
+        found = "không dùng được" if p["reason"] else self.pass_found(p)
+        return f"<b>{p['time']}</b> · {p['sensor']} · {found}"
+
     def _update_panel(self):
         if self.panel is None:
             return
@@ -670,8 +676,7 @@ class SeaMonitorDialog(QDialog):
         text = self.status_label.text()
         if self.summary and current >= 0:
             p = self.summary["passes"][current]
-            found = "không dùng được" if p["reason"] else self.pass_found(p)
-            text = f"<b>{p['time']}</b> · {p['sensor']} · {found}"
+            text = self.panel_text(p)
         self.panel.show_text(text, any(r < current for r in rows), any(r > current for r in rows),
                               current >= 0 and self._other_image(current) is not None)
 
@@ -712,7 +717,7 @@ class SeaMonitorDialog(QDialog):
         if self.map_canvas is None:
             return
         if self.panel is None:
-            self.panel = PassPanel(self)
+            self.panel = self.panel_class(self)
         self._update_panel()
         self.hide()
         self.panel.show()
@@ -749,15 +754,18 @@ class SeaMonitorDialog(QDialog):
             node.setItemVisibilityCheckedParentRecursive(True)
             node.parent().setExpanded(True)
         image = layers[0]
-        canvas_crs = self.map_canvas.mapSettings().destinationCrs()
-        extent = QgsCoordinateTransform(image.crs(), canvas_crs, QgsProject.instance()).transformBoundingBox(image.extent())
-        self.map_canvas.setExtent(extent)
+        self._go_to(image)
         self.map_canvas.refresh()
         self._shown_row = self.table.currentRow()
         view = getattr(self.parentWidget(), "compare_view", None)
         if view is not None:
             view.set_after(image)
         return True
+
+    def _go_to(self, image):
+        canvas_crs = self.map_canvas.mapSettings().destinationCrs()
+        extent = QgsCoordinateTransform(image.crs(), canvas_crs, QgsProject.instance()).transformBoundingBox(image.extent())
+        self.map_canvas.setExtent(extent)
 
     def _alert_clicked(self, *_):
         """Vùng cảnh báo on the result shown here, which makes room for it."""

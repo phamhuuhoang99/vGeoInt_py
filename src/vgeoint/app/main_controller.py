@@ -267,6 +267,9 @@ class MainController:
     def construction_monitor(self):
         self._modeless_dialog("construction_monitor", "ConstructionMonitorDialog")
 
+    def yearly_images(self):
+        self._modeless_dialog("yearly_images", "YearlyImagesDialog")
+
     def watches(self):
         self._modeless_dialog("watches", "WatchesDialog")
 
