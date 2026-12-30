@@ -102,16 +102,20 @@ class PassPanel(QWidget):
         self.previous_btn.clicked.connect(lambda *_: dialog.step_pass(-1))
         self.next_btn = QPushButton("Lượt sau ▶", self)
         self.next_btn.clicked.connect(lambda *_: dialog.step_pass(1))
+        self.compare_btn = QPushButton("So sánh", self)
+        self.compare_btn.setToolTip("Kéo thanh trượt giữa ảnh đầu tiên và ảnh đang xem")
+        self.compare_btn.clicked.connect(dialog.compare)
         self.expand_btn = ExpandButton(self)
         self.expand_btn.clicked.connect(dialog.expand)
         row = QHBoxLayout()
-        for button in (self.previous_btn, self.next_btn, self.expand_btn):
+        for button in (self.previous_btn, self.next_btn, self.compare_btn, self.expand_btn):
             row.addWidget(button)
         layout = QVBoxLayout(self)
         layout.addWidget(self.label)
         layout.addLayout(row)
 
-    def show_text(self, text: str, has_previous: bool = False, has_next: bool = False):
+    def show_text(self, text: str, has_previous: bool = False, has_next: bool = False, can_compare: bool = False):
+        self.compare_btn.setEnabled(can_compare)
         self.label.setText(text)
         self.previous_btn.setEnabled(has_previous)
         self.next_btn.setEnabled(has_next)
@@ -656,7 +660,31 @@ class SeaMonitorDialog(QDialog):
             p = self.summary["passes"][current]
             found = "không dùng được" if p["reason"] else self.pass_found(p)
             text = f"<b>{p['time']}</b> · {p['sensor']} · {found}"
-        self.panel.show_text(text, any(r < current for r in rows), any(r > current for r in rows))
+        self.panel.show_text(text, any(r < current for r in rows), any(r > current for r in rows),
+                              current >= 0 and self._other_image(current) is not None)
+
+    def _other_image(self, row: int) -> dict | None:
+        """What an image is compared with: the first of the same kind that can be used, else the last."""
+        shown = self.summary["passes"][row]
+        # The radar and the optical images do not look alike; the days of fires share one picture
+        same = [p for p in self.summary["passes"] if p["picture"] and not p["reason"] and p["sensor"] == shown["sensor"]
+                and p["picture"] != shown["picture"]]
+        return None if not same else same[0] if same[0]["index"] < shown["index"] else same[-1]
+
+    def compare(self, *_):
+        """So sánh ảnh trước/sau on the image that is looked at; a second click puts it away."""
+        view = getattr(self.parentWidget(), "compare_view", None)
+        if view is None or self._shown_row < 0:
+            return
+        if view.active:
+            view.stop()
+            return
+        shown = self.summary["passes"][self._shown_row]
+        pair = sorted((p for p in (shown, self._other_image(self._shown_row)) if p), key=lambda p: p["index"])
+        layers = [self.add_pass(p) for p in pair]
+        if len(layers) == 2 and None not in layers:
+            self._show_pass()  # the ticks of the layers just added
+            view.start(layers[0][0], layers[1][0])
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -714,6 +742,9 @@ class SeaMonitorDialog(QDialog):
         self.map_canvas.setExtent(extent)
         self.map_canvas.refresh()
         self._shown_row = self.table.currentRow()
+        view = getattr(self.parentWidget(), "compare_view", None)
+        if view is not None:
+            view.set_after(image)
         return True
 
     def _alert_clicked(self, *_):

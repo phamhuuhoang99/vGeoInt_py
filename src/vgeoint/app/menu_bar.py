@@ -222,6 +222,8 @@ class MenuBar:
         self.satellite_menu.addAction(self.watches_act)
         self.alert_zones_act = _action("mIconWarning.svg", "Vùng cảnh báo...", self.satellite_menu)
         self.satellite_menu.addAction(self.alert_zones_act)
+        self.compare_act = _action("SplitImage.svg", "So sánh ảnh trước/sau", self.satellite_menu)
+        self.satellite_menu.addAction(self.compare_act)
         self.satellite_menu.addSeparator()
         # Online basemaps: viewed on the map only (their terms do not allow saving the imagery).
         self.basemap_menu = self.satellite_menu.addMenu(get_icon("Earth.svg"), "Ảnh nền trực tuyến (chỉ xem)")

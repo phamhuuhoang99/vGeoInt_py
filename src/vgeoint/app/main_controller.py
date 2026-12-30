@@ -293,6 +293,11 @@ class MainController:
         self.main_window.message_bar.pushMessage(
             f"Đang theo dõi {watch.name}", f"Kết quả làm mốc: {watch.text}", Qgis.MessageLevel.Info, 2 * message_timeout())
 
+    def compare_images(self):
+        """Thanh trượt on the map; a second click puts it away."""
+        view = self.main_window.compare_view
+        view.stop() if view.active else view.start()
+
     def alert_zones(self):
         self._modeless_dialog("alert_zones", "AlertZonesDialog")
 

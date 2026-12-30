@@ -102,6 +102,7 @@ ICON_BY_TEXT = {
     "Giám sát công trình mới bằng ảnh miễn phí...": "construction",
     "Giám sát định kỳ...": "history",
     "Vùng cảnh báo...": "alert_zone",
+    "So sánh ảnh trước/sau": "swipe",
     "Tọa độ VN-2000, UTM, MGRS...": "coordinates",
     "Nhiều điểm đứng chân...": "posts",
     "Đường cơ động...": "route",

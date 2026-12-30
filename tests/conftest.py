@@ -3,6 +3,19 @@ import pytest
 TEST_SETTINGS_SCOPE = ("DMA_test", "vGeoInt_test")
 
 
+@pytest.fixture(autouse=True)
+def gdal_options():
+    """The download scripts set these for their own process; run inside a test they would stay for the next tests
+    (EMPTY_DIR: sidecar files such as .hdr and world files are not seen)."""
+    from osgeo import gdal
+
+    names = ("GDAL_DISABLE_READDIR_ON_OPEN", "CPL_VSIL_CURL_ALLOWED_EXTENSIONS")
+    before = [gdal.GetConfigOption(name) for name in names]
+    yield
+    for name, value in zip(names, before):
+        gdal.SetConfigOption(name, value)
+
+
 @pytest.fixture(scope="session")
 def qgis_app():
     from qgis.core import QgsSettings

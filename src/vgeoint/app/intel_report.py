@@ -106,6 +106,7 @@ TEMPLATES = {
                       "lượt trước. Giữa hai lượt chụp không biết được đối tượng có vào vùng rồi ra hay không."),
     "terrain": Template("Địa hình, cơ động, quan sát", "Kết quả phân tích địa hình phục vụ cơ động, quan sát", "mục tiêu",
                         "Khu vực"),
+    "compare": Template("So sánh ảnh trước/sau", "Kết quả đối chiếu ảnh vệ tinh ở hai thời điểm", "mục tiêu", "Khu vực"),
 }
 
 

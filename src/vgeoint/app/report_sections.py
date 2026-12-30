@@ -40,7 +40,7 @@ class Section:
     source: str
     paragraphs: list[str]
     tables: list[dict] = field(default_factory=list)  # caption, headers, rows, widths, aligns
-    figures: list[dict] = field(default_factory=list)  # caption, title, layers, background, extent, legend; or profile
+    figures: list[dict] = field(default_factory=list)  # caption, title, layers, background, extent, legend; or profile; or pair
     images: list[tuple[str, QImage]] = field(default_factory=list)  # (caption, picture), filled by draw()
 
 
@@ -80,8 +80,48 @@ def thinned(values, most: int = 400) -> list:
 # -------------------------------------------------------------------- figures
 def draw(section: Section, lines: list[str]) -> Section:
     """`lines`: under the title of the maps."""
-    section.images = [(f["caption"], _profile(f["profile"]) if "profile" in f else _map(f, lines)) for f in section.figures]
+    section.images = [(f["caption"], _profile(f["profile"]) if "profile" in f else pair_picture(f) if "pair" in f else
+                       _map(f, lines)) for f in section.figures]
     return section
+
+
+def _mercator(extent: list) -> tuple[QgsRectangle, QgsCoordinateReferenceSystem]:
+    crs = QgsCoordinateReferenceSystem("EPSG:3857")
+    box = QgsRectangle(*extent)
+    try:
+        box = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), crs,
+                                     QgsProject.instance()).transformBoundingBox(box)
+    except QgsCsException:
+        pass
+    return box, crs
+
+
+def pair_picture(figure: dict) -> QImage:
+    """So sánh ảnh trước/sau: the same place on two images, side by side, with the scale under them."""
+    from vgeoint.app.intel_report import map_frame
+
+    project, gap = QgsProject.instance(), 24
+    box, crs = _mercator(figure["extent"])
+    results = [project.mapLayer(i) for i in figure["layers"] if project.mapLayer(i) is not None]
+    halves = []
+    for side, layer, name in zip(("Trước", "Sau"), map(project.mapLayer, figure["pair"]), figure["names"]):
+        layers = results + ([layer] if layer is not None else [])
+        halves.append(map_frame(f"{side}: {name}", [], layers, box, crs, (FIGURE_WIDTH - gap) // 2, 200))
+    # Titles of one or two lines: the maps are at the same height
+    top = max(frame.top() for _, frame, _ in halves)
+    _, frame, extent = halves[0]
+    whole = QImage(FIGURE_WIDTH, int(top + frame.height() + 14 + 80), QImage.Format.Format_RGB32)
+    whole.fill(QColor("white"))
+    p = QPainter(whole)
+    for i, (image, frame, _) in enumerate(halves):
+        x = i * (image.width() + gap)
+        p.drawImage(QPointF(x, top - frame.top()), image)
+        p.setPen(QPen(QColor("black"), 2))
+        p.drawRect(frame.translated(x, top - frame.top()))
+    last = QRectF(frame.left() + image.width() + gap, top, frame.width(), frame.height())
+    _scale_bar(p, last, last.bottom() + 14, extent, crs)
+    p.end()
+    return whole
 
 
 def _profile(profile: dict) -> QImage:
@@ -113,12 +153,7 @@ def _map(figure: dict, lines: list[str]) -> QImage:
     path = figure.get("background") or ""
     if path and os.path.isfile(path):
         layers.append(QgsRasterLayer(path, "nen", "gdal"))
-    crs = QgsCoordinateReferenceSystem("EPSG:3857")
-    box = QgsRectangle(*figure["extent"])
-    try:
-        box = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"), crs, project).transformBoundingBox(box)
-    except QgsCsException:
-        pass
+    box, crs = _mercator(figure["extent"])
     box = box.buffered(max(box.width(), box.height(), 200) * 0.08)
     image, frame, extent = map_frame(figure["title"], lines, layers, box, crs, FIGURE_WIDTH, FIGURE_DPI)
     # The legend and the scale are under the map, where they hide nothing

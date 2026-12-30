@@ -50,6 +50,7 @@ from qgis.PyQt.QtWidgets import (
 )
 
 from vgeoint.app import maptools
+from vgeoint.app.compare_view import CompareView
 from vgeoint.app.create_features_panel import CreateFeaturesPanel
 from vgeoint.app.layer_panel_menu import LayerPanelMenu
 from vgeoint.app.main_controller import MainController
@@ -175,6 +176,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
 
         self.create_menu_bar()
         self.create_map_canvas()
+        self.compare_view = CompareView(self)
         self.create_layer_panel()
         self.create_overview()
         self.create_status_bar()
@@ -271,6 +273,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
 
         self.save_settings()
         self.watch_scheduler.shutdown()
+        self.compare_view.stop()
         super().closeEvent(event)
         self.disconnect_project_signals()
         self.delete_extent_dialogs()
@@ -1280,6 +1283,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.construction_monitor_act: mc.construction_monitor,
             mb.watches_act: mc.watches,
             mb.alert_zones_act: mc.alert_zones,
+            mb.compare_act: mc.compare_images,
             mb.coordinates_act: mc.coordinates,
             mb.terrain_act: mc.terrain,
             mb.posts_act: mc.posts,

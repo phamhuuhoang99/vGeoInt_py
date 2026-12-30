@@ -245,3 +245,18 @@ def test_menu_action(window):
     dialog = window.findChildren(ConstructionMonitorDialog)[-1]
     assert dialog.isVisible()
     dialog.close()
+
+
+def test_compare_from_the_small_panel(dlg, window, boxes, offline, tmp_path):
+    site = [("bare", SITE)]
+    _run(offline(_year() + [((2024, 3, 15), site, NONE), ((2024, 6, 15), None, NONE), ((2024, 9, 15), site, NONE)]), tmp_path)
+    assert dlg.load_summary(str(tmp_path / "out" / "summary.json"))
+    dlg.table.selectRow(1)
+    dlg.show_btn.click()
+    dlg.panel.compare_btn.click()
+    view = window.compare_view
+    assert view.active and [lyr.name()[-16:-6] for lyr in view.pair()] == ["10/11/2023", "15/03/2024"]
+    dlg.panel.next_btn.click()  # the other days take the right side
+    assert [lyr.name()[-16:-6] for lyr in view.pair()] == ["10/11/2023", "15/09/2024"]
+    dlg.panel.compare_btn.click()
+    assert not view.active
