@@ -6,7 +6,9 @@ etc. never appeared. It also kept layers that were switched off. Here:
 
 * every raster/vector layer added to the layer tree gets "overview" = 1 unless the node already says
   otherwise (a project saved with "Xem tổng quan" unticked keeps 0);
-* the overview draws only the layers that are visible on the map, in map order, without online basemaps.
+* the overview draws only the layers that are visible on the map, in map order;
+* an online basemap is drawn under them without a say in the extent: it covers the whole world. The extent is that
+  of the data, and always takes in the map view, so that the frame can be seen.
 
 ViewMarker: QGIS's red frame (QgsPanningWidget) has the size of the map view, so zoomed in on a large
 image it shrinks below one pixel and disappears. The marker draws the frame with a white halo (visible on
@@ -14,7 +16,7 @@ dark images, white clouds and red details alike) and, when the frame would be sm
 MIN_FRAME_PX, a fixed-size square with a cross at the centre of the view instead.
 """
 
-from qgis.core import QgsLayerTree, QgsMapLayer, QgsProject
+from qgis.core import QgsLayerTree, QgsMapLayer, QgsPluginLayer, QgsProject, QgsRectangle
 from qgis.PyQt.QtCore import QEvent, QObject, QPointF, QRectF, Qt
 from qgis.PyQt.QtGui import QColor, QPainter, QPen
 from qgis.PyQt.QtWidgets import QWidget
@@ -34,18 +36,39 @@ def is_basemap(layer: QgsMapLayer) -> bool:
     return bool(layer.customProperty("vgeoint/basemap"))
 
 
+class Background(QgsPluginLayer):
+    """A basemap for the overview: the same picture, with an extent that we choose."""
+
+    def __init__(self, basemap: QgsMapLayer):
+        super().__init__("vgeoint_overview", basemap.name())
+        self.basemap = basemap.clone()  # may be drawn after the user has removed the layer
+        self.setCrs(basemap.crs())
+        self.setValid(True)
+
+    def createMapRenderer(self, context):
+        return self.basemap.createMapRenderer(context)
+
+
+AROUND = 5  # with no data, the overview shows this many times the map view...
+SMALLEST = 0.04  # ...and is drawn anew when the view is less than this part of it
+
+
 class OverviewSync(QObject):
     def __init__(self, project: QgsProject, bridge, map_canvas, overview_canvas, parent=None):
         super().__init__(parent)
         self.project = project
         self.map_canvas = map_canvas
         self.overview_canvas = overview_canvas
+        self._shown: list[str] = []  # ids of the layers of the tree
+        self._backgrounds: list[Background] = []  # the canvas does not keep them alive
+        self._extent = QgsRectangle()  # with a basemap, what the overview has to show
         root = project.layerTreeRoot()
         root.addedChildren.connect(self._added)
         root.customPropertyChanged.connect(self._property_changed)
         bridge.canvasLayersChanged.connect(self.update)
         map_canvas.layersChanged.connect(self.update)
         map_canvas.destinationCrsChanged.connect(self.refresh_extent)
+        map_canvas.extentsChanged.connect(self._view_moved)
 
     def _added(self, parent, first: int, last: int):
         for i in range(first, last + 1):
@@ -64,14 +87,48 @@ class OverviewSync(QObject):
         result = []
         for layer in self.map_canvas.layers():  # visible layers, in drawing order
             node = root.findLayer(layer.id())
-            if node is not None and wants_overview(node) and not is_basemap(layer):
+            if node is not None and wants_overview(node):
                 result.append(layer)
         return result
 
     def update(self, *_):
         layers = self.layers()
-        if [lyr.id() for lyr in self.overview_canvas.layers()] != [lyr.id() for lyr in layers]:
+        ids = [lyr.id() for lyr in layers]
+        drawn = self.overview_canvas.layers()
+        # The bridge puts the layers of the tree themselves there
+        if ids != self._shown or len(drawn) != len(ids) or any(
+                not isinstance(d, Background) if is_basemap(lyr) else d is not lyr for d, lyr in zip(drawn, layers)):
+            self._shown = ids
+            layers = [Background(lyr) if is_basemap(lyr) else lyr for lyr in layers]
             self.overview_canvas.setLayers(layers)
+            self._backgrounds = [lyr for lyr in layers if isinstance(lyr, Background)]
+            self.refresh_extent()
+
+    def _wanted_extent(self) -> QgsRectangle:
+        """In the CRS of the map."""
+        settings = self.map_canvas.mapSettings()
+        basemap = self._backgrounds[0].basemap
+        world = settings.layerExtentToOutputExtent(basemap, basemap.extent())
+        # Zoomed out all the way, the view is far larger than the world
+        view = self.map_canvas.extent().intersect(world)
+        if view.isEmpty():
+            return world
+        data = QgsRectangle()
+        for layer in self.overview_canvas.layers():
+            if not isinstance(layer, Background) and not layer.extent().isEmpty():
+                box = settings.layerExtentToOutputExtent(layer, layer.extent())
+                if box.isFinite():
+                    data.combineExtentWith(box)
+        if not data.isEmpty():
+            data.combineExtentWith(view)
+            return data
+        old = self._extent
+        if old.contains(view) and view.width() > old.width() * SMALLEST:
+            return old  # stands still while the view moves about in it
+        return view.buffered(max(view.width(), view.height()) * (AROUND - 1) / 2).intersect(world)
+
+    def _view_moved(self):
+        if self._backgrounds and self._wanted_extent() != self._extent:
             self.refresh_extent()
 
     def refresh_extent(self, *_):
@@ -80,6 +137,11 @@ class OverviewSync(QObject):
         QgsMapOverviewCanvas takes the new CRS when the map's CRS changes (the first layer added sets it) but
         keeps its full extent in the old CRS: the view frame then lands at ~2^31 px and stays frozen in the
         top-left corner whatever the zoom."""
+        if self._backgrounds:
+            self._extent = self._wanted_extent()
+            settings = self.map_canvas.mapSettings()
+            for layer in self._backgrounds:
+                layer.setExtent(settings.outputExtentToLayerExtent(layer, self._extent))
         self.overview_canvas.updateFullExtent()
         self.overview_canvas.refresh()
         self.overview_canvas.drawExtentRect()

@@ -1,4 +1,4 @@
-"""The "Tổng quan" overview: every new layer shows, only visible layers, no basemap, usable size."""
+"""The "Tổng quan" overview: every new layer shows, only visible layers, the basemap under them, usable size."""
 
 from qgis.core import QgsProject, QgsRasterLayer, QgsVectorLayer
 
@@ -22,7 +22,84 @@ def test_every_new_layer_in_overview(window, tmp_path):
     QgsProject.instance().addMapLayer(QgsRasterLayer(make_raster(tmp_path / "res.tif", seed=2), "res"))
     QgsProject.instance().addMapLayer(QgsVectorLayer("Polygon?crs=EPSG:32648", "ve", "memory"))
     add_basemap(next(iter(BASEMAPS)))
-    assert sorted(_overview(w)) == ["a", "res", "ve"]  # processing results / drawing layers too, no basemap
+    name = QgsProject.instance().layerTreeRoot().findLayers()[-1].name()
+    assert sorted(_overview(w)) == sorted(["a", "res", "ve", name])  # processing results / drawing layers too
+
+
+def _square(name, x, y, size):
+    from qgis.core import QgsFeature, QgsGeometry, QgsRectangle
+
+    layer = QgsVectorLayer("Polygon?crs=EPSG:4326", name, "memory")
+    f = QgsFeature()
+    f.setGeometry(QgsGeometry.fromRect(QgsRectangle(x, y, x + size, y + size)))
+    layer.dataProvider().addFeatures([f])
+    layer.updateExtents()
+    return QgsProject.instance().addMapLayer(layer)
+
+
+def _look(w, *box):
+    from qgis.core import QgsCoordinateReferenceSystem, QgsCoordinateTransform, QgsRectangle
+
+    t = QgsCoordinateTransform(QgsCoordinateReferenceSystem("EPSG:4326"),
+                               w.map_canvas.mapSettings().destinationCrs(), QgsProject.instance())
+    w.map_canvas.setExtent(t.transformBoundingBox(QgsRectangle(*box)))
+
+
+def test_basemap_does_not_make_the_overview_the_world(window, qtbot):
+    from vgeoint.app.overview import Background
+
+    w = window
+    w.show()
+    w.resize(1400, 850)
+    w.overview_widget.show()
+    add_basemap(next(iter(BASEMAPS)))
+    qtbot.wait(300)
+    ov = w.overview_canvas
+
+    def frame():
+        qtbot.wait(200)
+        rect = w.overview_marker.panning_widget().geometry()
+        assert ov.rect().adjusted(-4, -4, 4, 4).contains(rect), rect  # seen whole
+        return rect
+
+    # The basemap alone: what is around the view, standing still while the view moves a little
+    _look(w, 104, 11, 105, 12)
+    first = frame()
+    assert 20 < first.width() < ov.width() / 2
+    extent = w.overview_sync._extent
+    _look(w, 104.3, 11, 105.3, 12)
+    qtbot.waitUntil(lambda: frame().left() > first.left(), timeout=5000)
+    assert w.overview_sync._extent == extent
+
+    # With data: the data and the view
+    _square("vung", 104, 12.6, 0.6)
+    _look(w, 103.8, 12.5, 105.2, 13.3)
+    assert frame().width() > ov.width() * 0.8
+    _look(w, 104.2, 12.8, 104.3, 12.9)
+    near = frame()
+    assert near.width() < ov.width() / 2
+    _look(w, 109, 15, 110, 16)  # away from the data
+    frame()
+    assert isinstance(ov.layers()[-1], Background)
+
+    # "Xem tổng quan" of the basemap unticked
+    QgsProject.instance().layerTreeRoot().findLayers()[-1].setCustomProperty("overview", 0)
+    assert _overview(w) == ["vung"]
+
+
+def test_overview_after_the_basemap_is_removed(window, qtbot):
+    w = window
+    w.show()
+    w.overview_widget.show()
+    add_basemap(next(iter(BASEMAPS)))
+    layer = QgsProject.instance().layerTreeRoot().findLayers()[-1].layer()
+    w.map_canvas.zoomToFullExtent()
+    qtbot.wait(200)
+    world = w.overview_sync._extent
+    assert layer.extent().width() * 0.5 < world.width() <= layer.extent().width() * 1.01 or world.width() <= 360.1
+    QgsProject.instance().removeMapLayer(layer.id())
+    qtbot.wait(300)
+    assert _overview(w) == []
 
 
 def test_overview_only_visible_layers(window, tmp_path):
