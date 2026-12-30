@@ -1,6 +1,6 @@
 [workspace]
 name = "vgeoint"
-version = "0.2.2"
+version = "0.2.3"
 description = "vGeoInt — GIS desktop suite (PyQGIS rewrite)"
 channels = ["conda-forge"]
 # Two platforms: "win-64" for the GUI environments, "win-64-cuda" (the CUDA 12 virtual package) so that the
