@@ -179,11 +179,21 @@ def engine_db(postgis_server):
     return container, host, port, password
 
 
-@pytest.fixture
-def engine(qgis_app, engine_db, monkeypatch):
+@pytest.fixture(params=["sqlite", "postgres"])
+def engine(request, qgis_app, monkeypatch):
     """Point vGeoEngine at the test database; returns the open QSqlDatabase."""
     from vgeoint.engine import context
 
+    if request.param == "sqlite":
+        folder = request.getfixturevalue("tmp_path_factory").mktemp("engine")
+        monkeypatch.setenv("VGEOINT_DB_KIND", "sqlite")
+        monkeypatch.setenv("VGEOINT_DB_PATH", str(folder / "doi_tuong.sqlite"))
+        context.reset()
+        yield context.database()
+        context.reset()
+        return
+    engine_db = request.getfixturevalue("engine_db")
+    monkeypatch.setenv("VGEOINT_DB_KIND", "postgres")
     _container, host, port, password = engine_db
     monkeypatch.setenv("VGEOINT_DB_HOST", host)
     monkeypatch.setenv("VGEOINT_DB_PORT", str(port))

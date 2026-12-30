@@ -1,4 +1,4 @@
-"""Phase 5: vGeoCatalog against a real PostGIS (Docker) with the original SQL scripts."""
+"""vGeoCatalog kept in a file, and in a real PostGIS (Docker) with the original SQL scripts: the same tests for both."""
 
 import pytest
 from osgeo import gdal
@@ -15,14 +15,21 @@ def catalog_db(postgis_server):
     return host, port, password
 
 
-@pytest.fixture
-def catalog(qgis_app, catalog_db, monkeypatch, tmp_path):
-    """Point vGeoCatalog at the test database and return a fresh connection."""
+@pytest.fixture(params=["sqlite", "postgres"])
+def catalog(request, qgis_app, monkeypatch, tmp_path):
+    """Point vGeoCatalog at the test file or database and return a fresh connection."""
     from qgis.PyQt.QtSql import QSqlQuery
 
     from vgeoint.catalog import context
 
-    host, port, password = catalog_db
+    monkeypatch.setenv("VGEOINT_DB_KIND", request.param)
+    if request.param == "sqlite":
+        monkeypatch.setenv("VGEOINT_DB_PATH", str(tmp_path / "thư mục mới" / "kho.sqlite"))
+        context.reset()
+        yield context.database()
+        context.reset()
+        return
+    host, port, password = request.getfixturevalue("catalog_db")
     monkeypatch.setenv("VGEOINT_DB_HOST", host)
     monkeypatch.setenv("VGEOINT_DB_PORT", str(port))
     monkeypatch.setenv("VGEOINT_DB_PASSWORD", password)
@@ -112,9 +119,10 @@ def test_scanner_records_geodata(qtbot, catalog, data_dir):
     from qgis.PyQt.QtSql import QSqlQuery
 
     q = QSqlQuery(catalog)
-    assert q.exec("select ST_SRID(geom), ST_XMin(geom), ST_YMin(geom) from geodata limit 1") and q.next()
+    assert q.exec("select xmin, ymin from geodata limit 1" if catalog.driverName() == "QSQLITE" else
+                  "select ST_XMin(geom), ST_YMin(geom) from geodata where ST_SRID(geom) = 4326 limit 1") and q.next()
     # stored in WGS84, footprint near 105°E, 20.8°N
-    assert q.value(0) == 4326 and abs(q.value(1) - 105.0) < 0.01 and abs(q.value(2) - 20.79) < 0.01
+    assert abs(q.value(0) - 105.0) < 0.01 and abs(q.value(1) - 20.79) < 0.01
 
 
 def test_main_widget_searches(qtbot, catalog, data_dir):
@@ -140,6 +148,13 @@ def test_main_widget_searches(qtbot, catalog, data_dir):
 
     w.countryCbx.setCurrentText("Brazil")
     w.search_by_country()
+    assert w.result_layer.featureCount() == 0
+
+    w.regionCbx.setCurrentText("Asia")
+    w.search_by_region()
+    assert w.result_layer.featureCount() == 2
+    w.regionCbx.setCurrentText("Europe")
+    w.search_by_region()
     assert w.result_layer.featureCount() == 0
 
 

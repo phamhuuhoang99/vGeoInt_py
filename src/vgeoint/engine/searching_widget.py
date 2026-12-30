@@ -7,9 +7,11 @@ from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtSql import QSqlQuery
 from qgis.PyQt.QtWidgets import QMessageBox, QWidget
 
+from vgeoint.common.storage import is_file
 from vgeoint.common.ui import load_ui_class
-from vgeoint.engine import context
+from vgeoint.engine import context, file_store
 from vgeoint.engine.defines import ido2id, make_ido
+from vgeoint.engine.entities import exec_query
 
 log = logging.getLogger(__name__)
 Ui_SearchingWidget = load_ui_class("engine", "SearchingWidget")
@@ -62,11 +64,8 @@ class SearchingWidget(QWidget, Ui_SearchingWidget):
         self.stackedWidget.setCurrentWidget(page)
 
         db = context.database()
-        query = QSqlQuery(db)
-        query.prepare("select func_layid_nhomdoituong(?)")
-        query.addBindValue(name)
-        if not (query.exec() and query.next()):
-            log.debug(query.lastError().text())
+        query = exec_query(db, "select func_layid_nhomdoituong(?::varchar)", name)
+        if query is None or not query.next():
             return
         id_group = int(query.value(0))
         self.m_ido_group = make_ido("GRP", id_group)
@@ -149,8 +148,9 @@ class SearchingWidget(QWidget, Ui_SearchingWidget):
             if self.classChb.isChecked() and id_class > 0:
                 cmd += f" and tbl_loaidoituong.id = {id_class}"
 
-        query = QSqlQuery(context.database())
-        if query.exec(cmd):
+        db = context.database()
+        query = QSqlQuery(db)
+        if query.exec(file_store.translate(cmd) if is_file(db) else cmd):
             self.searching_complete.emit(query)
         else:
             log.debug(query.lastError().text())

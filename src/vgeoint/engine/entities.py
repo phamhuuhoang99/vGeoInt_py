@@ -1,7 +1,7 @@
 """Port of BObjectAbstract, Aircraft, Ship, Tank, Rocket, BGroup, BClass, BType, Media, Image, Video, Document (.cpp).
 
 The C++ classes built SQL by string concatenation; here every call uses bound parameters (with explicit
-casts, since several SQL functions are overloaded) against the same SQL functions.
+casts, since several SQL functions are overloaded) against the same SQL functions, or what file_store has for them.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, Qt
 from qgis.PyQt.QtGui import QImage
 from qgis.PyQt.QtSql import QSqlDatabase, QSqlQuery
 
+from vgeoint.common.storage import is_file
+from vgeoint.engine import file_store
 from vgeoint.engine.defines import make_ido
 
 log = logging.getLogger(__name__)
@@ -19,6 +21,13 @@ log = logging.getLogger(__name__)
 
 def exec_query(db: QSqlDatabase, sql: str, *values) -> QSqlQuery | None:
     """Prepare `sql` (with ? placeholders), bind `values` in order and execute; None (logged) on failure."""
+    if is_file(db):
+        query = file_store.call(db, sql, values)
+        if query is not None:
+            if query.isActive():
+                return query
+            log.warning("%s: %s", sql, query.lastError().text())
+            return None
     query = QSqlQuery(db)
     if not query.prepare(sql):
         log.warning("%s: %s", sql, query.lastError().text())

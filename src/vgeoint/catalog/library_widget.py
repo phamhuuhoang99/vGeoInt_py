@@ -49,9 +49,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
             QMessageBox.warning(self, "Lỗi khởi động", "Không thể kết nối đến Cơ sở dữ liệu.")
             log.error("Connect to database failed. %s", db.lastError().text())
 
-        self.lib_model = LibraryModel(db)
-        self.dir_model = DirectoryModel(db)
-        self.geo_data_model = GeoDataModel(db)
+        self._use_models(db)
         self.scanner_thread = ScannerThread(context.config(), self)
         self.report_dlg = add_minimize_button(ReportDialog(self))
         self.libraries: list[Library] = []
@@ -59,6 +57,20 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
 
         self.geoDataTbv.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.create_connections()
+        self.load_lib()
+
+    def _use_models(self, db):
+        self.lib_model = LibraryModel(db)
+        self.dir_model = DirectoryModel(db)
+        self.geo_data_model = GeoDataModel(db)
+
+    def set_database(self, db):
+        """Another place was chosen for the catalog."""
+        self.geoDataTbv.setModel(None)
+        self.geoDataTableLbl.setText("Dữ liệu đã thu thập:")
+        self.current_lib_in_rec_table = Library()
+        self._use_models(db)
+        self.scanner_thread.config = context.config()
         self.load_lib()
 
     # ------------------------------------------------------------ settings

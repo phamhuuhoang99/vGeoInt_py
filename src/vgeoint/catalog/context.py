@@ -1,38 +1,19 @@
 """The GUI-thread database connection shared by MainWidget and LibraryWidget (like the C++ default
 QSqlDatabase connection)."""
 
-from qgis.PyQt.QtSql import QSqlDatabase
-
-from vgeoint.common.database import DbConfig, db_config, open_database_interactive
+from vgeoint.catalog import file_store
 from vgeoint.common.defines import CATALOG_NAME
-
-DB_NAME = "vGeoCatalog"
-CONNECTION = "vgeocatalog"
-
-_config: DbConfig | None = None
+from vgeoint.common.storage import Storage
 
 
-def config() -> DbConfig:
-    global _config
-    if _config is None:
-        _config = db_config(CATALOG_NAME, DB_NAME)
-    return _config
+def _copy(source, target) -> str:
+    libraries, records = file_store.copy_from(source, target)
+    return f"{libraries} thư viện, {records} ảnh"
 
 
-def database(parent=None) -> QSqlDatabase:
-    """Open the shared connection, asking for the password once if needed."""
-    global _config
-    if QSqlDatabase.contains(CONNECTION):
-        db = QSqlDatabase.database(CONNECTION, False)
-        if db.isOpen():
-            return db
-    db, _config = open_database_interactive(parent, CATALOG_NAME, config(), CONNECTION)
-    return db
-
-
-def reset():
-    """Forget the cached configuration (tests)."""
-    global _config
-    _config = None
-    if QSqlDatabase.contains(CONNECTION):
-        QSqlDatabase.database(CONNECTION, False).close()
+STORAGE = Storage(
+    CATALOG_NAME, server_db="vGeoCatalog", connection="vgeocatalog", file_name="kho_anh.sqlite",
+    tables={"library", "directory", "geodata"}, make=file_store.make, what="kho ảnh", copy_from=_copy,
+    copy_note="Chép thư viện, thư mục và danh sách ảnh đã quét vào tệp đang dùng. Dữ liệu trên máy chủ giữ nguyên.")
+config, database, open_connection = STORAGE.config, STORAGE.database, STORAGE.open_connection
+use, reset = STORAGE.use, STORAGE.reset

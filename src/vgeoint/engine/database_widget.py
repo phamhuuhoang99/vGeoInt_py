@@ -51,6 +51,12 @@ class DatabaseWidget(QWidget, Ui_DatabaseWidget):
         super().__init__(parent)
         self.setupUi(self)
         self.create_connections()
+        self.load()
+
+    def load(self):
+        self.mediaInput.clear()
+        for lwg in (self.cLwg, self.tLwg, self.oLwg):
+            lwg.clear()
         self.load_groups()
         self.c_group_cbx_changed(0)
         self.t_group_cbx_changed(0)

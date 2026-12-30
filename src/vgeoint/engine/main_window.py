@@ -3,11 +3,13 @@
 import logging
 
 from qgis.PyQt.QtCore import Qt, QTimer
-from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
+from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox, QPushButton
 
 from vgeoint.common.database import is_auth_error
 from vgeoint.common.defines import ENGINE_NAME
 from vgeoint.common.minimize import add_minimize_button
+from vgeoint.common.storage_dialog import StorageDialog, place_text
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import app_settings
 from vgeoint.engine import context
@@ -36,6 +38,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         super().__init__(parent)
         self.open_db_connection()
         self.setupUi(self)
+        self._add_storage_button()
         self.login_dlg = add_minimize_button(LoginDialog(self))
         self.setting_dlg = add_minimize_button(SettingDialog(self))
         self.mediaDetail.set_mode(2)
@@ -53,8 +56,49 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             log.error("Cannot open database: %s", db.lastError().text())
             if is_auth_error(db.lastError().text()):  # other failures were already reported with their reason
                 QMessageBox.warning(self, "Lỗi khởi động", "Không thể kết nối đến Cơ sở dữ liệu.")
-            # C++ called close() from the constructor, which had no effect; close once the loop runs.
-            QTimer.singleShot(0, self.close)
+            QTimer.singleShot(0, self._choose_or_close)  # once the loop runs
+
+    def _choose_or_close(self):
+        """Without data the C++ app closed; here another place can be chosen first."""
+        if not context.database().isOpen():
+            self.choose_storage()
+        if not context.database().isOpen():
+            self.close()
+
+    def _add_storage_button(self):
+        """Beside the settings: where the data are kept. Not in the C++ app."""
+        self.storageBtn = QPushButton(QIcon(":/myicon/Drive.svg"), "", self)
+        self.storageBtn.setIconSize(self.settingBtn.iconSize())
+        self.storageBtn.setMinimumSize(self.settingBtn.minimumSize())
+        self.storageBtn.setSizePolicy(self.settingBtn.sizePolicy())
+        self.horizontalLayout.insertWidget(self.horizontalLayout.indexOf(self.settingBtn) + 1, self.storageBtn)
+        self._show_storage()
+
+    def _show_storage(self):
+        self.storageBtn.setToolTip("Nơi lưu dữ liệu: " + place_text(context.STORAGE))
+
+    def choose_storage(self, *_):
+        dialog = add_minimize_button(StorageDialog(context.STORAGE, self.login_dlg if self.login_dlg.isVisible() else self))
+        dialog.exec()
+        if dialog.changed:
+            self._show_storage()
+            self.reload()
+
+    def reload(self):
+        """Other data, and other accounts: who works here has to log in again."""
+        if self.permission > 0:
+            self.login_dlg.rejected.connect(self.close)
+        self.account, self.permission = "", 0
+        self.databaseBtn.setVisible(True)
+        self.login_dlg.passwordLed.clear()
+        self.login_dlg.set_notice("")
+        self.objectTable.table.setRowCount(0)
+        self.mediaDetail.clear()
+        self.databaseWidget.load()
+        self.accountWidget.load_accounts()
+        self.open_aircraft_searching_page()
+        if self.isVisible():
+            self.login_dlg.show()
 
     @staticmethod
     def database():
@@ -156,6 +200,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.settingBtn.clicked.connect(self.setting_dlg.show)
         self.login_dlg.rejected.connect(self.close)
         self.login_dlg.login.connect(self.login)
+        self.login_dlg.choose_storage.connect(self.choose_storage)
+        self.storageBtn.clicked.connect(self.choose_storage)
         self.searchingWidget.searching_complete.connect(self.objectTable.set_query_result)
         self.searchingWidget.view_ido.connect(self.mediaDetail.view_media)
         self.objectTable.show_detail_object_id.connect(self.mediaDetail.view_media)

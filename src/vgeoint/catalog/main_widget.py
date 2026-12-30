@@ -4,7 +4,9 @@ import logging
 
 from qgis.core import (
     Qgis,
+    QgsExpression,
     QgsFillSymbol,
+    QgsGeometry,
     QgsPalLayerSettings,
     QgsRasterLayer,
     QgsRectangle,
@@ -27,12 +29,13 @@ from qgis.PyQt.QtGui import QColor, QCursor, QIcon, QPixmap
 from qgis.PyQt.QtSql import QSqlQuery
 from qgis.PyQt.QtWidgets import QApplication, QGridLayout, QWidget
 
-from vgeoint.catalog import context
+from vgeoint.catalog import context, file_store
 from vgeoint.catalog.explorer import show_in_explorer
 from vgeoint.catalog.models import LibraryModel
 from vgeoint.common.database import postgis_uri
 from vgeoint.common.defines import CATALOG_NAME
 from vgeoint.common.paths import CATALOG_DATA_DIR
+from vgeoint.common.storage import is_file
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import app_settings
 
@@ -96,6 +99,16 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.init_controls()
         self.load_map_background()
         self.create_connections()
+
+    def set_database(self, db):
+        """Another place was chosen for the catalog."""
+        self.db = db
+        self.lib_model = LibraryModel(db)
+        self.refresh()
+        if self.result_layer is not None:  # found in the other one
+            self.map_canvas.setLayers([lyr for lyr in self.map_canvas.layers() if lyr is not self.result_layer])
+            self.geoDataRecTbv.setModel(None)
+            self.result_layer = self.layer_cache = self.attribute_table_model = self.table_filter_model = None
 
     # ------------------------------------------------------------ settings
     _SPLITTERS = (("hSplitter", "MainWidgetHSplitter"), ("vSplitter", "MainWidgetVSplitter"))
@@ -276,6 +289,10 @@ class MainWidget(QWidget, Ui_MainWidget):
         except ValueError:
             return
         predicate = self._predicate(self.mainSearchingTypeCbx)
+        if is_file(self.db):
+            area = QgsGeometry.fromRect(QgsRectangle(left, bottom, right, top))
+            self.show_result(file_store.search(self.db, area, predicate == PREDICATES[0], int(id_lib)))
+            return
         if self._exec(
             "create or replace view searcharea as "
             "select geodata.id, filename, datetime, extent, coordinatesystem, library.name, geom "
@@ -285,7 +302,17 @@ class MainWidget(QWidget, Ui_MainWidget):
         ):
             self.view_postgis_query("searcharea")
 
+    def _search_boundary(self, field: str, name: str, type_cbx):
+        """In the file: the borders are those of the background map, from which the lists were filled."""
+        expression = QgsExpression.createFieldEqualityExpression(field, name)
+        parts = [f.geometry() for f in self.background_vector.getFeatures(expression)] if self.background_vector else []
+        place = QgsGeometry.unaryUnion(parts) if parts else QgsGeometry()
+        self.show_result(file_store.search(self.db, place, self._predicate(type_cbx) == PREDICATES[0]))
+
     def search_by_country(self):
+        if is_file(self.db):
+            self._search_boundary("NAME", self.countryCbx.currentText(), self.countrySearchingTypeCbx)
+            return
         if self._exec(
             _boundary_view_sql(
                 "searchcountry", "countryshp", "countryshp.name",
@@ -295,6 +322,9 @@ class MainWidget(QWidget, Ui_MainWidget):
             self.view_postgis_query("searchcountry")
 
     def search_by_region(self):
+        if is_file(self.db):
+            self._search_boundary("REGION", self.regionCbx.currentText(), self.regionSearchingTypeCbx)
+            return
         if self._exec(
             _boundary_view_sql(
                 "searchregion", "regionshp", "region",
@@ -312,6 +342,9 @@ class MainWidget(QWidget, Ui_MainWidget):
         if not result.isValid():
             log.error("Cannot open postgis layer")
             return
+        self.show_result(result)
+
+    def show_result(self, result: QgsVectorLayer):
         self.set_default_style(result)
         self.set_rec_table(result)
         # Hiển thị trên map canvas: kết quả luôn ở trên cùng, nền ở dưới

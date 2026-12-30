@@ -9,9 +9,10 @@ import threading
 from qgis.PyQt.QtCore import QDir, QDirIterator, QThread, pyqtSignal
 from qgis.PyQt.QtSql import QSqlDatabase
 
+from vgeoint.catalog import context
 from vgeoint.catalog.geo_info_reader import GeoInfoReader
 from vgeoint.catalog.models import DirectoryModel, GeoData, GeoDataModel, Library
-from vgeoint.common.database import DbConfig, open_database
+from vgeoint.common.database import DbConfig
 
 SCANNER_CONNECTION = "vgeocatalog_scanner"
 
@@ -36,7 +37,7 @@ class ScannerThread(QThread):
     def run(self):
         # A connection belongs to the thread that created it: use a fresh name for every run.
         connection = f"{SCANNER_CONNECTION}_{threading.get_ident()}"
-        db = open_database(self.config, connection)
+        db = context.open_connection(self.config, connection)
         directory_model = DirectoryModel(db)
         geo_data_model = GeoDataModel(db)
         reader = GeoInfoReader()

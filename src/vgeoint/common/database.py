@@ -6,6 +6,8 @@ under "Database/...", then the same VGEOINT_DB_* keys in the .env file next to t
 `pixi run db-up` for the Docker server), then the old defaults, password included (the one the C++ apps
 and their PostgreSQL installation used), so an installed copy connects without asking. The user is asked
 for a password only when the server rejects it; the typed one is stored in the app settings.
+
+vGeoCatalog and vGeoEngine are kept in files unless told otherwise (VGEOINT_DB_KIND=postgres or the window "Nơi lưu").
 """
 
 import os
@@ -22,6 +24,9 @@ from vgeoint.common.utils import app_settings
 DEFAULT_PASSWORD = "vgeoint2018@CBD"
 
 
+SERVER, FILE = "postgres", "sqlite"  # DbConfig.kind
+
+
 @dataclass(frozen=True)
 class DbConfig:
     host: str = "localhost"
@@ -29,6 +34,8 @@ class DbConfig:
     name: str = ""
     user: str = "postgres"
     password: str = ""
+    kind: str = SERVER
+    path: str = ""  # of the FILE
 
 
 def read_env_file(path=None) -> dict[str, str]:
@@ -42,7 +49,7 @@ def read_env_file(path=None) -> dict[str, str]:
     return {k.strip(): v.strip().strip('"').strip("'") for k, v in pairs}
 
 
-def db_config(app_name: str, default_db: str) -> DbConfig:
+def db_config(app_name: str, default_db: str, default_kind: str = SERVER, default_path: str = "") -> DbConfig:
     s = app_settings(app_name)
     env_file = read_env_file()
 
@@ -59,7 +66,20 @@ def db_config(app_name: str, default_db: str) -> DbConfig:
         name=str(value("Name", default_db)),
         user=str(value("User", "postgres")),
         password=str(value("Password", DEFAULT_PASSWORD)),
+        kind=str(value("Kind", default_kind)),
+        path=str(value("Path", default_path)),
     )
+
+
+def save_config(app_name: str, config: DbConfig):
+    s = app_settings(app_name)
+    if config.kind == FILE:
+        values = {"Path": config.path}
+    else:
+        values = {"Host": config.host, "Port": config.port, "Name": config.name, "User": config.user,
+                  "Password": config.password}
+    for key, value in {"Kind": config.kind, **values}.items():
+        s.setValue(f"Database/{key}", value)
 
 
 def save_password(app_name: str, password: str):

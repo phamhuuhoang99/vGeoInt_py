@@ -51,8 +51,8 @@ pixi run app          # app chính vGeoInt
 Các lệnh khác:
 
 ```powershell
-pixi run catalog      # vGeoCatalog (cần PostgreSQL, xem bước 5)
-pixi run engine       # vGeoEngine  (cần PostgreSQL, xem bước 5)
+pixi run catalog      # vGeoCatalog (lưu bằng một tệp, không cần cài thêm)
+pixi run engine       # vGeoEngine  (dữ liệu trong một tệp, xem bước 5)
 pixi run test         # chạy test
 pixi run build-resources   # build lại icon sau khi sửa resources\*.qrc
 ```
@@ -88,7 +88,16 @@ pixi install -e ai
 
 ### 5. Cơ sở dữ liệu cho vGeoCatalog / vGeoEngine (tuỳ chọn)
 
-App chính không cần database. vGeoCatalog và vGeoEngine cần PostgreSQL + PostGIS.
+Không phần mềm nào cần cài database. Mặc định dữ liệu nằm trong tệp SQLite ở `Documents\vGeoInt`:
+**vGeoCatalog** dùng `kho_anh.sqlite`, **vGeoEngine** dùng `doi_tuong.sqlite` (tệp mới có sẵn dữ liệu của bộ cài cũ:
+nhóm/loại/kiểu, đối tượng, ảnh nhỏ, tài khoản). Nút **Nơi lưu** (vGeoEngine: có cả ở ô đăng nhập) để chọn tệp khác,
+chép dữ liệu từ PostgreSQL vào tệp, hoặc dùng máy chủ PostgreSQL khi nhiều máy dùng chung. Biến môi trường:
+`VGEOINT_DB_KIND=postgres` hoặc `sqlite`, `VGEOINT_DB_PATH`.
+
+- Chép vào vGeoEngine **thay** toàn bộ dữ liệu của tệp; chép vào vGeoCatalog thì gộp thêm.
+- Tệp không mã hóa: ai chép được tệp thì đọc được, ô đăng nhập của vGeoEngine không bảo vệ tệp.
+
+Phần dưới chỉ cần khi muốn dùng máy chủ PostgreSQL.
 
 **Cách 1 (khuyên dùng): Docker.** Cài [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 (`winget install --id Docker.DockerDesktop -e`), mở Docker Desktop, rồi trong thư mục `vGeoInt_py`:
@@ -200,5 +209,5 @@ pixi run -e package package --all    # cả hai
   biến môi trường; shortcut chạy `env\pythonw.exe launcher.pyw <module>`.
 - **vGeoInt-AI-Setup**: môi trường `ai` + thư mục `models/`, tự cài vào thư mục của vGeoInt đã cài
   (`envs\ai`, `models`). Không cài gói này thì các chức năng AI báo "Chưa cài gói AI".
-- Máy đích không cần Python, OSGeo4W hay Visual Studio. vGeoCatalog / vGeoEngine cần một server
-  PostgreSQL + PostGIS (mật khẩu được hỏi lần đầu, hoặc đặt biến `VGEOINT_DB_PASSWORD`).
+- Máy đích không cần Python, OSGeo4W hay Visual Studio. Dữ liệu của vGeoCatalog và vGeoEngine
+  nằm trong tệp, không cần server (bước 5).
