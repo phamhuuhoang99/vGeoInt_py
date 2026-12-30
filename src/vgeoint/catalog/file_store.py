@@ -5,6 +5,7 @@ candidates and QGIS decides. The tables are those of resources/database/kho_anh.
 """
 
 import logging
+from pathlib import PurePath
 
 from qgis.core import (
     QgsCoordinateReferenceSystem,
@@ -19,7 +20,7 @@ from qgis.PyQt.QtSql import QSqlDatabase, QSqlQuery
 
 log = logging.getLogger(__name__)
 
-FIELDS = ("field=id:integer&field=filename:string&field=datetime:string&field=extent:string"
+FIELDS = ("field=id:integer&field=ten:string&field=filename:string&field=datetime:string&field=extent:string"
           "&field=coordinatesystem:string&field=name:string")
 
 
@@ -80,7 +81,8 @@ def search(db: QSqlDatabase, place: QgsGeometry, inside: bool, id_lib: int | Non
         if geometry.isNull() or not test(geometry.constGet()):
             continue
         feature = QgsFeature(layer.fields())
-        feature.setAttributes([query.value(i) for i in range(6)])
+        path = query.value(1)
+        feature.setAttributes([query.value(0), PurePath(path).name, path, *(query.value(i) for i in range(2, 6))])
         feature.setGeometry(geometry)
         features.append(feature)
     layer.dataProvider().addFeatures(features)

@@ -41,10 +41,15 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         else:
             event.ignore()
 
+    def _page_changed(self, idx: int):
+        (self.mainPageBtn, self.libraryPageBtn)[idx].setChecked(True)
+        if idx == 0:
+            self.mainWidget.refresh()
+
     def create_connections(self):
         self.mainPageBtn.clicked.connect(lambda *_: self.stackedWidget.setCurrentWidget(self.mainWidget))
         self.libraryPageBtn.clicked.connect(lambda *_: self.stackedWidget.setCurrentWidget(self.libraryWidget))
-        self.stackedWidget.currentChanged.connect(lambda idx, *_: idx == 0 and self.mainWidget.refresh())
+        self.stackedWidget.currentChanged.connect(lambda idx, *_: self._page_changed(idx))
         self.infoBtn.clicked.connect(
             lambda *_: QMessageBox.information(
                 self,

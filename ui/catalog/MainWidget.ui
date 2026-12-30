@@ -2,461 +2,314 @@
 <ui version="4.0">
  <class>MainWidget</class>
  <widget class="QWidget" name="MainWidget">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>1630</width>
-    <height>931</height>
-   </rect>
-  </property>
-  <property name="windowTitle">
-   <string>MainWidget</string>
-  </property>
-  <layout class="QGridLayout" name="gridLayout_6">
+  <layout class="QVBoxLayout" name="mainLayout">
+   <property name="spacing">
+    <number>6</number>
+   </property>
    <property name="leftMargin">
-    <number>2</number>
+    <number>6</number>
    </property>
    <property name="topMargin">
-    <number>2</number>
+    <number>6</number>
    </property>
    <property name="rightMargin">
-    <number>2</number>
+    <number>6</number>
    </property>
    <property name="bottomMargin">
-    <number>2</number>
+    <number>6</number>
    </property>
-   <property name="spacing">
-    <number>2</number>
-   </property>
-   <item row="0" column="0">
-    <widget class="QSplitter" name="vSplitter">
+   <item>
+    <widget class="QSplitter" name="searchSplitter">
      <property name="orientation">
-      <enum>Qt::Vertical</enum>
+      <enum>Qt::Horizontal</enum>
      </property>
-     <widget class="QSplitter" name="hSplitter">
-      <property name="orientation">
-       <enum>Qt::Horizontal</enum>
+     <property name="childrenCollapsible">
+      <bool>false</bool>
+     </property>
+     <widget class="QWidget" name="searchPanel">
+      <property name="minimumSize">
+       <size>
+        <width>270</width>
+        <height>0</height>
+       </size>
       </property>
-      <widget class="QWidget" name="mapViewWidget" native="true"/>
-      <widget class="QWidget" name="layoutWidget">
-       <layout class="QVBoxLayout" name="verticalLayout">
-        <property name="spacing">
-         <number>5</number>
-        </property>
-        <item>
-         <widget class="QGroupBox" name="groupBox">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="title">
-           <string>Điều khiển</string>
-          </property>
-          <layout class="QGridLayout" name="gridLayout_3">
+      <layout class="QVBoxLayout" name="searchLayout">
+       <property name="spacing">
+        <number>8</number>
+       </property>
+       <property name="leftMargin">
+        <number>10</number>
+       </property>
+       <property name="topMargin">
+        <number>10</number>
+       </property>
+       <property name="rightMargin">
+        <number>10</number>
+       </property>
+       <property name="bottomMargin">
+        <number>10</number>
+       </property>
+       <item>
+        <widget class="QLabel" name="libraryLbl">
+         <property name="text">
+          <string>Thư viện</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QComboBox" name="librariesCbx">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QLabel" name="modeLbl">
+         <property name="text">
+          <string>Tìm theo</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <layout class="QHBoxLayout" name="modeLayout">
+         <property name="spacing">
+          <number>0</number>
+         </property>
+         <item>
+          <widget class="QPushButton" name="areaModeBtn">
+           <property name="text">
+            <string>Vùng</string>
+           </property>
+           <property name="toolTip">
+            <string>Tìm trong một vùng trên bản đồ</string>
+           </property>
+           <property name="checkable">
+            <bool>true</bool>
+           </property>
+           <property name="autoExclusive">
+            <bool>true</bool>
+           </property>
+           <property name="checked">
+            <bool>true</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="countryModeBtn">
+           <property name="text">
+            <string>Quốc gia</string>
+           </property>
+           <property name="toolTip">
+            <string>Tìm theo ranh giới quốc gia</string>
+           </property>
+           <property name="checkable">
+            <bool>true</bool>
+           </property>
+           <property name="autoExclusive">
+            <bool>true</bool>
+           </property>
+           <property name="checked">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QPushButton" name="regionModeBtn">
+           <property name="text">
+            <string>Khu vực</string>
+           </property>
+           <property name="toolTip">
+            <string>Tìm theo khu vực trên thế giới</string>
+           </property>
+           <property name="checkable">
+            <bool>true</bool>
+           </property>
+           <property name="autoExclusive">
+            <bool>true</bool>
+           </property>
+           <property name="checked">
+            <bool>false</bool>
+           </property>
+          </widget>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QStackedWidget" name="modeStack">
+         <property name="sizePolicy">
+          <sizepolicy hsizetype="Preferred" vsizetype="Maximum">
+           <horstretch>0</horstretch>
+           <verstretch>0</verstretch>
+          </sizepolicy>
+         </property>
+         <widget class="QWidget" name="areaPage">
+          <layout class="QVBoxLayout" name="areaLayout">
+           <property name="spacing">
+            <number>6</number>
+           </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
            <property name="topMargin">
-            <number>5</number>
+            <number>0</number>
            </property>
            <property name="rightMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
            <property name="bottomMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
-           <property name="spacing">
-            <number>5</number>
-           </property>
-           <item row="0" column="0">
-            <layout class="QHBoxLayout" name="horizontalLayout_4">
-             <item>
-              <widget class="QLabel" name="label">
+           <item>
+            <widget class="QPushButton" name="drawOnCanvasBtn">
+             <property name="text">
+              <string>Vẽ vùng trên bản đồ</string>
+             </property>
+             <property name="icon">
+              <iconset resource="../Resources/myicon/myicon.qrc">
+               <normaloff>:/myicon/AddPolygon.svg</normaloff>:/myicon/AddPolygon.svg</iconset>
+             </property>
+             <property name="toolTip">
+              <string>Bấm rồi kéo chuột trên bản đồ, vẽ xong là tìm ngay</string>
+             </property>
+             <property name="checkable">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="currentViewBtn">
+             <property name="text">
+              <string>Tìm trong khung đang xem</string>
+             </property>
+             <property name="icon">
+              <iconset resource="../Resources/myicon/myicon.qrc">
+               <normaloff>:/myicon/TextAnnotation/Show.svg</normaloff>:/myicon/TextAnnotation/Show.svg</iconset>
+             </property>
+             <property name="toolTip">
+              <string>Lấy phần bản đồ đang hiện làm vùng tìm kiếm</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <layout class="QGridLayout" name="extentLayout">
+             <property name="horizontalSpacing">
+              <number>6</number>
+             </property>
+             <property name="verticalSpacing">
+              <number>4</number>
+             </property>
+             <item row="0" column="0">
+              <widget class="QLabel" name="topLbl">
                <property name="text">
-                <string>Bản đồ nền: </string>
+                <string>Bắc:</string>
                </property>
               </widget>
              </item>
-             <item>
-              <widget class="QRadioButton" name="rasterTypeRbx">
+             <item row="0" column="1">
+              <widget class="QLineEdit" name="topValueLedr" />
+             </item>
+             <item row="0" column="2">
+              <widget class="QLabel" name="bottomLbl">
                <property name="text">
-                <string>Raster</string>
-               </property>
-               <property name="checked">
-                <bool>true</bool>
+                <string>Nam:</string>
                </property>
               </widget>
              </item>
-             <item>
-              <widget class="QRadioButton" name="vectorTypeRbx">
+             <item row="0" column="3">
+              <widget class="QLineEdit" name="bottomValueLedr" />
+             </item>
+             <item row="1" column="0">
+              <widget class="QLabel" name="leftLbl">
                <property name="text">
-                <string>Vector</string>
+                <string>Tây:</string>
                </property>
               </widget>
              </item>
+             <item row="1" column="1">
+              <widget class="QLineEdit" name="leftValueLedr" />
+             </item>
+             <item row="1" column="2">
+              <widget class="QLabel" name="rightLbl">
+               <property name="text">
+                <string>Đông:</string>
+               </property>
+              </widget>
+             </item>
+             <item row="1" column="3">
+              <widget class="QLineEdit" name="rightValueLedr" />
+             </item>
+            </layout>
+           </item>
+           <item>
+            <layout class="QHBoxLayout" name="clearLayout">
+             <property name="spacing">
+              <number>6</number>
+             </property>
              <item>
-              <spacer name="horizontalSpacer_2">
+              <spacer name="clearSpacer">
                <property name="orientation">
                 <enum>Qt::Horizontal</enum>
                </property>
                <property name="sizeHint" stdset="0">
                 <size>
-                 <width>13</width>
-                 <height>17</height>
+                 <width>10</width>
+                 <height>10</height>
                 </size>
                </property>
               </spacer>
              </item>
-            </layout>
-           </item>
-           <item row="1" column="0">
-            <layout class="QHBoxLayout" name="horizontalLayout_3">
              <item>
-              <widget class="QPushButton" name="zoomFullExtentBtn">
+              <widget class="QPushButton" name="clearExtentBtn">
                <property name="text">
-                <string/>
-               </property>
-               <property name="icon">
-                <iconset resource="../Resources/myicon/myicon.qrc">
-                 <normaloff>:/myicon/Home.svg</normaloff>:/myicon/Home.svg</iconset>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="panMapBtn">
-               <property name="text">
-                <string/>
-               </property>
-               <property name="icon">
-                <iconset resource="../Resources/myicon/myicon.qrc">
-                 <normaloff>:/myicon/PanMap.svg</normaloff>:/myicon/PanMap.svg</iconset>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="zoomInBtn">
-               <property name="text">
-                <string/>
-               </property>
-               <property name="icon">
-                <iconset resource="../Resources/myicon/myicon.qrc">
-                 <normaloff>:/myicon/ZoomIn.svg</normaloff>:/myicon/ZoomIn.svg</iconset>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QPushButton" name="zoomOutBtn">
-               <property name="text">
-                <string/>
-               </property>
-               <property name="icon">
-                <iconset resource="../Resources/myicon/myicon.qrc">
-                 <normaloff>:/myicon/ZoomOut.svg</normaloff>:/myicon/ZoomOut.svg</iconset>
+                <string>Xóa vùng</string>
                </property>
               </widget>
              </item>
             </layout>
            </item>
-          </layout>
-         </widget>
-        </item>
-        <item>
-         <spacer name="verticalSpacer_3">
-          <property name="orientation">
-           <enum>Qt::Vertical</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>40</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-        <item>
-         <widget class="QGroupBox" name="groupBox_5">
-          <property name="title">
-           <string>Tìm trong thư viện</string>
-          </property>
-          <layout class="QGridLayout" name="gridLayout_2">
-           <property name="leftMargin">
-            <number>10</number>
-           </property>
-           <property name="topMargin">
-            <number>5</number>
-           </property>
-           <property name="rightMargin">
-            <number>10</number>
-           </property>
-           <property name="bottomMargin">
-            <number>10</number>
-           </property>
-           <property name="spacing">
-            <number>5</number>
-           </property>
-           <item row="1" column="0" colspan="2">
-            <widget class="QGroupBox" name="groupBox_2">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-             <property name="title">
-              <string>Vùng tìm kiếm</string>
-             </property>
-             <layout class="QGridLayout" name="gridLayout">
-              <property name="leftMargin">
-               <number>10</number>
-              </property>
-              <property name="topMargin">
-               <number>0</number>
-              </property>
-              <property name="rightMargin">
-               <number>10</number>
-              </property>
-              <property name="bottomMargin">
-               <number>10</number>
-              </property>
-              <property name="spacing">
-               <number>5</number>
-              </property>
-              <item row="0" column="1">
-               <widget class="QLabel" name="label_22">
-                <property name="text">
-                 <string>Trên</string>
-                </property>
-                <property name="alignment">
-                 <set>Qt::AlignCenter</set>
-                </property>
-               </widget>
-              </item>
-              <item row="1" column="0">
-               <widget class="QLabel" name="label_19">
-                <property name="text">
-                 <string>Trái</string>
-                </property>
-                <property name="alignment">
-                 <set>Qt::AlignCenter</set>
-                </property>
-               </widget>
-              </item>
-              <item row="1" column="1">
-               <widget class="QLineEdit" name="topValueLedr">
-                <property name="alignment">
-                 <set>Qt::AlignCenter</set>
-                </property>
-               </widget>
-              </item>
-              <item row="1" column="2">
-               <widget class="QLabel" name="label_21">
-                <property name="text">
-                 <string>Phải</string>
-                </property>
-                <property name="alignment">
-                 <set>Qt::AlignCenter</set>
-                </property>
-               </widget>
-              </item>
-              <item row="2" column="0">
-               <widget class="QLineEdit" name="leftValueLedr">
-                <property name="alignment">
-                 <set>Qt::AlignCenter</set>
-                </property>
-               </widget>
-              </item>
-              <item row="2" column="1">
-               <widget class="QLabel" name="label_20">
-                <property name="text">
-                 <string>Dưới</string>
-                </property>
-                <property name="alignment">
-                 <set>Qt::AlignCenter</set>
-                </property>
-               </widget>
-              </item>
-              <item row="2" column="2">
-               <widget class="QLineEdit" name="rightValueLedr">
-                <property name="alignment">
-                 <set>Qt::AlignCenter</set>
-                </property>
-               </widget>
-              </item>
-              <item row="3" column="1">
-               <widget class="QLineEdit" name="bottomValueLedr">
-                <property name="alignment">
-                 <set>Qt::AlignCenter</set>
-                </property>
-               </widget>
-              </item>
-              <item row="4" column="0">
-               <widget class="QPushButton" name="drawOnCanvasBtn">
-                <property name="text">
-                 <string>Vẽ để chọn vùng</string>
-                </property>
-               </widget>
-              </item>
-              <item row="4" column="1">
-               <widget class="QPushButton" name="currentViewBtn">
-                <property name="text">
-                 <string>Vùng hiện tại</string>
-                </property>
-               </widget>
-              </item>
-              <item row="4" column="2">
-               <widget class="QPushButton" name="clearExtentBtn">
-                <property name="text">
-                 <string>Xóa</string>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </widget>
-           </item>
-           <item row="2" column="0" colspan="2">
-            <layout class="QHBoxLayout" name="horizontalLayout_2">
-             <item>
-              <widget class="QLabel" name="label_3">
-               <property name="sizePolicy">
-                <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
-                 <horstretch>0</horstretch>
-                 <verstretch>0</verstretch>
-                </sizepolicy>
-               </property>
-               <property name="text">
-                <string>Quan hệ:</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QComboBox" name="mainSearchingTypeCbx">
-               <property name="sizePolicy">
-                <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-                 <horstretch>0</horstretch>
-                 <verstretch>0</verstretch>
-                </sizepolicy>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </item>
-           <item row="3" column="0">
-            <spacer name="horizontalSpacer">
+           <item>
+            <spacer name="areaSpacer">
              <property name="orientation">
-              <enum>Qt::Horizontal</enum>
+              <enum>Qt::Vertical</enum>
              </property>
              <property name="sizeHint" stdset="0">
               <size>
-               <width>330</width>
-               <height>20</height>
+               <width>10</width>
+               <height>10</height>
               </size>
              </property>
             </spacer>
            </item>
-           <item row="3" column="1">
-            <widget class="QPushButton" name="searchBtn">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-             <property name="text">
-              <string>Tìm</string>
-             </property>
-             <property name="icon">
-              <iconset resource="../Resources/myicon/myicon.qrc">
-               <normaloff>:/myicon/Search.svg</normaloff>:/myicon/Search.svg</iconset>
-             </property>
-            </widget>
-           </item>
-           <item row="0" column="0" colspan="2">
-            <layout class="QHBoxLayout" name="horizontalLayout">
-             <item>
-              <widget class="QLabel" name="label_2">
-               <property name="sizePolicy">
-                <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
-                 <horstretch>0</horstretch>
-                 <verstretch>0</verstretch>
-                </sizepolicy>
-               </property>
-               <property name="text">
-                <string>Thư viện:</string>
-               </property>
-              </widget>
-             </item>
-             <item>
-              <widget class="QComboBox" name="librariesCbx">
-               <property name="sizePolicy">
-                <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-                 <horstretch>0</horstretch>
-                 <verstretch>0</verstretch>
-                </sizepolicy>
-               </property>
-              </widget>
-             </item>
-            </layout>
-           </item>
           </layout>
          </widget>
-        </item>
-        <item>
-         <spacer name="verticalSpacer">
-          <property name="orientation">
-           <enum>Qt::Vertical</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>40</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-        <item>
-         <widget class="QGroupBox" name="groupBox_3">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="title">
-           <string>Tìm theo quốc gia</string>
-          </property>
-          <layout class="QGridLayout" name="gridLayout_4">
+         <widget class="QWidget" name="countryPage">
+          <layout class="QVBoxLayout" name="countryPageLayout">
+           <property name="spacing">
+            <number>6</number>
+           </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
            <property name="topMargin">
-            <number>5</number>
+            <number>0</number>
            </property>
            <property name="rightMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
            <property name="bottomMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
-           <property name="spacing">
-            <number>5</number>
-           </property>
-           <item row="0" column="0">
-            <widget class="QLabel" name="label_23">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
+           <item>
+            <widget class="QLabel" name="countryLbl">
              <property name="text">
-              <string>Quốc gia:</string>
+              <string>Quốc gia</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1" colspan="2">
+           <item>
             <widget class="QComboBox" name="countryCbx">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
@@ -466,116 +319,46 @@
              </property>
             </widget>
            </item>
-           <item row="1" column="0">
-            <widget class="QLabel" name="label_25">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-             <property name="text">
-              <string>Quan hệ:</string>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="1" colspan="2">
-            <widget class="QComboBox" name="countrySearchingTypeCbx">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="0" colspan="2">
-            <spacer name="horizontalSpacer_4">
+           <item>
+            <spacer name="countryPageSpacer">
              <property name="orientation">
-              <enum>Qt::Horizontal</enum>
+              <enum>Qt::Vertical</enum>
              </property>
              <property name="sizeHint" stdset="0">
               <size>
-               <width>388</width>
-               <height>20</height>
+               <width>10</width>
+               <height>10</height>
               </size>
              </property>
             </spacer>
            </item>
-           <item row="2" column="2">
-            <widget class="QPushButton" name="countrySearchBtn">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-             <property name="text">
-              <string>Tìm</string>
-             </property>
-             <property name="icon">
-              <iconset resource="../Resources/myicon/myicon.qrc">
-               <normaloff>:/myicon/Search.svg</normaloff>:/myicon/Search.svg</iconset>
-             </property>
-            </widget>
-           </item>
           </layout>
          </widget>
-        </item>
-        <item>
-         <spacer name="verticalSpacer_2">
-          <property name="orientation">
-           <enum>Qt::Vertical</enum>
-          </property>
-          <property name="sizeHint" stdset="0">
-           <size>
-            <width>20</width>
-            <height>40</height>
-           </size>
-          </property>
-         </spacer>
-        </item>
-        <item>
-         <widget class="QGroupBox" name="groupBox_6">
-          <property name="sizePolicy">
-           <sizepolicy hsizetype="Preferred" vsizetype="Fixed">
-            <horstretch>0</horstretch>
-            <verstretch>0</verstretch>
-           </sizepolicy>
-          </property>
-          <property name="title">
-           <string>Tìm theo khu vực</string>
-          </property>
-          <layout class="QGridLayout" name="gridLayout_5">
+         <widget class="QWidget" name="regionPage">
+          <layout class="QVBoxLayout" name="regionPageLayout">
+           <property name="spacing">
+            <number>6</number>
+           </property>
            <property name="leftMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
            <property name="topMargin">
-            <number>5</number>
+            <number>0</number>
            </property>
            <property name="rightMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
            <property name="bottomMargin">
-            <number>10</number>
+            <number>0</number>
            </property>
-           <property name="spacing">
-            <number>5</number>
-           </property>
-           <item row="0" column="0">
-            <widget class="QLabel" name="label_24">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
+           <item>
+            <widget class="QLabel" name="regionLbl">
              <property name="text">
-              <string>Khu vực:</string>
+              <string>Khu vực</string>
              </property>
             </widget>
            </item>
-           <item row="0" column="1" colspan="2">
+           <item>
             <widget class="QComboBox" name="regionCbx">
              <property name="sizePolicy">
               <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
@@ -585,192 +368,370 @@
              </property>
             </widget>
            </item>
-           <item row="1" column="0">
-            <widget class="QLabel" name="label_26">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Fixed" vsizetype="Preferred">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-             <property name="text">
-              <string>Quan hệ:</string>
-             </property>
-            </widget>
-           </item>
-           <item row="1" column="1" colspan="2">
-            <widget class="QComboBox" name="regionSearchingTypeCbx">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-            </widget>
-           </item>
-           <item row="2" column="0" colspan="2">
-            <spacer name="horizontalSpacer_5">
+           <item>
+            <spacer name="regionPageSpacer">
              <property name="orientation">
-              <enum>Qt::Horizontal</enum>
+              <enum>Qt::Vertical</enum>
              </property>
              <property name="sizeHint" stdset="0">
               <size>
-               <width>388</width>
-               <height>20</height>
+               <width>10</width>
+               <height>10</height>
               </size>
              </property>
             </spacer>
            </item>
-           <item row="2" column="2">
-            <widget class="QPushButton" name="regionSearchBtn">
-             <property name="sizePolicy">
-              <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-               <horstretch>0</horstretch>
-               <verstretch>0</verstretch>
-              </sizepolicy>
-             </property>
-             <property name="text">
-              <string>Tìm</string>
-             </property>
-             <property name="icon">
-              <iconset resource="../Resources/myicon/myicon.qrc">
-               <normaloff>:/myicon/Search.svg</normaloff>:/myicon/Search.svg</iconset>
-             </property>
-            </widget>
-           </item>
           </layout>
          </widget>
-        </item>
-       </layout>
-      </widget>
-     </widget>
-     <widget class="QWidget" name="layoutWidget1">
-      <layout class="QGridLayout" name="gridLayout_16">
-       <property name="leftMargin">
-        <number>5</number>
-       </property>
-       <property name="topMargin">
-        <number>5</number>
-       </property>
-       <property name="rightMargin">
-        <number>5</number>
-       </property>
-       <property name="bottomMargin">
-        <number>5</number>
-       </property>
-       <property name="spacing">
-        <number>5</number>
-       </property>
-       <item row="1" column="2">
-        <widget class="QPushButton" name="gotoRecInMapViewBtn">
-         <property name="maximumSize">
-          <size>
-           <width>33</width>
-           <height>16777215</height>
-          </size>
-         </property>
-         <property name="toolTip">
-          <string>Xem</string>
-         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="intersectsChk">
          <property name="text">
-          <string/>
+          <string>Lấy cả ảnh chỉ nằm một phần trong vùng</string>
          </property>
-         <property name="icon">
-          <iconset resource="../Resources/myicon/myicon.qrc">
-           <normaloff>:/myicon/TextAnnotation/Show.svg</normaloff>:/myicon/TextAnnotation/Show.svg</iconset>
+         <property name="checked">
+          <bool>true</bool>
          </property>
         </widget>
        </item>
-       <item row="4" column="2">
-        <widget class="QPushButton" name="clearRecSelectionBtn">
-         <property name="maximumSize">
-          <size>
-           <width>33</width>
-           <height>16777215</height>
-          </size>
-         </property>
-         <property name="toolTip">
-          <string>Hủy chọn</string>
-         </property>
+       <item>
+        <widget class="QPushButton" name="searchBtn">
          <property name="text">
-          <string/>
+          <string>Tìm</string>
          </property>
          <property name="icon">
           <iconset resource="../Resources/myicon/myicon.qrc">
-           <normaloff>:/myicon/TextAnnotation/Clear.svg</normaloff>:/myicon/TextAnnotation/Clear.svg</iconset>
+           <normaloff>:/myicon/Search.svg</normaloff>:/myicon/Search.svg</iconset>
+         </property>
+         <property name="minimumSize">
+          <size>
+           <width>0</width>
+           <height>36</height>
+          </size>
+         </property>
+         <property name="font">
+          <font>
+           <bold>true</bold>
+          </font>
+         </property>
+         <property name="default">
+          <bool>true</bool>
          </property>
         </widget>
        </item>
-       <item row="5" column="2">
-        <spacer name="verticalSpacer_8">
+       <item>
+        <widget class="QLabel" name="messageLbl">
+         <property name="text">
+          <string />
+         </property>
+         <property name="wordWrap">
+          <bool>true</bool>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <spacer name="panelSpacer">
          <property name="orientation">
           <enum>Qt::Vertical</enum>
          </property>
          <property name="sizeHint" stdset="0">
           <size>
-           <width>20</width>
-           <height>40</height>
+           <width>10</width>
+           <height>10</height>
           </size>
          </property>
         </spacer>
        </item>
-       <item row="3" column="2">
-        <widget class="QPushButton" name="copyRecAsTextBtn">
-         <property name="maximumSize">
-          <size>
-           <width>33</width>
-           <height>16777215</height>
-          </size>
-         </property>
-         <property name="toolTip">
-          <string>Copy text</string>
-         </property>
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="../Resources/myicon/myicon.qrc">
-           <normaloff>:/myicon/Copy.svg</normaloff>:/myicon/Copy.svg</iconset>
-         </property>
-        </widget>
-       </item>
-       <item row="1" column="0" rowspan="5" colspan="2">
-        <widget class="QgsAttributeTableView" name="geoDataRecTbv" native="true"/>
-       </item>
-       <item row="2" column="2">
-        <widget class="QPushButton" name="showRecInExplorerBtn">
-         <property name="maximumSize">
-          <size>
-           <width>33</width>
-           <height>16777215</height>
-          </size>
-         </property>
-         <property name="toolTip">
-          <string>Xem trong Explorer</string>
-         </property>
-         <property name="text">
-          <string/>
-         </property>
-         <property name="icon">
-          <iconset resource="../Resources/myicon/myicon.qrc">
-           <normaloff>:/myicon/Explorer.svg</normaloff>:/myicon/Explorer.svg</iconset>
-         </property>
-        </widget>
-       </item>
-       <item row="0" column="0" colspan="2">
-        <widget class="QLabel" name="label_18">
-         <property name="text">
-          <string>Kết quả:</string>
-         </property>
-        </widget>
-       </item>
       </layout>
+     </widget>
+     <widget class="QSplitter" name="resultSplitter">
+      <property name="orientation">
+       <enum>Qt::Vertical</enum>
+      </property>
+      <property name="childrenCollapsible">
+       <bool>false</bool>
+      </property>
+      <widget class="QWidget" name="mapPanel">
+       <layout class="QVBoxLayout" name="mapLayout">
+        <property name="spacing">
+         <number>4</number>
+        </property>
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item>
+         <layout class="QHBoxLayout" name="mapToolLayout">
+          <property name="spacing">
+           <number>6</number>
+          </property>
+          <item>
+           <widget class="QToolButton" name="zoomInBtn">
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/ZoomIn.svg</normaloff>:/myicon/ZoomIn.svg</iconset>
+            </property>
+            <property name="toolTip">
+             <string>Phóng to</string>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>20</width>
+              <height>20</height>
+             </size>
+            </property>
+            <property name="autoRaise">
+             <bool>true</bool>
+            </property>
+            <property name="checkable">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QToolButton" name="zoomOutBtn">
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/ZoomOut.svg</normaloff>:/myicon/ZoomOut.svg</iconset>
+            </property>
+            <property name="toolTip">
+             <string>Thu nhỏ</string>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>20</width>
+              <height>20</height>
+             </size>
+            </property>
+            <property name="autoRaise">
+             <bool>true</bool>
+            </property>
+            <property name="checkable">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QToolButton" name="panMapBtn">
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/PanMap.svg</normaloff>:/myicon/PanMap.svg</iconset>
+            </property>
+            <property name="toolTip">
+             <string>Kéo bản đồ</string>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>20</width>
+              <height>20</height>
+             </size>
+            </property>
+            <property name="autoRaise">
+             <bool>true</bool>
+            </property>
+            <property name="checkable">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QToolButton" name="zoomFullExtentBtn">
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/Home.svg</normaloff>:/myicon/Home.svg</iconset>
+            </property>
+            <property name="toolTip">
+             <string>Xem toàn bản đồ</string>
+            </property>
+            <property name="iconSize">
+             <size>
+              <width>20</width>
+              <height>20</height>
+             </size>
+            </property>
+            <property name="autoRaise">
+             <bool>true</bool>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="mapToolSpacer">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>10</width>
+              <height>10</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QLabel" name="backgroundLbl">
+            <property name="text">
+             <string>Bản đồ nền:</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QComboBox" name="backgroundCbx" />
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QWidget" name="mapViewWidget">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="minimumSize">
+           <size>
+            <width>300</width>
+            <height>150</height>
+           </size>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="resultPanel">
+       <layout class="QVBoxLayout" name="resultLayout">
+        <property name="spacing">
+         <number>4</number>
+        </property>
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
+        <item>
+         <layout class="QHBoxLayout" name="resultToolLayout">
+          <property name="spacing">
+           <number>6</number>
+          </property>
+          <item>
+           <widget class="QLabel" name="countLbl">
+            <property name="text">
+             <string>Kết quả</string>
+            </property>
+            <property name="font">
+             <font>
+              <bold>true</bold>
+             </font>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <spacer name="resultSpacer">
+            <property name="orientation">
+             <enum>Qt::Horizontal</enum>
+            </property>
+            <property name="sizeHint" stdset="0">
+             <size>
+              <width>10</width>
+              <height>10</height>
+             </size>
+            </property>
+           </spacer>
+          </item>
+          <item>
+           <widget class="QPushButton" name="gotoRecInMapViewBtn">
+            <property name="text">
+             <string>Tới bản đồ</string>
+            </property>
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/TextAnnotation/Show.svg</normaloff>:/myicon/TextAnnotation/Show.svg</iconset>
+            </property>
+            <property name="toolTip">
+             <string>Phóng bản đồ tới ảnh đang chọn (hoặc bấm đúp vào dòng)</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="showRecInExplorerBtn">
+            <property name="text">
+             <string>Mở thư mục</string>
+            </property>
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/Explorer.svg</normaloff>:/myicon/Explorer.svg</iconset>
+            </property>
+            <property name="toolTip">
+             <string>Mở thư mục chứa ảnh trong Explorer</string>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="copyRecAsTextBtn">
+            <property name="text">
+             <string>Sao chép đường dẫn</string>
+            </property>
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/Copy.svg</normaloff>:/myicon/Copy.svg</iconset>
+            </property>
+           </widget>
+          </item>
+          <item>
+           <widget class="QPushButton" name="clearRecSelectionBtn">
+            <property name="text">
+             <string>Bỏ chọn</string>
+            </property>
+            <property name="icon">
+             <iconset resource="../Resources/myicon/myicon.qrc">
+              <normaloff>:/myicon/TextAnnotation/Clear.svg</normaloff>:/myicon/TextAnnotation/Clear.svg</iconset>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QgsAttributeTableView" name="geoDataRecTbv" />
+        </item>
+        <item>
+         <widget class="QLabel" name="pathLbl">
+          <property name="text">
+           <string />
+          </property>
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Ignored" vsizetype="Preferred">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="textInteractionFlags">
+           <set>Qt::TextSelectableByMouse</set>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
      </widget>
     </widget>
    </item>
   </layout>
  </widget>
- <layoutdefault spacing="6" margin="11"/>
+ <layoutdefault spacing="6" margin="11" />
  <customwidgets>
   <customwidget>
    <class>QgsAttributeTableView</class>
@@ -779,35 +740,34 @@
   </customwidget>
  </customwidgets>
  <tabstops>
-  <tabstop>rasterTypeRbx</tabstop>
-  <tabstop>vectorTypeRbx</tabstop>
-  <tabstop>zoomFullExtentBtn</tabstop>
-  <tabstop>panMapBtn</tabstop>
-  <tabstop>zoomInBtn</tabstop>
-  <tabstop>zoomOutBtn</tabstop>
   <tabstop>librariesCbx</tabstop>
-  <tabstop>topValueLedr</tabstop>
-  <tabstop>leftValueLedr</tabstop>
-  <tabstop>rightValueLedr</tabstop>
-  <tabstop>bottomValueLedr</tabstop>
+  <tabstop>areaModeBtn</tabstop>
+  <tabstop>countryModeBtn</tabstop>
+  <tabstop>regionModeBtn</tabstop>
   <tabstop>drawOnCanvasBtn</tabstop>
   <tabstop>currentViewBtn</tabstop>
+  <tabstop>topValueLedr</tabstop>
+  <tabstop>bottomValueLedr</tabstop>
+  <tabstop>leftValueLedr</tabstop>
+  <tabstop>rightValueLedr</tabstop>
   <tabstop>clearExtentBtn</tabstop>
-  <tabstop>mainSearchingTypeCbx</tabstop>
-  <tabstop>searchBtn</tabstop>
   <tabstop>countryCbx</tabstop>
-  <tabstop>countrySearchingTypeCbx</tabstop>
-  <tabstop>countrySearchBtn</tabstop>
   <tabstop>regionCbx</tabstop>
-  <tabstop>regionSearchingTypeCbx</tabstop>
-  <tabstop>regionSearchBtn</tabstop>
+  <tabstop>intersectsChk</tabstop>
+  <tabstop>searchBtn</tabstop>
+  <tabstop>zoomInBtn</tabstop>
+  <tabstop>zoomOutBtn</tabstop>
+  <tabstop>panMapBtn</tabstop>
+  <tabstop>zoomFullExtentBtn</tabstop>
+  <tabstop>backgroundCbx</tabstop>
   <tabstop>gotoRecInMapViewBtn</tabstop>
   <tabstop>showRecInExplorerBtn</tabstop>
   <tabstop>copyRecAsTextBtn</tabstop>
   <tabstop>clearRecSelectionBtn</tabstop>
+  <tabstop>geoDataRecTbv</tabstop>
  </tabstops>
  <resources>
-  <include location="../Resources/myicon/myicon.qrc"/>
+  <include location="../Resources/myicon/myicon.qrc" />
  </resources>
- <connections/>
+ <connections />
 </ui>

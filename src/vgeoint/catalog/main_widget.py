@@ -1,6 +1,8 @@
-"""Port of MainWidget.cpp — search the catalog by area, country or region and show results on a map."""
+"""Search the catalog by area, country or region and show the results on a map (MainWidget.cpp, with a page of its own: one
+search form and one button, the C++ had three)."""
 
 import logging
+from pathlib import Path
 
 from qgis.core import (
     QgsExpression,
@@ -26,7 +28,7 @@ from qgis.gui import (
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QCursor, QIcon, QPixmap
-from qgis.PyQt.QtWidgets import QApplication, QGridLayout, QWidget
+from qgis.PyQt.QtWidgets import QApplication, QCompleter, QGridLayout, QSizePolicy, QWidget
 
 from vgeoint.catalog import context, file_store
 from vgeoint.catalog.explorer import show_in_explorer
@@ -41,6 +43,9 @@ Ui_MainWidget = load_ui_class("catalog", "MainWidget")
 
 RASTER_BG = CATALOG_DATA_DIR / "Data.ras"
 VECTOR_BG = CATALOG_DATA_DIR / "Data.shp"
+# Field of the result layer: its title in the table. The number is the one on the map
+COLUMNS = {"id": "Số", "ten": "Tên ảnh", "datetime": "Ngày tạo", "coordinatesystem": "Hệ tọa độ", "name": "Thư viện"}
+
 
 def _g10(value: float) -> str:
     return f"{value:.10g}"
@@ -70,14 +75,15 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.result_layer: QgsVectorLayer | None = None
         self.layer_cache = self.attribute_table_model = self.table_filter_model = None
 
-        self.refresh()
         self.create_map_canvas()
         self.init_controls()
         self.load_map_background()
         self.create_connections()
+        self.refresh()
+        self._record_changed()
 
     # ------------------------------------------------------------ settings
-    _SPLITTERS = (("hSplitter", "MainWidgetHSplitter"), ("vSplitter", "MainWidgetVSplitter"))
+    _SPLITTERS = (("searchSplitter", "SearchSplitter"), ("resultSplitter", "ResultSplitter"))
 
     def restore_settings(self):
         s = app_settings(CATALOG_NAME)
@@ -97,10 +103,18 @@ class MainWidget(QWidget, Ui_MainWidget):
 
     def refresh(self):
         """Cập nhật các thư viện hiện hành."""
+        chosen = self.librariesCbx.currentData()
         self.libraries = self.lib_model.get_all()
         self.librariesCbx.clear()
+        self.librariesCbx.addItem(QIcon(":/myicon/Library.svg"), "Tất cả thư viện", None)
         for lib in self.libraries:
             self.librariesCbx.addItem(QIcon(":/myicon/Library.svg"), lib.name, lib.id)
+        self.librariesCbx.setCurrentIndex(max(0, self.librariesCbx.findData(chosen)))
+        no_library = "Chưa có thư viện nào. Mở trang Thư viện để thêm và quét ảnh."
+        if not self.libraries:
+            self._say(no_library)
+        elif self.messageLbl.text() == no_library:
+            self._say("")
 
     # -------------------------------------------------------------- canvas
     def create_map_canvas(self):
@@ -111,53 +125,100 @@ class MainWidget(QWidget, Ui_MainWidget):
         layout.addWidget(self.map_canvas)
 
     def init_controls(self):
-        for cbx, inside, intersects in (
-            (self.mainSearchingTypeCbx, "Bên trong vùng tìm kiếm", "Giao với vùng tìm kiếm"),
-            (self.countrySearchingTypeCbx, "Bên trong ranh giới quốc gia", "Giao với ranh giới quốc gia"),
-            (self.regionSearchingTypeCbx, "Bên trong ranh giới khuc vực", "Giao với ranh giới khuc vực"),
-        ):
-            cbx.addItem(inside, "ST_Contains")
-            cbx.addItem(intersects, "ST_Intersects")
-            cbx.setCurrentIndex(0)
+        self.searchSplitter.setStretchFactor(1, 1)
+        self.resultSplitter.setStretchFactor(0, 3)
+        self.resultSplitter.setStretchFactor(1, 2)
+        self.searchSplitter.setSizes([290, 900])
+        self.resultSplitter.setSizes([420, 260])
+        for name in ("Ảnh vệ tinh", "Ranh giới các nước"):
+            self.backgroundCbx.addItem(name)
+        # 209 countries: type a part of the name
+        self.countryCbx.setEditable(True)
+        self.countryCbx.setInsertPolicy(self.countryCbx.InsertPolicy.NoInsert)
+        completer = self.countryCbx.completer()
+        completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        completer.setFilterMode(Qt.MatchFlag.MatchContains)
 
     def create_connections(self):
         self.map_tool_extent = QgsMapToolExtent(self.map_canvas)
-        self.map_tool_extent.extentChanged.connect(self.set_area_searching)
+        self.map_tool_extent.extentChanged.connect(self._area_drawn)
         self.drawOnCanvasBtn.clicked.connect(self._draw_on_canvas)
-        self.currentViewBtn.clicked.connect(lambda *_: self.set_area_searching(self.map_canvas.extent()))
+        self.currentViewBtn.clicked.connect(self._search_current_view)
         self.clearExtentBtn.clicked.connect(self._clear_extent)
+        for edit in self._extent_edits():
+            edit.returnPressed.connect(self.search)
+        for page, button in enumerate((self.areaModeBtn, self.countryModeBtn, self.regionModeBtn)):
+            button.clicked.connect(lambda *_, p=page: self.set_mode(p))
 
         self.zoom_in_tool = QgsMapToolZoom(self.map_canvas, False)
         self.zoom_out_tool = QgsMapToolZoom(self.map_canvas, True)
         self.pan_tool = QgsMapToolPan(self.map_canvas)
         self.zoomInBtn.clicked.connect(lambda *_: self._set_tool(self.zoom_in_tool, ":/myicon/ZoomIn.svg"))
         self.zoomOutBtn.clicked.connect(lambda *_: self._set_tool(self.zoom_out_tool, ":/myicon/ZoomOut.svg"))
-        self.panMapBtn.clicked.connect(lambda *_: self.map_canvas.setMapTool(self.pan_tool))
+        self.panMapBtn.clicked.connect(lambda *_: self._set_tool(self.pan_tool))
         self.zoomFullExtentBtn.clicked.connect(self.map_canvas.zoomToFullExtent)
-        self.rasterTypeRbx.toggled.connect(self._background_toggled)
+        self.map_canvas.mapToolSet.connect(self._tool_changed)
+        self.map_canvas.setMapTool(self.pan_tool)
+        self.backgroundCbx.currentIndexChanged.connect(self._background_changed)
 
-        self.searchBtn.clicked.connect(lambda *_: self._busy(self.search_by_area))
-        self.countrySearchBtn.clicked.connect(lambda *_: self._busy(self.search_by_country))
-        self.regionSearchBtn.clicked.connect(lambda *_: self._busy(self.search_by_region))
+        self.searchBtn.clicked.connect(self.search)
+        self.geoDataRecTbv.doubleClicked.connect(self.view_rec_in_map_view)
         self.gotoRecInMapViewBtn.clicked.connect(self.view_rec_in_map_view)
         self.showRecInExplorerBtn.clicked.connect(self.show_rec_in_explorer)
         self.copyRecAsTextBtn.clicked.connect(self.copy_rec_as_text)
         self.clearRecSelectionBtn.clicked.connect(self.clear_rec_selection)
 
-    def _set_tool(self, tool, cursor_icon: str):
+    def _set_tool(self, tool, cursor_icon: str = ""):
         self.map_canvas.setMapTool(tool)
-        self.map_canvas.setCursor(QCursor(QPixmap(cursor_icon)))
+        if cursor_icon:
+            self.map_canvas.setCursor(QCursor(QPixmap(cursor_icon)))
+        self._tool_changed(tool)  # no signal when it was already in use, but the click let its button up
+
+    def _tool_changed(self, tool=None, *_):
+        """The button of the tool in use stays down."""
+        for button, its_tool in ((self.zoomInBtn, self.zoom_in_tool), (self.zoomOutBtn, self.zoom_out_tool),
+                                 (self.panMapBtn, self.pan_tool), (self.drawOnCanvasBtn, self.map_tool_extent)):
+            button.setChecked(tool is its_tool)
+
+    def _say(self, text: str):
+        self.messageLbl.setText(text)
+
+    def set_mode(self, page: int):
+        """0: an area, 1: a country, 2: a region."""
+        (self.areaModeBtn, self.countryModeBtn, self.regionModeBtn)[page].setChecked(True)
+        self.modeStack.setCurrentIndex(page)
+        for i in range(self.modeStack.count()):  # as high as the page shown, not as the highest one
+            self.modeStack.widget(i).setSizePolicy(
+                QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred if i == page else QSizePolicy.Policy.Ignored)
+        self._say("")
+        if page and self.map_canvas.mapTool() is self.map_tool_extent:
+            self.map_canvas.setMapTool(self.pan_tool)
+
+    def _extent_edits(self):
+        return self.topValueLedr, self.bottomValueLedr, self.leftValueLedr, self.rightValueLedr
 
     def _draw_on_canvas(self, *_):
         self._clear_extent_edits()
-        self.map_canvas.setMapTool(self.map_tool_extent)
+        self._set_tool(self.map_tool_extent)
+        self._say("Kéo chuột trên bản đồ để vẽ vùng tìm kiếm.")
+
+    def _area_drawn(self, extent: QgsRectangle, *_):
+        if extent.isNull() or extent.isEmpty():  # a click, not a drag
+            return
+        self.set_area_searching(extent)
+        self.search()
+
+    def _search_current_view(self, *_):
+        self.set_area_searching(self.map_canvas.extent())
+        self.search()
 
     def _clear_extent_edits(self):
-        for edit in (self.topValueLedr, self.bottomValueLedr, self.leftValueLedr, self.rightValueLedr):
+        for edit in self._extent_edits():
             edit.clear()
 
     def _clear_extent(self, *_):
         self._clear_extent_edits()
+        self._say("")
         tool = self.map_canvas.mapTool()
         if tool is not None:
             self.map_canvas.setMapTool(tool, True)
@@ -176,20 +237,15 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.leftValueLedr.setText(_g10(extent.xMinimum()))
 
     # ---------------------------------------------------------- background
-    def _background_toggled(self, *_):
-        if self.rasterTypeRbx.isChecked():
+    def _background_changed(self, *_):
+        if self.backgroundCbx.currentIndex() == 0:
             self.view_raster_map_background()
         else:
             self.view_vector_map_background()
 
     def _set_background(self, layer, color):
-        layers = self.map_canvas.layers()
-        if layers:
-            layers.pop()
-        if layer is not None:
-            layers.append(layer)
         self.map_canvas.setCanvasColor(QColor(color))
-        self.map_canvas.setLayers(layers)
+        self.map_canvas.setLayers([lyr for lyr in (self.result_layer, layer) if lyr is not None])
 
     def view_raster_map_background(self):
         self._set_background(self.background_raster, Qt.GlobalColor.black)
@@ -223,42 +279,56 @@ class MainWidget(QWidget, Ui_MainWidget):
         if int(app_settings(CATALOG_NAME).value("MapBackgroundType", 1)) == 1:
             self.view_raster_map_background()
         else:
+            self.backgroundCbx.setCurrentIndex(1)
             self.view_vector_map_background()
         self.map_canvas.zoomToFullExtent()
 
     # -------------------------------------------------------------- search
-    @staticmethod
-    def _inside(cbx) -> bool:
-        """The images inside the place only, not all that meet it."""
-        return cbx.currentIndex() != 1
+    def search(self, *_):
+        self._say("")
+        self._busy((self.search_by_area, self.search_by_country, self.search_by_region)[self.modeStack.currentIndex()])
+
+    def _search(self, place: QgsGeometry):
+        if not self.libraries:
+            self.refresh()  # tells how to begin
+            return
+        inside = not self.intersectsChk.isChecked()
+        self.show_result(file_store.search(self.db, place, inside, self.librariesCbx.currentData()))
+        if not self.result_layer.featureCount():
+            hint = " Thử bật “Lấy cả ảnh chỉ nằm một phần trong vùng”." if inside else ""
+            self._say(f"Không tìm thấy ảnh nào.{hint}")
 
     def search_by_area(self):
-        idx = self.librariesCbx.currentIndex()
-        if idx < 0:
-            return
-        id_lib = self.librariesCbx.itemData(idx)
-        edits = (self.leftValueLedr, self.topValueLedr, self.rightValueLedr, self.bottomValueLedr)
-        if any(not e.text() for e in edits):
+        texts = [e.text().strip().replace(",", ".") for e in self._extent_edits()]
+        if not any(texts):
+            self._say("Chưa có vùng tìm kiếm: bấm “Vẽ vùng trên bản đồ” hoặc “Tìm trong khung đang xem”.")
             return
         try:
-            left, top, right, bottom = (float(e.text()) for e in edits)
+            top, bottom, left, right = map(float, texts)
         except ValueError:
+            self._say("Tọa độ vùng chưa đủ hoặc không phải là số.")
             return
-        area = QgsGeometry.fromRect(QgsRectangle(left, bottom, right, top))
-        self.show_result(file_store.search(self.db, area, self._inside(self.mainSearchingTypeCbx), int(id_lib)))
+        if top <= bottom or right <= left:
+            self._say("Vùng chưa đúng: Bắc phải lớn hơn Nam, Đông phải lớn hơn Tây.")
+            return
+        self._search(QgsGeometry.fromRect(QgsRectangle(left, bottom, right, top)))
 
-    def _search_boundary(self, field: str, name: str, type_cbx):
+    def _search_boundary(self, field: str, cbx, what: str):
         """The borders are those of the background map, from which the lists were filled."""
-        expression = QgsExpression.createFieldEqualityExpression(field, name)
+        index = cbx.findText(cbx.currentText().strip(), Qt.MatchFlag.MatchFixedString)
+        if index < 0:
+            self._say(f"Không có {what} “{cbx.currentText().strip()}” trong danh sách.")
+            return
+        cbx.setCurrentIndex(index)
+        expression = QgsExpression.createFieldEqualityExpression(field, cbx.itemText(index))
         parts = [f.geometry() for f in self.background_vector.getFeatures(expression)] if self.background_vector else []
-        place = QgsGeometry.unaryUnion(parts) if parts else QgsGeometry()
-        self.show_result(file_store.search(self.db, place, self._inside(type_cbx)))
+        self._search(QgsGeometry.unaryUnion(parts) if parts else QgsGeometry())
 
     def search_by_country(self):
-        self._search_boundary("NAME", self.countryCbx.currentText(), self.countrySearchingTypeCbx)
+        self._search_boundary("NAME", self.countryCbx, "quốc gia")
 
     def search_by_region(self):
-        self._search_boundary("REGION", self.regionCbx.currentText(), self.regionSearchingTypeCbx)
+        self._search_boundary("REGION", self.regionCbx, "khu vực")
 
     def show_result(self, result: QgsVectorLayer):
         """One layer for all searches, with new records each time: the table keeps the selection of its first layer,
@@ -278,6 +348,8 @@ class MainWidget(QWidget, Ui_MainWidget):
         layers = self.map_canvas.layers()
         if layer not in layers:
             self.map_canvas.setLayers([layer, *layers])
+        self.countLbl.setText(f"Kết quả: {layer.featureCount()} ảnh")
+        self._record_changed()
 
     def set_default_style(self, layer: QgsVectorLayer):
         layer.setRenderer(QgsSingleSymbolRenderer(_fill_symbol(0.2, QColor(Qt.GlobalColor.red))))
@@ -290,8 +362,9 @@ class MainWidget(QWidget, Ui_MainWidget):
         layer.setLabelsEnabled(True)
 
     def set_rec_table(self, layer: QgsVectorLayer):
-        for i, alias in enumerate(("ID", "Đường Dẫn", "Ngày Tạo", "Tạo Độ Khung", "Hệ Tọa Độ", "Thư Viện")):
-            layer.setFieldAlias(i, alias)
+        fields = layer.fields()
+        for name, title in COLUMNS.items():
+            layer.setFieldAlias(fields.lookupField(name), title)
         # Hiển thị lên bảng kết quả
         table = self.geoDataRecTbv
         for old in (self.table_filter_model, self.attribute_table_model, self.layer_cache):
@@ -304,16 +377,38 @@ class MainWidget(QWidget, Ui_MainWidget):
         # The view keeps its own selection manager bound to the layer selection (the C++ created one
         # explicitly; that class is not exposed in PyQGIS 4).
         table.setModel(self.table_filter_model)
+        for i in range(fields.count()):
+            table.setColumnHidden(i, fields[i].name() not in COLUMNS)
+        table.selectionModel().currentRowChanged.connect(self._row_chosen)
         table.resizeColumnsToContents()
         table.horizontalHeader().setStretchLastSection(True)
 
     # ------------------------------------------------------------- records
+    def _record(self, field: str) -> str:
+        """Of the current row; "" without one."""
+        index = self.geoDataRecTbv.currentIndex()
+        if self.result_layer is None or not index.isValid():
+            return ""
+        column = self.result_layer.fields().lookupField(field)
+        return str(index.model().data(index.siblingAtColumn(column), Qt.ItemDataRole.DisplayRole) or "")
+
+    def _row_chosen(self, current, *_):
+        """A click anywhere in a row chooses it; the attribute table of QGIS wants the row number clicked."""
+        if current.isValid():
+            self.geoDataRecTbv.selectRow(current.row())
+        self._record_changed()
+
+    def _record_changed(self, *_):
+        path = self._record("filename")
+        for button in (self.gotoRecInMapViewBtn, self.showRecInExplorerBtn, self.copyRecAsTextBtn, self.clearRecSelectionBtn):
+            button.setEnabled(bool(path))
+        self.pathLbl.setText(path)
+        self.pathLbl.setToolTip(path and f"{path}\nTọa độ khung: {self._record('extent')}")
+
     def view_rec_in_map_view(self, *_):
         layer = self.result_layer
-        if layer is None or layer not in self.map_canvas.layers():
-            return
         index = self.geoDataRecTbv.currentIndex()
-        if not index.isValid():
+        if layer is None or not index.isValid():
             return
         self.geoDataRecTbv.selectRow(index.row())
         self.geoDataRecTbv.setCurrentIndex(index)
@@ -322,27 +417,28 @@ class MainWidget(QWidget, Ui_MainWidget):
         for fid in layer.selectedFeatureIds():
             extent.combineExtentWith(layer.getFeature(fid).geometry().boundingBox())
         if not extent.isNull():
+            extent.scale(1.5)  # some ground around the image
             self.map_canvas.setExtent(extent)
             self.map_canvas.refresh()
         self.geoDataRecTbv.setFocus()
 
     def show_rec_in_explorer(self, *_):
-        index = self.geoDataRecTbv.currentIndex()
-        if not index.isValid():
+        path = self._record("filename")
+        if not path:
             return
-        self.geoDataRecTbv.selectRow(index.row())
-        self.geoDataRecTbv.setCurrentIndex(index)
-        self.geoDataRecTbv.setFocus()
-        show_in_explorer(str(self.geoDataRecTbv.model().data(index.siblingAtColumn(1), Qt.ItemDataRole.DisplayRole)))
+        if Path(path).exists():
+            self._say("")
+            show_in_explorer(path)
+        else:
+            self._say(f"Ảnh không còn ở chỗ cũ: {path}")
 
     def copy_rec_as_text(self, *_):
-        index = self.geoDataRecTbv.currentIndex()
-        if not index.isValid():
-            return
-        self.geoDataRecTbv.setFocus()
-        QApplication.clipboard().setText(str(self.geoDataRecTbv.model().data(index, Qt.ItemDataRole.DisplayRole)))
-        QApplication.beep()
+        path = self._record("filename")
+        if path:
+            QApplication.clipboard().setText(path)
+            self._say("Đã sao chép đường dẫn.")
 
     def clear_rec_selection(self, *_):
         if self.result_layer is not None:
             self.result_layer.removeSelection()
+            self.geoDataRecTbv.selectionModel().clearCurrentIndex()

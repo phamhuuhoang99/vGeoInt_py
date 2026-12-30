@@ -131,29 +131,95 @@ def test_main_widget_searches(qtbot, catalog, data_dir):
     _scan(qtbot, catalog, data_dir)
     w = MainWidget()
     qtbot.addWidget(w)
-    assert w.librariesCbx.count() == 1
+    assert [w.librariesCbx.itemText(i) for i in range(w.librariesCbx.count())] == ["Tất cả thư viện", "Kho ảnh"]
     assert w.countryCbx.findText("Vietnam") >= 0
 
     w.set_area_searching(QgsRectangle(104, 20, 106, 22))
-    w.search_by_area()
-    assert w.result_layer is not None and w.result_layer.featureCount() == 2
-    assert w.geoDataRecTbv.model().rowCount() == 2
+    for library in (0, 1):
+        w.librariesCbx.setCurrentIndex(library)
+        w.searchBtn.click()
+        assert w.result_layer.featureCount() == w.geoDataRecTbv.model().rowCount() == 2
+        assert "2 ảnh" in w.countLbl.text() and not w.messageLbl.text()
 
-    w.countrySearchingTypeCbx.setCurrentIndex(1)  # all that meet it
-    w.countryCbx.setCurrentText("Vietnam")
-    w.search_by_country()
+    # images that are only partly in the area
+    w.set_area_searching(QgsRectangle(105.001, 20.79, 105.003, 20.8))
+    w.searchBtn.click()
     assert w.result_layer.featureCount() == 2
-
-    w.countryCbx.setCurrentText("Brazil")
-    w.search_by_country()
+    w.intersectsChk.setChecked(False)
+    w.searchBtn.click()
     assert w.result_layer.featureCount() == 0
+    assert "Không tìm thấy" in w.messageLbl.text() and "một phần" in w.messageLbl.text()
+    w.intersectsChk.setChecked(True)
 
-    w.regionCbx.setCurrentText("Asia")
-    w.search_by_region()
+    for button, cbx, found, empty in ((w.countryModeBtn, w.countryCbx, "vietnam", "Brazil"),
+                                      (w.regionModeBtn, w.regionCbx, "Asia", "Europe")):
+        button.click()
+        if cbx.isEditable():
+            cbx.setEditText(found)  # typed, in any case
+        else:
+            cbx.setCurrentText(found)
+        w.searchBtn.click()
+        assert w.result_layer.featureCount() == 2
+        cbx.setCurrentText(empty)
+        w.searchBtn.click()
+        assert w.result_layer.featureCount() == 0
+    w.countryModeBtn.click()
+    w.countryCbx.setEditText("Không có nước này")
+    w.searchBtn.click()
+    assert "Không có quốc gia" in w.messageLbl.text()
+
+
+def test_search_tells_what_is_missing(qtbot, catalog, data_dir):
+    from vgeoint.catalog.main_widget import MainWidget
+
+    w = MainWidget()
+    qtbot.addWidget(w)
+    assert "Chưa có thư viện" in w.messageLbl.text()
+    _scan(qtbot, catalog, data_dir)
+    w.refresh()
+    assert not w.messageLbl.text()
+    w.searchBtn.click()
+    assert "Chưa có vùng" in w.messageLbl.text()
+    for texts, said in ((("22", "20", "104", ""), "chưa đủ"), (("20", "22", "104", "106"), "Bắc phải lớn hơn")):
+        for edit, text in zip((w.topValueLedr, w.bottomValueLedr, w.leftValueLedr, w.rightValueLedr), texts):
+            edit.setText(text)
+        w.searchBtn.click()
+        assert said in w.messageLbl.text() and w.result_layer is None
+
+
+def test_draw_an_area_and_find(qtbot, catalog, data_dir):
+    from qgis.PyQt.QtCore import QPoint, Qt
+
+    from vgeoint.catalog.main_widget import MainWidget
+
+    _scan(qtbot, catalog, data_dir)
+    w = MainWidget()
+    qtbot.addWidget(w)
+    w.resize(1200, 700)
+    w.show()
+    qtbot.wait(50)
+    w.map_canvas.zoomToFullExtent()
+    w.drawOnCanvasBtn.click()
+    assert w.drawOnCanvasBtn.isChecked() and not w.panMapBtn.isChecked()
+    view, left = w.map_canvas.viewport(), Qt.MouseButton.LeftButton
+    a, b = QPoint(view.width() // 2, 5), QPoint(view.width() - 5, view.height() - 5)
+    qtbot.mousePress(view, left, pos=a)
+    qtbot.mouseMove(view, (a + b) / 2)
+    qtbot.mouseMove(view, b)
+    qtbot.mouseRelease(view, left, pos=b)
+    assert w.topValueLedr.text() and w.result_layer.featureCount() == 2  # found without another click
+    w.currentViewBtn.click()
     assert w.result_layer.featureCount() == 2
-    w.regionCbx.setCurrentText("Europe")
-    w.search_by_region()
-    assert w.result_layer.featureCount() == 0
+    high = w.modeStack.height()
+    w.countryModeBtn.click()
+    qtbot.wait(20)
+    assert w.modeStack.height() < high  # no gap under the shorter page
+    w.panMapBtn.click()
+    assert w.panMapBtn.isChecked() and not w.drawOnCanvasBtn.isChecked()
+    w.backgroundCbx.setCurrentIndex(1)
+    assert w.map_canvas.layers() == [w.result_layer, w.background_vector]
+    w.backgroundCbx.setCurrentIndex(0)
+    assert w.map_canvas.layers() == [w.result_layer, w.background_raster]
 
 
 def test_library_widget_flow(qtbot, catalog, data_dir, monkeypatch, no_modal):
@@ -199,13 +265,14 @@ def test_main_window(qtbot, catalog, no_modal):
     win = MainWindow()
     qtbot.addWidget(win)
     win.libraryPageBtn.click()
-    assert win.stackedWidget.currentWidget() is win.libraryWidget
+    assert win.stackedWidget.currentWidget() is win.libraryWidget and win.libraryPageBtn.isChecked()
     win.mainPageBtn.click()
-    assert win.stackedWidget.currentWidget() is win.mainWidget
+    assert win.stackedWidget.currentWidget() is win.mainWidget and win.mainPageBtn.isChecked()
 
 
-def test_main_widget_record_actions(qtbot, catalog, data_dir):
+def test_main_widget_record_actions(qtbot, catalog, data_dir, monkeypatch):
     from qgis.core import QgsRectangle
+    from qgis.PyQt.QtCore import Qt
     from qgis.PyQt.QtWidgets import QApplication
 
     from vgeoint.catalog.main_widget import MainWidget
@@ -217,14 +284,32 @@ def test_main_widget_record_actions(qtbot, catalog, data_dir):
     w.search_by_area()
 
     table = w.geoDataRecTbv
+    titles = [table.model().headerData(i, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole) for i in range(w.result_layer.fields().count())
+              if not table.isColumnHidden(i)]
+    assert titles == ["Số", "Tên ảnh", "Ngày tạo", "Hệ tọa độ", "Thư viện"]
+    buttons = (w.gotoRecInMapViewBtn, w.showRecInExplorerBtn, w.copyRecAsTextBtn, w.clearRecSelectionBtn)
+    assert not any(b.isEnabled() for b in buttons)
     table.setCurrentIndex(table.model().index(0, 1))
-    w.view_rec_in_map_view()
+    assert all(b.isEnabled() for b in buttons)
+    assert table.model().data(table.model().index(0, 1), Qt.ItemDataRole.DisplayRole) == "a.tif"
+    assert w.pathLbl.text().endswith("/a.tif")
+    assert len(w.result_layer.selectedFeatureIds()) == 1  # also shown on the map
+    table.doubleClicked.emit(table.currentIndex())
     assert len(w.result_layer.selectedFeatureIds()) == 1
     assert w.map_canvas.extent().width() < 1  # zoomed to one footprint
-    w.copy_rec_as_text()
-    assert QApplication.clipboard().text().endswith(".tif")
-    w.clear_rec_selection()
-    assert not w.result_layer.selectedFeatureIds()
+    w.copyRecAsTextBtn.click()
+    assert QApplication.clipboard().text() == w.pathLbl.text()
+
+    opened = []
+    monkeypatch.setattr("vgeoint.catalog.main_widget.show_in_explorer", opened.append)
+    w.showRecInExplorerBtn.click()
+    assert opened == [w.pathLbl.text()]
+    (data_dir / "a.tif").unlink()
+    w.showRecInExplorerBtn.click()
+    assert len(opened) == 1 and "không còn" in w.messageLbl.text()
+
+    w.clearRecSelectionBtn.click()
+    assert not w.result_layer.selectedFeatureIds() and not any(b.isEnabled() for b in buttons)
 
 
 def test_repeated_searches(qtbot, catalog, data_dir):
