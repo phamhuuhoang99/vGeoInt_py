@@ -1,8 +1,8 @@
-"""Tests for the vGeoEngine core: defines, entities, dialogs, account/database/object-table widgets, main window."""
+"""Tests for the vGeoEngine core: defines, entities, dialogs, database/object-table widgets, main window."""
 
 import pytest
 
-from vgeoint.engine.defines import ADMIN, USER, blue, green, ido2id, make_ido, md5_hex, red
+from vgeoint.engine.defines import ADMIN, USER, blue, green, ido2id, make_ido, red
 
 
 # ------------------------------------------------------------------------------------------- defines
@@ -15,7 +15,6 @@ def test_defines():
     assert green("a") == "<font color='green'>a</font>"
     assert blue("a") == "<font color='blue'>a</font>"
     assert red("a") == "<font color='red'>a</font>"
-    assert md5_hex("abc") == "900150983cd24fb0d6963f7d28e17f72"
 
 
 # ------------------------------------------------------------------------------------------ entities
@@ -204,160 +203,12 @@ def test_setting_dialog(qgis_app, qtbot):
     assert DriveSearching.drive_label() == drives[0]
 
 
-# ------------------------------------------------------------------------------------------ accounts
-def _add_account(db, name, password, permission):
-    from vgeoint.engine.entities import exec_query
-
-    query = exec_query(db, "select func_them_taikhoan(?::varchar, ?::varchar, ?::int)", name, md5_hex(password), permission)
-    assert query is not None and query.next()
-
-
-def _check_login(db, name, password) -> int:
-    from vgeoint.engine.entities import exec_query
-
-    query = exec_query(db, "select func_kiemtra_dangnhap(?::varchar, ?::varchar)", name, md5_hex(password))
-    query.next()
-    return int(query.value(0))
-
-
-def _remove_account(db, name):
-    from vgeoint.engine.entities import exec_query
-
-    exec_query(db, "select func_xoa_taikhoan(?::varchar)", name)
-
-
-def test_login_dialog(qgis_app, qtbot):
-    from vgeoint.engine.login_dialog import LoginDialog
-
-    dlg = LoginDialog()
-    qtbot.addWidget(dlg)
-    dlg.accountLed.setText("admin")
-    dlg.passwordLed.setText("secret'")
-    with qtbot.waitSignal(dlg.login) as blocker:
-        dlg.loginBtn.click()
-    assert blocker.args == ["admin", "secret'"]
-    dlg.set_notice(red("x"))
-    assert dlg.noticeLbl.text() == red("x")
-    dlg.show()
-    with qtbot.waitSignal(dlg.rejected):
-        dlg.cancelBtn.click()
-
-
-def test_change_password_dialog(engine, qtbot):
-    from vgeoint.engine.change_password_dialog import ChangePasswordDialog
-
-    _add_account(engine, "o'brien", "oldpass1", USER)
-    try:
-        dlg = ChangePasswordDialog()
-        qtbot.addWidget(dlg)
-        dlg.set_account("o'brien")
-        dlg.passwordLed.setText("oldpass1")
-        dlg.newPasswordLed.setText("short")
-        dlg.repasswordLed.setText("short")
-        dlg.applyBtn.click()
-        assert dlg.userNoticeLbl.text() == red("Mật khẩu mới phải dài hơn 6 kí tự")
-        dlg.newPasswordLed.setText("newpass1")
-        dlg.repasswordLed.setText("newpass2")
-        dlg.applyBtn.click()
-        assert dlg.userNoticeLbl.text() == red("Mật khẩu mới nhập không giống nhau")
-        dlg.repasswordLed.setText("newpass1")
-        dlg.passwordLed.setText("wrong")
-        dlg.applyBtn.click()
-        assert dlg.userNoticeLbl.text() == red("Mật khẩu cũ không đúng")
-        assert _check_login(engine, "o'brien", "oldpass1") == USER
-
-        dlg.passwordLed.setText("oldpass1")
-        dlg.applyBtn.click()
-        assert dlg.userNoticeLbl.text() == green("Đổi mật khẩu thành công")
-        assert _check_login(engine, "o'brien", "newpass1") == USER
-        assert _check_login(engine, "o'brien", "oldpass1") == -1
-    finally:
-        _remove_account(engine, "o'brien")
-
-
 def _rows(table):
     return [(table.item(r, 0).text(), table.item(r, 1).text()) for r in range(table.rowCount())]
 
 
 def _names(table):
     return [r[0] for r in _rows(table)]
-
-
-def test_account_widget(engine, qtbot, no_modal):
-    from vgeoint.engine.account_widget import AccountWidget
-
-    w = AccountWidget()
-    qtbot.addWidget(w)
-    assert ("admin", "Quản trị") in _rows(w.tableWidget)
-    assert ("user", "Người dùng") in _rows(w.tableWidget)
-    assert not w.adminAccountLed.isEnabled()
-
-    # add
-    w.addBtn.click()
-    assert w.adminAccountLed.isEnabled() and not w.adminPasswordLed.isHidden()
-    w.adminAccountLed.setText("abc")
-    w.adminApplyBtn.click()
-    assert w.adminNoticeLbl.text() == red("Tên tài khoản phải lớn hơn 4 kí tự")
-    w.adminAccountLed.setText("d'artagnan")
-    w.adminPasswordLed.setText("12345")
-    w.adminApplyBtn.click()
-    assert w.adminNoticeLbl.text() == red("Mật khẩu phải dài hơn 6 kí tự")
-    w.adminPasswordLed.setText("musket1")
-    w.adminRepasswordLed.setText("musket2")
-    w.adminApplyBtn.click()
-    assert w.adminNoticeLbl.text() == red("Mật khẩu nhập không giống nhau")
-    w.adminRepasswordLed.setText("musket1")
-    w.adminPermissionCbx.setCurrentIndex(1)
-    w.adminApplyBtn.click()
-    try:
-        assert w.adminNoticeLbl.text() == green("Thêm tài khoản thành công")
-        assert ("d'artagnan", "Quản trị") in _rows(w.tableWidget)
-        assert _check_login(engine, "d'artagnan", "musket1") == ADMIN
-        assert w.action == w.NONE and not w.adminAccountLed.isEnabled()
-
-        # duplicate
-        w.addBtn.click()
-        w.adminAccountLed.setText("admin")
-        w.adminPasswordLed.setText("whatever")
-        w.adminRepasswordLed.setText("whatever")
-        w.adminApplyBtn.click()
-        assert w.adminNoticeLbl.text() == red("Tài khoản đã bị trùng")
-        w.adminCancelBtn.click()
-        assert w.adminNoticeLbl.text() == "" and w.action == w.NONE
-
-        # edit: permission only, then permission + password
-        w.tableWidget.setCurrentCell(_names(w.tableWidget).index("d'artagnan"), 0)
-        w.editBtn.click()
-        assert w.adminAccountLed.text() == "d'artagnan" and w.adminPermissionCbx.currentIndex() == 1
-        assert not w.adminPasswordChbx.isHidden() and w.adminPasswordLed.isHidden()
-        w.adminPermissionCbx.setCurrentIndex(0)
-        w.adminApplyBtn.click()
-        assert w.adminNoticeLbl.text() == green("Cập nhật tài khoản thành công")
-        assert _check_login(engine, "d'artagnan", "musket1") == USER
-
-        w.tableWidget.setCurrentCell(_names(w.tableWidget).index("d'artagnan"), 0)
-        w.editBtn.click()
-        w.adminPasswordChbx.setChecked(True)
-        assert not w.adminPasswordLed.isHidden()
-        w.adminPasswordLed.setText("athos12")
-        w.adminRepasswordLed.setText("athos13")
-        w.adminApplyBtn.click()
-        assert w.adminNoticeLbl.text() == red("Mật khẩu mới nhập không giống nhau")
-        w.adminRepasswordLed.setText("athos12")
-        w.adminApplyBtn.click()
-        assert _check_login(engine, "d'artagnan", "athos12") == USER
-
-        # double click fills the form
-        w.tableWidget.cellDoubleClicked.emit(_names(w.tableWidget).index("admin"), 0)
-        assert w.adminAccountLed.text() == "admin" and w.adminPermissionCbx.currentIndex() == 1
-
-        # remove
-        w.tableWidget.setCurrentCell(_names(w.tableWidget).index("d'artagnan"), 0)
-        w.removeBtn.click()
-        assert "d'artagnan" not in _names(w.tableWidget)
-        assert _check_login(engine, "d'artagnan", "athos12") == -1
-    finally:
-        _remove_account(engine, "d'artagnan")
 
 
 # -------------------------------------------------------------------------------------- object table
@@ -547,62 +398,23 @@ def main_window(engine, qtbot, no_modal):
 
     w = MainWindow()
     qtbot.addWidget(w)
-    yield w
-    w.login_dlg.close()
+    return w
 
 
-def test_main_window_login(main_window, engine):
-    from vgeoint.engine.change_password_dialog import ChangePasswordDialog
+def test_main_window_opens_without_asking(main_window):
+    from qgis.PyQt.QtWidgets import QApplication, QDialog
 
     w = main_window
     w.show()
-    assert w.login_dlg.isVisible()
     assert w.stackedWidget.currentWidget() is w.searchingPage
-    w.login("admin", "wrong")
-    assert w.login_dlg.noticeLbl.text() == red("Sai tên đăng nhập hoặc mật khẩu")
-    assert w.login_dlg.isVisible() and w.permission == -1
-
-    _add_account(engine, "tester'", "tester1", USER)
-    try:
-        w.login_dlg.accountLed.setText("tester'")
-        w.login_dlg.passwordLed.setText("tester1")
-        w.login_dlg.loginBtn.click()
-        assert w.permission == USER and w.account == "tester'"
-        assert not w.login_dlg.isVisible() and w.isVisible()  # rejected no longer closes the window
-        assert w.databaseBtn.isHidden()
-
-        w.accountBtn.click()  # a user can only change the password
-        dlg = w.findChild(ChangePasswordDialog)
-        assert dlg is not None and dlg.accountLed.text() == "tester'"
-        dlg.close()
-    finally:
-        _remove_account(engine, "tester'")
-
-
-def test_main_window_cancel_login_closes(main_window, qtbot):
-    w = main_window
-    w.show()
-    w.login_dlg.cancelBtn.click()
-    assert not w.isVisible()
-
-
-def test_main_window_admin_pages(main_window, engine):
-    w = main_window
-    _add_account(engine, "boss'", "boss123", ADMIN)
-    try:
-        w.login("boss'", "boss123")
-        assert w.permission == ADMIN and not w.databaseBtn.isHidden()
-        w.accountBtn.click()
-        assert w.stackedWidget.currentWidget() is w.accountPage
-        w.databaseBtn.click()
-        assert w.stackedWidget.currentWidget() is w.databasePage
-        for btn, code in ((w.tankBtn, "XET"), (w.rocketBtn, "TTL"), (w.shipBtn, "TAU"), (w.aircraftBtn, "MBA")):
-            btn.click()
-            assert w.stackedWidget.currentWidget() is w.searchingPage
-            assert w.objectTable._code == code
-        w.infoBtn.click()
-    finally:
-        _remove_account(engine, "boss'")
+    assert not [d for d in QApplication.topLevelWidgets() if isinstance(d, QDialog) and d.isVisible()]
+    w.databaseBtn.click()
+    assert w.stackedWidget.currentWidget() is w.databasePage and not w.databaseWidget.gAddBtn.isHidden()
+    for btn, code in ((w.tankBtn, "XET"), (w.rocketBtn, "TTL"), (w.shipBtn, "TAU"), (w.aircraftBtn, "MBA")):
+        btn.click()
+        assert w.stackedWidget.currentWidget() is w.searchingPage
+        assert w.objectTable._code == code
+    w.infoBtn.click()
 
 
 def test_main_window_settings(main_window, qtbot):
@@ -622,4 +434,3 @@ def test_main_window_settings(main_window, qtbot):
     w2 = MainWindow()
     qtbot.addWidget(w2)
     assert w2.mainSplitter.saveState() == s.value("MainSplitter/State") == w.mainSplitter.saveState()
-    w2.login_dlg.close()

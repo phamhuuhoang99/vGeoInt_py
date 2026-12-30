@@ -1,6 +1,6 @@
 [workspace]
 name = "vgeoint"
-version = "0.2.1"
+version = "0.2.2"
 description = "vGeoInt — GIS desktop suite (PyQGIS rewrite)"
 channels = ["conda-forge"]
 # Two platforms: "win-64" for the GUI environments, "win-64-cuda" (the CUDA 12 virtual package) so that the
@@ -14,7 +14,6 @@ python = "3.14.*"
 qgis = ">=4.2,<4.3"
 opencv = "*"
 numpy = "*"
-psycopg = "*"
 
 [pypi-dependencies]
 vgeoint = { path = ".", editable = true }
@@ -25,8 +24,6 @@ catalog = "python -m vgeoint.catalog"
 engine = "python -m vgeoint.engine"
 build-resources = "python tools/build_resources.py"
 check-env = { cmd = "python tools/check_env.py", depends-on = ["build-resources"] }
-db-up = "python tools/db_docker.py up"
-db-down = "python tools/db_docker.py down"
 
 # ---------------------------------------------------------------- tests
 [feature.gui]

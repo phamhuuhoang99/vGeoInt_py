@@ -12,7 +12,6 @@ from qgis.PyQt.QtSql import QSqlDatabase
 from vgeoint.catalog import context
 from vgeoint.catalog.geo_info_reader import GeoInfoReader
 from vgeoint.catalog.models import DirectoryModel, GeoData, GeoDataModel, Library
-from vgeoint.common.database import DbConfig
 
 SCANNER_CONNECTION = "vgeocatalog_scanner"
 
@@ -21,9 +20,9 @@ class ScannerThread(QThread):
     report = pyqtSignal(str, bool)
     finished_scanning = pyqtSignal(str)
 
-    def __init__(self, config: DbConfig, parent=None):
+    def __init__(self, path: str, parent=None):
         super().__init__(parent)
-        self.config = config
+        self.path = path
         self.library = Library()
         self._stop = threading.Event()
 
@@ -37,7 +36,7 @@ class ScannerThread(QThread):
     def run(self):
         # A connection belongs to the thread that created it: use a fresh name for every run.
         connection = f"{SCANNER_CONNECTION}_{threading.get_ident()}"
-        db = context.open_connection(self.config, connection)
+        db = context.open_connection(self.path, connection)
         directory_model = DirectoryModel(db)
         geo_data_model = GeoDataModel(db)
         reader = GeoInfoReader()

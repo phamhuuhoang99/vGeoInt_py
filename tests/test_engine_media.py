@@ -1,4 +1,4 @@
-"""vGeoEngine media input/viewer, attribute and searching widgets (real PostgreSQL via Docker for DB tests)."""
+"""vGeoEngine media input/viewer, attribute and searching widgets."""
 
 import itertools
 from pathlib import Path
@@ -41,7 +41,7 @@ def _seed_object(db, group: str, code: str, with_class: bool = True) -> tuple[st
     from vgeoint.engine.defines import make_ido
     from vgeoint.engine.entities import BClass, BObjectAbstract, BType, exec_query
 
-    q = exec_query(db, "select func_layid_nhomdoituong(?::text)", group)
+    q = exec_query(db, "func_layid_nhomdoituong", group)
     assert q is not None and q.next()
     id_group = int(q.value(0))
     if with_class:
@@ -55,7 +55,7 @@ def _seed_object(db, group: str, code: str, with_class: bool = True) -> tuple[st
         ido_phl = make_ido("GRP", id_group)
     name = _unique("Obj")
     BObjectAbstract.add(db, name, ido_phl)
-    q = exec_query(db, "select func_layid_doituong(?::text, ?::varchar)", name, ido_phl)
+    q = exec_query(db, "func_layid_doituong", name, ido_phl)
     assert q is not None and q.next()
     return make_ido(code, int(q.value(0))), name, ido_phl
 
@@ -210,7 +210,7 @@ def test_object_searching_where_str(qgis_app, qtbot):
     a = AircraftSearchingWidget()
     qtbot.addWidget(a)
     assert a.tenChb.isChecked()  # mặc định trong .ui
-    assert a.get_where_str() == (False, "(tbl_doituong.ten ilike '%%')")
+    assert a.get_where_str() == (False, "(tbl_doituong.ten regexp '(?is)')")
     a.tenChb.setChecked(False)
     assert a.get_where_str() == (True, "")
     a.tenChb.setChecked(True)
@@ -223,9 +223,9 @@ def test_object_searching_where_str(qgis_app, qtbot):
     ok, where = a.get_where_str()
     assert ok
     assert where == (
-        "(tbl_doituong.ten ilike '%Su''30%')"
+        "(tbl_doituong.ten regexp '(?is)Su''30')"
         " and (1899.5 <= tbl_maybay.vmax and tbl_maybay.vmax <= 2100.5)"
-        " and (tbl_maybay.nuoc_sanxuat ilike '%Nga%')"
+        " and (tbl_maybay.nuoc_sanxuat regexp '(?is)Nga')"
     )
     a.vmaxLed.setText("20.5")  # QString::toInt fails on decimals
     assert a.get_where_str()[0] is False
@@ -243,7 +243,7 @@ def test_object_searching_where_str(qgis_app, qtbot):
     s.nuocSoHuuLed.setText("VN")
     assert s.get_where_str() == (
         True,
-        "(1 <= tbl_tauthuyen.chanvit and tbl_tauthuyen.chanvit <= 3) and (tbl_tauthuyen.nuocsohuu ilike '%VN%')",
+        "(1 <= tbl_tauthuyen.chanvit and tbl_tauthuyen.chanvit <= 3) and (tbl_tauthuyen.nuocsohuu regexp '(?is)VN')",
     )
 
     t = TankSearchingWidget()

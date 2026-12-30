@@ -5,16 +5,12 @@ import re
 from qgis.PyQt.QtWidgets import QWidget
 
 from vgeoint.common.ui import load_ui_class
+from vgeoint.engine.file_store import like
 
 _INT = re.compile(r"\s*[+-]?\d+\s*")
 
-# Field kinds: TEXT -> "<column> ilike '%text%'"; NUM -> "min <= <column> and <column> <= max"
+# Field kinds: TEXT -> the text is somewhere in the column; NUM -> "min <= <column> and <column> <= max"
 TEXT, NUM = "text", "num"
-
-
-def _quote(text: str) -> str:
-    """Escape a value placed inside a single-quoted SQL literal (the C++ concatenated it raw)."""
-    return text.replace("'", "''")
 
 
 def _to_int(text: str) -> int | None:
@@ -44,7 +40,7 @@ class _ObjectSearchingWidget(QWidget):
             text = getattr(self, led).text().strip()
             if kind == TEXT:
                 passed &= bool(text)
-                where_str = make_where_str(where_str, f"{column} ilike '%{_quote(text)}%'")
+                where_str = make_where_str(where_str, like(column, text))
             else:
                 value = _to_int(text)
                 passed &= value is not None

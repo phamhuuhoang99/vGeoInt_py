@@ -1,10 +1,11 @@
-"""Where vGeoCatalog and vGeoEngine keep their data: one SQLite file, which needs no server and no installation, or the
-PostgreSQL server of the C++ apps."""
+"""Where vGeoCatalog and vGeoEngine keep their data: one SQLite file each, which needs no server and no installation (the
+C++ apps had PostgreSQL)."""
 
 import logging
-from collections.abc import Callable
+import os
 from dataclasses import dataclass
 from pathlib import Path
+from shutil import copyfile
 from sqlite3 import Error as SqliteError
 from sqlite3 import connect
 
@@ -12,25 +13,11 @@ from qgis.PyQt.QtCore import QStandardPaths
 from qgis.PyQt.QtSql import QSqlDatabase, QSqlQuery
 from qgis.PyQt.QtWidgets import QMessageBox, QWidget
 
-from vgeoint.common.database import (
-    FILE,
-    DbConfig,
-    db_config,
-    open_database,
-    open_database_interactive,
-    save_config,
-)
+from vgeoint.common.paths import RESOURCES_DIR
 
 log = logging.getLogger(__name__)
 DRIVER = "QSQLITE"
-
-
-class CopyError(Exception):
-    pass
-
-
-def is_file(db: QSqlDatabase) -> bool:
-    return db.driverName() == DRIVER
+GIVEN_DIR = RESOURCES_DIR / "database"  # the files that come with the program
 
 
 def default_path(name: str) -> str:
@@ -38,71 +25,40 @@ def default_path(name: str) -> str:
     return str(Path(documents) / "vGeoInt" / name)
 
 
-def run(db: QSqlDatabase, sql: str, *values) -> QSqlQuery:
-    query = QSqlQuery(db)
-    query.prepare(sql)
-    for v in values:
-        query.addBindValue(v)
-    if not query.exec():
-        raise CopyError(query.lastError().text())
-    return query
-
-
 @dataclass
 class Storage:
     app_name: str
-    server_db: str  # name of the database on a server
     connection: str  # of the GUI thread
     file_name: str
     tables: set[str]  # by which a file is known
-    make: Callable[[object], None]  # writes the tables into a new file, given a sqlite3 connection
     what: str  # in messages
-    copy_from: Callable[[QSqlDatabase, QSqlDatabase], str]  # server, file; returns what was copied, raises CopyError
-    copy_note: str
-    copy_replaces: bool = False  # what the file holds
-    _config: DbConfig | None = None
+    _path: str = ""
 
-    # ------------------------------------------------------------------ choice
-    def config(self) -> DbConfig:
-        if self._config is None:
-            self._config = db_config(self.app_name, self.server_db, FILE, default_path(self.file_name))
-        return self._config
-
-    def use(self, config: DbConfig):
-        """Another place, from now on."""
-        self.reset()
-        save_config(self.app_name, config)
+    def path(self) -> str:
+        """In Documents, for the user to write in and to copy; VGEOINT_DB_PATH for tests."""
+        if not self._path:
+            self._path = os.environ.get("VGEOINT_DB_PATH") or default_path(self.file_name)
+        return self._path
 
     def reset(self):
-        """Forget the cached configuration and close the connection."""
-        self._config = None
-        for name in (self.connection, self.connection + "_file"):
-            if QSqlDatabase.contains(name):
-                QSqlDatabase.database(name, False).close()
+        """Forget the path and close the connection."""
+        self._path = ""
+        if QSqlDatabase.contains(self.connection):
+            QSqlDatabase.database(self.connection, False).close()
 
     # -------------------------------------------------------------- connection
     def database(self, parent: QWidget | None = None) -> QSqlDatabase:
-        """The shared connection of the GUI thread. With a parent, a failure is told and a password asked for."""
-        # A connection keeps its driver: another name for the file
-        name = self.connection + ("_file" if self.config().kind == FILE else "")
-        if QSqlDatabase.contains(name):
-            db = QSqlDatabase.database(name, False)
+        """The shared connection of the GUI thread. With a parent, a failure is told."""
+        if QSqlDatabase.contains(self.connection):
+            db = QSqlDatabase.database(self.connection, False)
             if db.isOpen():
                 return db
-        if self.config().kind != FILE:
-            db, self._config = open_database_interactive(parent, self.app_name, self.config(), name)
-            return db
-        path = self.config().path
-        db = self.open_file(path, name)
+        path = self.path()
+        db = self.open_file(path, self.connection)
         if not db.isOpen() and parent is not None:
             why = self.problem_of(path) or "Không ghi được vào tệp hoặc thư mục này."
-            QMessageBox.warning(parent, self.app_name, f"Không mở được {self.what}:\n{path}\n\n{why}\n\n"
-                                                       "Bấm “Nơi lưu” để chọn tệp khác.")
+            QMessageBox.warning(parent, self.app_name, f"Không mở được {self.what}:\n{path}\n\n{why}")
         return db
-
-    def open_connection(self, config: DbConfig, name: str) -> QSqlDatabase:
-        """For another thread, which needs a connection and a name of its own."""
-        return self.open_file(config.path, name) if config.kind == FILE else open_database(config, name)
 
     # -------------------------------------------------------------------- file
     def problem_of(self, path: str) -> str:
@@ -126,21 +82,19 @@ class Storage:
         return "" if self.tables <= found else f"Tệp này là của phần mềm khác, không phải {self.what} {self.app_name}."
 
     def _make_file(self, path: str) -> bool:
-        db = None
+        """The file that came with the program, copied whole or not at all."""
+        part = Path(f"{path}.{os.getpid()}.part")
         try:
-            db = connect(path, isolation_level=None)
-            db.execute("begin")
-            self.make(db)
-            db.execute("commit")
+            copyfile(GIVEN_DIR / self.file_name, part)
+            os.replace(part, path)
             return True
-        except (OSError, SqliteError, ValueError) as e:  # a read-only folder, a full disk; nothing half made stays
+        except OSError as e:  # a read-only folder, a full disk
             log.error("%s: %s", path, e)
+            part.unlink(missing_ok=True)
             return False
-        finally:
-            if db is not None:
-                db.close()
 
     def open_file(self, path: str, name: str) -> QSqlDatabase:
+        """Open (or reuse) a named connection, making the file if needed. Each thread needs its own name."""
         if QSqlDatabase.contains(name):
             db = QSqlDatabase.database(name, False)
         else:

@@ -13,7 +13,7 @@ UI_FILES = sorted(f"{p.parent.name}/{p.stem}" for p in UI_DIR.glob("*/*.ui"))
 
 
 def test_ui_count():
-    assert len(UI_FILES) == 56
+    assert len(UI_FILES) == 53
 
 
 @pytest.mark.parametrize("ui", UI_FILES)

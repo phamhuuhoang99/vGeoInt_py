@@ -86,77 +86,19 @@ Phần AI chạy trong môi trường riêng (PyTorch, ultralytics... vài GB):
 pixi install -e ai
 ```
 
-### 5. Cơ sở dữ liệu cho vGeoCatalog / vGeoEngine (tuỳ chọn)
+### 5. Dữ liệu của vGeoCatalog / vGeoEngine
 
-Không phần mềm nào cần cài database. Mặc định dữ liệu nằm trong tệp SQLite ở `Documents\vGeoInt`:
-**vGeoCatalog** dùng `kho_anh.sqlite`, **vGeoEngine** dùng `doi_tuong.sqlite` (tệp mới có sẵn dữ liệu của bộ cài cũ:
-nhóm/loại/kiểu, đối tượng, ảnh nhỏ, tài khoản). Nút **Nơi lưu** (vGeoEngine: có cả ở ô đăng nhập) để chọn tệp khác,
-chép dữ liệu từ PostgreSQL vào tệp, hoặc dùng máy chủ PostgreSQL khi nhiều máy dùng chung. Biến môi trường:
-`VGEOINT_DB_KIND=postgres` hoặc `sqlite`, `VGEOINT_DB_PATH`.
+Không cần cài database. Dữ liệu nằm trong tệp SQLite ở `Documents\vGeoInt`, người dùng không phải chọn gì. Hai tệp có sẵn
+(`resources\database`) đi kèm bộ cài, lần chạy đầu được chép sang đó; cài bản mới hay gỡ cài đặt không đụng tới:
 
-- Chép vào vGeoEngine **thay** toàn bộ dữ liệu của tệp; chép vào vGeoCatalog thì gộp thêm.
-- Tệp không mã hóa: ai chép được tệp thì đọc được, ô đăng nhập của vGeoEngine không bảo vệ tệp.
+- **vGeoCatalog**: `kho_anh.sqlite`.
+- **vGeoEngine**: `doi_tuong.sqlite`. Có sẵn dữ liệu của bộ cài cũ:
+  nhóm/loại/kiểu đối tượng, 17 đối tượng, 438 ảnh nhỏ, 28 video, 164 tài liệu.
+  Mở thẳng, không cần đăng nhập. Muốn mở ảnh/video/tài liệu gốc thì cần thư mục `vGeoInt_DB` của bộ cài cũ.
 
-Phần dưới chỉ cần khi muốn dùng máy chủ PostgreSQL.
+Đưa sang máy khác thì chép tệp. Không để nhiều máy cùng ghi vào một tệp. Tệp không mã hóa: ai chép được tệp thì đọc được.
 
-**Cách 1 (khuyên dùng): Docker.** Cài [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-(`winget install --id Docker.DockerDesktop -e`), mở Docker Desktop, rồi trong thư mục `vGeoInt_py`:
-
-```powershell
-pixi run db-up      # lần đầu: tạo mật khẩu ngẫu nhiên trong .env, tải image postgis/postgis:16-3.4,
-                    # tạo database vGeoCatalog + vGeoEngine có sẵn dữ liệu (~1 phút)
-pixi run catalog
-pixi run engine
-pixi run db-down    # dừng server (dữ liệu vẫn giữ trong volume vgeoint-pgdata)
-```
-
-- Server chạy ở `127.0.0.1:5432`, container `vgeoint-postgis`, tự khởi động lại cùng Docker Desktop.
-  Cổng 5432 đã bị chiếm (đang cài PostgreSQL khác) thì thêm `VGEOINT_DB_PORT=5433` vào `.env` trước khi
-  `pixi run db-up`.
-- App đọc mật khẩu từ `.env` (không có trong git) nên không hỏi mật khẩu. Không xoá file này khi còn dùng
-  volume cũ.
-- Xoá hẳn dữ liệu để tạo lại từ `sql\`: `docker compose down -v` rồi `pixi run db-up`.
-- Hai database được nạp từ bản dump của bộ cài cũ:
-  - `vGeoCatalog` ← `sql\catalog\init_vgeocatalog.sql`: 2 thư viện, 13 ảnh đã quét, bản đồ nước/vùng.
-    Đường dẫn ảnh là đường dẫn trên máy cũ (`D:/...`): quét lại thư mục trong vGeoCatalog nếu khác máy.
-  - `vGeoEngine` ← `sql\engine\init_vgeoengine.sql`: nhóm/loại/kiểu đối tượng, máy bay, tàu, xe tăng,
-    tên lửa, 438 ảnh, 28 video, 164 tài liệu, tài khoản `admin` và `user`. Đường dẫn media có dạng
-    `vGeoInt_DB/...` nên cần thư mục `vGeoInt_DB` của bộ cài cũ để mở ảnh/video/tài liệu gốc (ảnh thu nhỏ
-    đã nằm sẵn trong database).
-- Các script `sql\catalog\*.sql`, `sql\engine\*.sql` khác là schema rỗng (dùng cho test và cách 2).
-
-**Cách 2: cài PostgreSQL trực tiếp.**
-
-1. Cài PostgreSQL (https://www.postgresql.org/download/windows/), trong Stack Builder chọn thêm
-   **PostGIS**. Nhớ mật khẩu user `postgres`.
-2. Tạo 2 database từ các script trong `sql\` (PowerShell, trong thư mục `vGeoInt_py`; sửa số phiên bản
-   trong đường dẫn `bin` cho đúng):
-
-   ```powershell
-   $env:Path += ";C:\Program Files\PostgreSQL\16\bin"
-   $env:PGPASSWORD = "<mật khẩu postgres>"
-   $env:PGCLIENTENCODING = "utf-8"
-
-   createdb -U postgres vGeoCatalog
-   foreach ($f in "command", "Countries", "Regions") { psql -U postgres -d vGeoCatalog -q -f "sql\catalog\$f.sql" }
-
-   createdb -U postgres vGeoEngine
-   foreach ($f in "Group", "Class", "Type", "Object", "Note", "Image", "ImageDetail", "Video", "VideoDetail",
-                  "Document", "DocumentDetail", "Account", "Aircraft", "Ship", "Tank", "Rocket") {
-       psql -U postgres -d vGeoEngine -q -f "sql\engine\$f.sql"
-   }
-   ```
-
-3. Chạy `pixi run catalog` / `pixi run engine`: lần đầu app hỏi mật khẩu database và lưu lại.
-
-vGeoEngine có sẵn tài khoản `admin` (mật khẩu như app cũ).
-
-Thứ tự app lấy thông tin kết nối: biến môi trường `VGEOINT_DB_HOST`, `VGEOINT_DB_PORT`, `VGEOINT_DB_NAME`,
-`VGEOINT_DB_USER`, `VGEOINT_DB_PASSWORD` → mật khẩu đã nhập trong app → file `.env` → mặc định
-(`localhost:5432`, user `postgres`).
-
-Test database (`pixi run test`) tự dựng PostGIS trong **Docker** (`postgis/postgis:16-3.4`); không có
-Docker Desktop thì các test đó bị bỏ qua.
+Bản cũ dùng PostgreSQL: commit `eb194a9` là bản cuối chép được dữ liệu từ PostgreSQL sang tệp.
 
 ### Lỗi thường gặp
 
@@ -171,7 +113,6 @@ Docker Desktop thì các test đó bị bỏ qua.
 - `src/vgeoint/ai/scripts`: các script AI (chạy subprocess)
 - `ui/`: file Qt Designer gốc, dùng lại nguyên vẹn
 - `resources/`: icon/ảnh, `.qrc` được compile thành `.rcc` lúc chạy (`pixi run build-resources`)
-- `sql/`: script PostgreSQL
 
 ## Môi trường AI
 

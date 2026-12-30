@@ -12,36 +12,23 @@ from qgis.PyQt.QtCore import QBuffer, QByteArray, QIODevice, Qt
 from qgis.PyQt.QtGui import QImage
 from qgis.PyQt.QtSql import QSqlDatabase, QSqlQuery
 
-from vgeoint.common.storage import is_file
 from vgeoint.engine import file_store
 from vgeoint.engine.defines import make_ido
 
 log = logging.getLogger(__name__)
 
 
-def exec_query(db: QSqlDatabase, sql: str, *values) -> QSqlQuery | None:
-    """Prepare `sql` (with ? placeholders), bind `values` in order and execute; None (logged) on failure."""
-    if is_file(db):
-        query = file_store.call(db, sql, values)
-        if query is not None:
-            if query.isActive():
-                return query
-            log.warning("%s: %s", sql, query.lastError().text())
-            return None
-    query = QSqlQuery(db)
-    if not query.prepare(sql):
-        log.warning("%s: %s", sql, query.lastError().text())
-        return None
-    for v in values:
-        query.addBindValue(v)
-    if not query.exec():
-        log.warning("%s: %s", sql, query.lastError().text())
-        return None
-    return query
+def exec_query(db: QSqlDatabase, function: str, *values) -> QSqlQuery | None:
+    """Run a function of file_store with `values`; None (logged) on failure."""
+    query = file_store.call(db, function, values)
+    if query.isActive():
+        return query
+    log.warning("%s: %s", function, query.lastError().text())
+    return None
 
 
-def _scalar(db: QSqlDatabase, sql: str, *values):
-    query = exec_query(db, sql, *values)
+def _scalar(db: QSqlDatabase, function: str, *values):
+    query = exec_query(db, function, *values)
     if query is not None and query.next():
         return query.value(0)
     return None
@@ -206,31 +193,31 @@ class BObjectAbstract:
         self._documents = documents
 
     def _get_images(self, db: QSqlDatabase, ido: str) -> list[Image]:
-        query = exec_query(db, "select * from func_lay_dshinhanh(?::varchar)", ido)
+        query = exec_query(db, "func_lay_dshinhanh", ido)
         images = []
         while query is not None and query.next():
             images.append(Image(int(query.value(0)), _str(query.value(1)), _str(query.value(2))))
         return images
 
     def _get_videos(self, db: QSqlDatabase, ido: str) -> list[Video]:
-        query = exec_query(db, "select * from func_lay_dsvideo(?::varchar)", ido)
+        query = exec_query(db, "func_lay_dsvideo", ido)
         videos = []
         while query is not None and query.next():
             videos.append(Video(int(query.value(0)), _str(query.value(1)), _str(query.value(2))))
         return videos
 
     def _get_documents(self, db: QSqlDatabase, ido: str) -> list[Document]:
-        query = exec_query(db, "select * from func_lay_dstailieu(?::varchar)", ido)
+        query = exec_query(db, "func_lay_dstailieu", ido)
         documents = []
         while query is not None and query.next():
             documents.append(Document(int(query.value(0)), _str(query.value(1))))
         return documents
 
     def _get_note(self, db: QSqlDatabase, ido: str) -> str:
-        return _str(_scalar(db, "select func_lay_ghichu(?::varchar)", ido))
+        return _str(_scalar(db, "func_lay_ghichu", ido))
 
     def _get_name(self, db: QSqlDatabase, ido: str) -> str:
-        return _str(_scalar(db, "select func_lay_ten(?::varchar)", ido))
+        return _str(_scalar(db, "func_lay_ten", ido))
 
     def update_from_ido(self, db: QSqlDatabase, ido: str):
         self.set_ido(ido)
@@ -242,26 +229,26 @@ class BObjectAbstract:
 
     @staticmethod
     def add(db: QSqlDatabase, name: str, ido_phl: str):
-        exec_query(db, "select func_them_doituong(?::text, ?::varchar)", name, ido_phl)
+        exec_query(db, "func_them_doituong", name, ido_phl)
 
     @staticmethod
     def update(db: QSqlDatabase, id_: int, name: str):
-        exec_query(db, "select func_sua_doituong(?::int, ?::text)", id_, name)
+        exec_query(db, "func_sua_doituong", id_, name)
 
     @staticmethod
     def remove(db: QSqlDatabase, id_: int):
-        exec_query(db, "select func_xoa_doituong(?::int)", id_)
+        exec_query(db, "func_xoa_doituong", id_)
 
     @staticmethod
     def get_all(db: QSqlDatabase, ido_phl: str) -> list[BObjectAbstract]:
         """All objects classified under `ido_phl` (a TYPxxxxx, or a GRPxxxxx for groups without classes)."""
-        query = exec_query(db, "select func_lay_tennhom_idt(?::varchar)", ido_phl)
+        query = exec_query(db, "func_lay_tennhom_idt", ido_phl)
         if query is None:
             return []
         query.next()
         code = BObjectAbstract.code_from_vn(_str(query.value(0)))
 
-        query = exec_query(db, "select * from func_laytatca_doituong(?::varchar)", ido_phl)
+        query = exec_query(db, "func_laytatca_doituong", ido_phl)
         objs = []
         while query is not None and query.next():
             objs.append(BObjectAbstract(make_ido(code, int(query.value(0))), _str(query.value(1))))
@@ -281,19 +268,19 @@ class BGroup(BObjectAbstract):
 
     @staticmethod
     def add(db: QSqlDatabase, name: str):
-        exec_query(db, "select func_them_nhomdoituong(?::text)", name)
+        exec_query(db, "func_them_nhomdoituong", name)
 
     @staticmethod
     def update(db: QSqlDatabase, id_: int, name: str):
-        exec_query(db, "select func_sua_nhomdoituong(?::int, ?::text)", id_, name)
+        exec_query(db, "func_sua_nhomdoituong", id_, name)
 
     @staticmethod
     def remove(db: QSqlDatabase, id_: int):
-        exec_query(db, "select func_xoa_nhomdoituong(?::int)", id_)
+        exec_query(db, "func_xoa_nhomdoituong", id_)
 
     @staticmethod
     def get_all(db: QSqlDatabase) -> list[BGroup]:
-        query = exec_query(db, "select * from func_laytatca_nhomdoituong()")
+        query = exec_query(db, "func_laytatca_nhomdoituong")
         groups = []
         while query is not None and query.next():
             groups.append(BGroup(make_ido("GRP", int(query.value(0))), _str(query.value(1))))
@@ -310,19 +297,19 @@ class BClass(BObjectAbstract):
 
     @staticmethod
     def add(db: QSqlDatabase, name: str, id_group: int):
-        exec_query(db, "select func_them_loaidoituong(?::text, ?::int)", name, id_group)
+        exec_query(db, "func_them_loaidoituong", name, id_group)
 
     @staticmethod
     def update(db: QSqlDatabase, id_: int, name: str):
-        exec_query(db, "select func_sua_loaidoituong(?::int, ?::text)", id_, name)
+        exec_query(db, "func_sua_loaidoituong", id_, name)
 
     @staticmethod
     def remove(db: QSqlDatabase, id_: int):
-        exec_query(db, "select func_xoa_loaidoituong(?::int)", id_)
+        exec_query(db, "func_xoa_loaidoituong", id_)
 
     @staticmethod
     def get_all(db: QSqlDatabase, id_group: int) -> list[BClass]:
-        query = exec_query(db, "select * from func_laytatca_loaidoituong(?::int)", id_group)
+        query = exec_query(db, "func_laytatca_loaidoituong", id_group)
         classes = []
         while query is not None and query.next():
             classes.append(BClass(make_ido("CLS", int(query.value(0))), _str(query.value(1)), id_group))
@@ -339,27 +326,27 @@ class BType(BObjectAbstract):
 
     @staticmethod
     def add(db: QSqlDatabase, name: str, id_class: int):
-        exec_query(db, "select func_them_kieudoituong(?::text, ?::int)", name, id_class)
+        exec_query(db, "func_them_kieudoituong", name, id_class)
 
     @staticmethod
     def update(db: QSqlDatabase, id_: int, name: str):
-        exec_query(db, "select func_sua_kieudoituong(?::int, ?::text)", id_, name)
+        exec_query(db, "func_sua_kieudoituong", id_, name)
 
     @staticmethod
     def remove(db: QSqlDatabase, id_: int):
-        exec_query(db, "select func_xoa_kieudoituong(?::int)", id_)
+        exec_query(db, "func_xoa_kieudoituong", id_)
 
     @staticmethod
     def get_id_class_group(db: QSqlDatabase, id_type: int) -> tuple[int, int] | None:
         """Return (id_class, id_group) of a type, None when not found (C++ out-params left unchanged)."""
-        query = exec_query(db, "select * from func_layid_loainhom(?::int)", id_type)
+        query = exec_query(db, "func_layid_loainhom", id_type)
         if query is not None and query.next():
             return int(query.value(0)), int(query.value(1))
         return None
 
     @staticmethod
     def get_all(db: QSqlDatabase, id_class: int) -> list[BType]:
-        query = exec_query(db, "select * from func_laytatca_kieudoituong(?::int)", id_class)
+        query = exec_query(db, "func_laytatca_kieudoituong", id_class)
         types = []
         while query is not None and query.next():
             types.append(BType(make_ido("TYP", int(query.value(0))), _str(query.value(1)), id_class))
@@ -398,7 +385,7 @@ class Aircraft(BObjectAbstract):
 
     def auto_update(self, db: QSqlDatabase):
         """Load the attributes of ido() (all zero / empty when there is no row)."""
-        query = exec_query(db, "select * from func_lay_maybay(?::varchar)", self.ido())
+        query = exec_query(db, "func_lay_maybay", self.ido())
         ok = query is not None and query.next()
         v = (lambda i: query.value(i)) if ok else (lambda i: None)
         self.chieu_dai_than = _float(v(0))
@@ -414,7 +401,7 @@ class Aircraft(BObjectAbstract):
     def auto_insert(self, db: QSqlDatabase):
         exec_query(
             db,
-            "select func_them_maybay(?::varchar, ?::real, ?::real, ?::real, ?::text, ?::real, ?::real, ?::real, ?::real, ?::text)",
+            "func_them_maybay",
             self.ido(), float(self.chieu_dai_than), float(self.sai_canh), float(self.chieu_cao), self.dong_co,
             float(self.vmax), float(self.hmax), float(self.tam_bay_max), float(self.ban_kinh_hd), self.nuoc_sx,
         )
@@ -436,7 +423,7 @@ class Ship(BObjectAbstract):
         self.nuoc_so_huu = ""
 
     def auto_update(self, db: QSqlDatabase):
-        query = exec_query(db, "select * from func_lay_tauthuyen(?::varchar)", self.ido())
+        query = exec_query(db, "func_lay_tauthuyen", self.ido())
         ok = query is not None and query.next()
         v = (lambda i: query.value(i)) if ok else (lambda i: None)
         self.chieu_dai = _float(v(0))
@@ -471,7 +458,7 @@ class Tank(BObjectAbstract):
         self.nuoc_so_huu = ""
 
     def auto_update(self, db: QSqlDatabase):
-        query = exec_query(db, "select * from func_lay_xetang(?::varchar)", self.ido())
+        query = exec_query(db, "func_lay_xetang", self.ido())
         ok = query is not None and query.next()
         v = (lambda i: query.value(i)) if ok else (lambda i: None)
         self.chieu_dai = _float(v(0))
@@ -482,7 +469,7 @@ class Tank(BObjectAbstract):
     def auto_insert(self, db: QSqlDatabase):
         exec_query(
             db,
-            "select func_them_xetang(?::varchar, ?::real, ?::real, ?::real, ?::text)",
+            "func_them_xetang",
             self.ido(), float(self.chieu_dai), float(self.chieu_rong), float(self.tai_trong), self.nuoc_so_huu,
         )
 
@@ -497,7 +484,7 @@ class Rocket(BObjectAbstract):
         self.nuoc_so_huu = ""
 
     def auto_update(self, db: QSqlDatabase):
-        query = exec_query(db, "select * from func_lay_trandiatenlua(?::varchar)", self.ido())
+        query = exec_query(db, "func_lay_trandiatenlua", self.ido())
         ok = query is not None and query.next()
         v = (lambda i: query.value(i)) if ok else (lambda i: None)
         self.so_be = _int(v(0))
@@ -509,7 +496,7 @@ class Rocket(BObjectAbstract):
     def auto_insert(self, db: QSqlDatabase):
         exec_query(
             db,
-            "select func_them_trandiatenlua(?::varchar, ?::int, ?::int, ?::int, ?::real, ?::text)",
+            "func_them_trandiatenlua",
             self.ido(), int(self.so_be), int(self.so_xe_rada), int(self.so_xe_chi_huy), float(self.duong_kinh),
             self.nuoc_so_huu,
         )

@@ -71,7 +71,7 @@ def stage_app() -> Path:
     if stage.exists():
         shutil.rmtree(stage)
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "*.egg-info")
-    for folder in ("src", "ui", "resources", "config", "sql"):
+    for folder in ("src", "ui", "resources", "config"):
         shutil.copytree(ROOT / folder, stage / folder, ignore=ignore)
     for f in ("launcher.pyw", "make_launch_env.py"):
         shutil.copy2(PACKAGING / f, stage / f)
@@ -87,7 +87,7 @@ def stage_app() -> Path:
 
 def build_resources():
     rcc_script = ROOT / "tools" / "build_resources.py"
-    run([tool("pixi"), "run", "--manifest-path", ROOT / "pixi.toml", "python", rcc_script])
+    run([tool("pixi"), "run", "--manifest-path", ROOT / "pixi.toml", "-e", "default", "python", rcc_script])
 
 
 def build_main(keep: bool):

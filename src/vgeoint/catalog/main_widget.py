@@ -3,7 +3,6 @@
 import logging
 
 from qgis.core import (
-    Qgis,
     QgsExpression,
     QgsFillSymbol,
     QgsGeometry,
@@ -26,16 +25,13 @@ from qgis.gui import (
 )
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QCursor, QIcon, QPixmap
-from qgis.PyQt.QtSql import QSqlQuery
 from qgis.PyQt.QtWidgets import QApplication, QGridLayout, QWidget
 
 from vgeoint.catalog import context, file_store
 from vgeoint.catalog.explorer import show_in_explorer
 from vgeoint.catalog.models import LibraryModel
-from vgeoint.common.database import postgis_uri
 from vgeoint.common.defines import CATALOG_NAME
 from vgeoint.common.paths import CATALOG_DATA_DIR
-from vgeoint.common.storage import is_file
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import app_settings
 
@@ -44,30 +40,9 @@ Ui_MainWidget = load_ui_class("catalog", "MainWidget")
 
 RASTER_BG = CATALOG_DATA_DIR / "Data.ras"
 VECTOR_BG = CATALOG_DATA_DIR / "Data.shp"
-# The C++ called the createview_searcharea/country/region() SQL functions, which build the view by
-# string concatenation: searcharea emits "idlib = 5and ..." (rejected since PostgreSQL 15) and names
-# with an apostrophe broke the other two. The same views are created here directly, with the
-# predicate whitelisted, numbers formatted from floats/ints and text escaped, so existing databases
-# work without migrating their functions.
-PREDICATES = ("ST_Contains", "ST_Intersects")
-
 
 def _g10(value: float) -> str:
     return f"{value:.10g}"
-
-
-def _sql_literal(text: str) -> str:
-    return "'" + text.replace("'", "''") + "'"
-
-
-def _boundary_view_sql(view: str, table: str, column: str, value: str, predicate: str) -> str:
-    return (
-        f"create or replace view {view} as "
-        "select geodata.id, filename, datetime, extent, coordinatesystem, geodata.geom, library.name "
-        f"from geodata, {table}, library "
-        f"where {column} = {_sql_literal(value)} and idlib = library.id "
-        f"and {predicate}({table}.geom, geodata.geom)"
-    )
 
 
 def _fill_symbol(stroke_width: float, stroke_color: QColor) -> QgsFillSymbol:
@@ -99,16 +74,6 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.init_controls()
         self.load_map_background()
         self.create_connections()
-
-    def set_database(self, db):
-        """Another place was chosen for the catalog."""
-        self.db = db
-        self.lib_model = LibraryModel(db)
-        self.refresh()
-        if self.result_layer is not None:  # found in the other one
-            self.map_canvas.setLayers([lyr for lyr in self.map_canvas.layers() if lyr is not self.result_layer])
-            self.geoDataRecTbv.setModel(None)
-            self.result_layer = self.layer_cache = self.attribute_table_model = self.table_filter_model = None
 
     # ------------------------------------------------------------ settings
     _SPLITTERS = (("hSplitter", "MainWidgetHSplitter"), ("vSplitter", "MainWidgetVSplitter"))
@@ -261,20 +226,10 @@ class MainWidget(QWidget, Ui_MainWidget):
         self.map_canvas.zoomToFullExtent()
 
     # -------------------------------------------------------------- search
-    def _exec(self, sql: str, *values) -> bool:
-        query = QSqlQuery(self.db)
-        query.prepare(sql)
-        for v in values:
-            query.addBindValue(v)
-        if not query.exec():
-            log.warning(query.lastError().text())
-            return False
-        return True
-
     @staticmethod
-    def _predicate(cbx) -> str:
-        predicate = cbx.currentData()
-        return predicate if predicate in PREDICATES else PREDICATES[0]
+    def _inside(cbx) -> bool:
+        """The images inside the place only, not all that meet it."""
+        return cbx.currentIndex() != 1
 
     def search_by_area(self):
         idx = self.librariesCbx.currentIndex()
@@ -288,61 +243,21 @@ class MainWidget(QWidget, Ui_MainWidget):
             left, top, right, bottom = (float(e.text()) for e in edits)
         except ValueError:
             return
-        predicate = self._predicate(self.mainSearchingTypeCbx)
-        if is_file(self.db):
-            area = QgsGeometry.fromRect(QgsRectangle(left, bottom, right, top))
-            self.show_result(file_store.search(self.db, area, predicate == PREDICATES[0], int(id_lib)))
-            return
-        if self._exec(
-            "create or replace view searcharea as "
-            "select geodata.id, filename, datetime, extent, coordinatesystem, library.name, geom "
-            "from geodata, library "
-            f"where library.id = idlib and idlib = {int(id_lib)} "
-            f"and {predicate}(ST_MakeEnvelope({left!r}, {top!r}, {right!r}, {bottom!r}, 4326), geom)"
-        ):
-            self.view_postgis_query("searcharea")
+        area = QgsGeometry.fromRect(QgsRectangle(left, bottom, right, top))
+        self.show_result(file_store.search(self.db, area, self._inside(self.mainSearchingTypeCbx), int(id_lib)))
 
     def _search_boundary(self, field: str, name: str, type_cbx):
-        """In the file: the borders are those of the background map, from which the lists were filled."""
+        """The borders are those of the background map, from which the lists were filled."""
         expression = QgsExpression.createFieldEqualityExpression(field, name)
         parts = [f.geometry() for f in self.background_vector.getFeatures(expression)] if self.background_vector else []
         place = QgsGeometry.unaryUnion(parts) if parts else QgsGeometry()
-        self.show_result(file_store.search(self.db, place, self._predicate(type_cbx) == PREDICATES[0]))
+        self.show_result(file_store.search(self.db, place, self._inside(type_cbx)))
 
     def search_by_country(self):
-        if is_file(self.db):
-            self._search_boundary("NAME", self.countryCbx.currentText(), self.countrySearchingTypeCbx)
-            return
-        if self._exec(
-            _boundary_view_sql(
-                "searchcountry", "countryshp", "countryshp.name",
-                self.countryCbx.currentText(), self._predicate(self.countrySearchingTypeCbx),
-            )
-        ):
-            self.view_postgis_query("searchcountry")
+        self._search_boundary("NAME", self.countryCbx.currentText(), self.countrySearchingTypeCbx)
 
     def search_by_region(self):
-        if is_file(self.db):
-            self._search_boundary("REGION", self.regionCbx.currentText(), self.regionSearchingTypeCbx)
-            return
-        if self._exec(
-            _boundary_view_sql(
-                "searchregion", "regionshp", "region",
-                self.regionCbx.currentText(), self._predicate(self.regionSearchingTypeCbx),
-            )
-        ):
-            self.view_postgis_query("searchregion")
-
-    def view_postgis_query(self, view: str):
-        uri = postgis_uri(context.config())
-        uri.setSrid("4326")
-        uri.setWkbType(Qgis.WkbType.MultiPolygon)
-        uri.setDataSource("public", view, "geom", "", "id")
-        result = QgsVectorLayer(uri.uri(False), "result", "postgres")
-        if not result.isValid():
-            log.error("Cannot open postgis layer")
-            return
-        self.show_result(result)
+        self._search_boundary("REGION", self.regionCbx.currentText(), self.regionSearchingTypeCbx)
 
     def show_result(self, result: QgsVectorLayer):
         self.set_default_style(result)

@@ -7,7 +7,6 @@ on first use so a .ui only needs the widgets it actually contains.
 import importlib
 
 _MODULES = {
-    "AccountWidget": "account_widget",
     "DatabaseWidget": "database_widget",
     "ObjectTableWidget": "object_table_widget",
     "MediaInputWidget": "media_input_widget",

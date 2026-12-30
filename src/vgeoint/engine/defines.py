@@ -1,11 +1,10 @@
 """Port of vGeoEngine BDefines.h."""
 
-import hashlib
 
 # enum { GROUP = 0, CLASS, TYPE, AIRCRAFT }
 GROUP, CLASS, TYPE, AIRCRAFT = range(4)
 
-# enum { ADMIN = 1, USER } — quyền tài khoản
+# enum { ADMIN = 1, USER } — cách mở trang: sửa được, hay chỉ xem
 ADMIN, USER = 1, 2
 
 
@@ -35,8 +34,3 @@ def ido2id(ido: str) -> int:
         return int(str(ido)[3:])
     except ValueError:
         return 0
-
-
-def md5_hex(password: str) -> str:
-    """QCryptographicHash::hash(password.toUtf8(), Md5).toHex() — the stored account password format."""
-    return hashlib.md5(password.encode("utf-8")).hexdigest()

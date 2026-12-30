@@ -97,109 +97,12 @@ def action_texts(menu) -> list[str]:
     return ["-" if a.isSeparator() else a.text() for a in menu.actions()]
 
 
-# ------------------------------------------------------------------ PostGIS (Docker)
-POSTGIS_IMAGE = "postgis/postgis:16-3.4"
-TEST_DB_PASSWORD = "vgeoint_test"
-
-
-def _docker(*args, check=True, timeout=120):
-    import subprocess
-
-    return subprocess.run(["docker", *args], capture_output=True, text=True, check=check, timeout=timeout)
-
-
-def _free_port() -> int:
-    import socket
-
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-@pytest.fixture(scope="session")
-def postgis_server():
-    """A throwaway PostGIS container; yields (host, port, password). Skips when Docker is unavailable."""
-    import shutil
-    import time
-
-    if shutil.which("docker") is None or _docker("info", check=False, timeout=30).returncode != 0:
-        pytest.skip("Docker is not running")
-    from vgeoint.common.paths import SQL_DIR
-
-    port = _free_port()
-    container = _docker(
-        "run", "-d", "--rm",
-        "-p", f"127.0.0.1:{port}:5432",
-        "-e", f"POSTGRES_PASSWORD={TEST_DB_PASSWORD}",
-        "-v", f"{SQL_DIR}:/sql:ro",
-        POSTGIS_IMAGE,
-        timeout=600,
-    ).stdout.strip()
-    try:
-        # The image runs its init scripts on a temporary server, then restarts postgres: wait until
-        # the final server has logged "ready" twice and answers queries 3 times in a row.
-        deadline = time.time() + 180
-        ok = 0
-        while ok < 3:
-            if time.time() > deadline:
-                raise RuntimeError("PostGIS container did not start")
-            out = _docker("logs", container, check=False)
-            logs = out.stdout + out.stderr
-            ready = logs.count("database system is ready to accept connections") >= 2
-            up = ready and _docker("exec", container, "psql", "-U", "postgres", "-c", "select 1", check=False).returncode == 0
-            ok = ok + 1 if up else 0
-            time.sleep(0.5)
-        yield container, "127.0.0.1", port, TEST_DB_PASSWORD
-    finally:
-        _docker("rm", "-f", container, check=False)
-
-
-def create_database(container: str, name: str, *sql_files: str):
-    """Create a database in the test container and run SQL files from sql/ (e.g. "catalog/command.sql")."""
-    _docker("exec", container, "psql", "-U", "postgres", "-c", f'drop database if exists "{name}"')
-    _docker("exec", container, "psql", "-U", "postgres", "-c", f'create database "{name}"')
-    for f in sql_files:
-        _docker("exec", container, "psql", "-v", "ON_ERROR_STOP=1", "-q", "-U", "postgres", "-d", name, "-f", f"/sql/{f}", timeout=300)
-
-
-ENGINE_SQL = [
-    f"engine/{name}.sql"
-    for name in (
-        "Group", "Class", "Type", "Object", "Note", "Image", "ImageDetail", "Video", "VideoDetail",
-        "Document", "DocumentDetail", "Account", "Aircraft", "Ship", "Tank", "Rocket",
-    )
-]  # same order as vGeoEngine/SQL/init-db.bat
-
-
-@pytest.fixture(scope="module")
-def engine_db(postgis_server):
-    """A fresh vGeoEngine database built from the original SQL scripts; yields (container, host, port, password)."""
-    container, host, port, password = postgis_server
-    create_database(container, "vGeoEngine", *ENGINE_SQL)
-    return container, host, port, password
-
-
-@pytest.fixture(params=["sqlite", "postgres"])
-def engine(request, qgis_app, monkeypatch):
-    """Point vGeoEngine at the test database; returns the open QSqlDatabase."""
+@pytest.fixture
+def engine(qgis_app, monkeypatch, tmp_path_factory):
+    """vGeoEngine with a new file; returns the open QSqlDatabase."""
     from vgeoint.engine import context
 
-    if request.param == "sqlite":
-        folder = request.getfixturevalue("tmp_path_factory").mktemp("engine")
-        monkeypatch.setenv("VGEOINT_DB_KIND", "sqlite")
-        monkeypatch.setenv("VGEOINT_DB_PATH", str(folder / "doi_tuong.sqlite"))
-        context.reset()
-        yield context.database()
-        context.reset()
-        return
-    engine_db = request.getfixturevalue("engine_db")
-    monkeypatch.setenv("VGEOINT_DB_KIND", "postgres")
-    _container, host, port, password = engine_db
-    monkeypatch.setenv("VGEOINT_DB_HOST", host)
-    monkeypatch.setenv("VGEOINT_DB_PORT", str(port))
-    monkeypatch.setenv("VGEOINT_DB_PASSWORD", password)
+    monkeypatch.setenv("VGEOINT_DB_PATH", str(tmp_path_factory.mktemp("engine") / "doi_tuong.sqlite"))
     context.reset()
-    db = context.database()
-    assert db.isOpen(), db.lastError().text()
-    yield db
+    yield context.database()
     context.reset()

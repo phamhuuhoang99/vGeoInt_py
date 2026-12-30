@@ -28,6 +28,8 @@ WizardStyle=modern
 ; Code of an earlier installation, before src\ is copied again below: a compiled module left there
 ; (.pyd from a Cython build) is imported instead of the new .py next to it.
 Type: filesandordirs; Name: "{app}\src"
+; PostgreSQL scripts of versions up to 0.2.1
+Type: filesandordirs; Name: "{app}\sql"
 
 [Files]
 Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

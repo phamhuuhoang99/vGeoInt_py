@@ -7,9 +7,8 @@ from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtSql import QSqlQuery
 from qgis.PyQt.QtWidgets import QMessageBox, QWidget
 
-from vgeoint.common.storage import is_file
 from vgeoint.common.ui import load_ui_class
-from vgeoint.engine import context, file_store
+from vgeoint.engine import context
 from vgeoint.engine.defines import ido2id, make_ido
 from vgeoint.engine.entities import exec_query
 
@@ -19,26 +18,26 @@ Ui_SearchingWidget = load_ui_class("engine", "SearchingWidget")
 _AIRCRAFT_SQL = (
     " select tbl_doituong.id, tbl_doituong.ten, tbl_kieudoituong.ten, tbl_loaidoituong.ten"
     " from tbl_doituong, tbl_kieudoituong, tbl_loaidoituong, tbl_maybay"
-    " where tbl_doituong.id = substring(tbl_maybay.ido, 4)::int"
-    " and substring(tbl_doituong.ido_phanloai,4)::int = tbl_kieudoituong.id"
+    " where tbl_doituong.id = cast(substr(tbl_maybay.ido, 4) as integer)"
+    " and cast(substr(tbl_doituong.ido_phanloai, 4) as integer) = tbl_kieudoituong.id"
     " and tbl_loaidoituong.id = tbl_kieudoituong.id_loai"
 )
 _SHIP_SQL = (
     " select tbl_doituong.id, tbl_doituong.ten, tbl_kieudoituong.ten, tbl_loaidoituong.ten"
     " from tbl_doituong, tbl_kieudoituong, tbl_loaidoituong, tbl_tauthuyen"
-    " where tbl_doituong.id = substring(tbl_tauthuyen.ido, 4)::int"
-    " and substring(tbl_doituong.ido_phanloai,4)::int = tbl_kieudoituong.id"
+    " where tbl_doituong.id = cast(substr(tbl_tauthuyen.ido, 4) as integer)"
+    " and cast(substr(tbl_doituong.ido_phanloai, 4) as integer) = tbl_kieudoituong.id"
     " and tbl_loaidoituong.id = tbl_kieudoituong.id_loai"
 )
 _TANK_SQL = (
     " select id, ten, nuoc_sohuu"
     " from tbl_doituong, tbl_xetang"
-    " where substring(tbl_xetang.ido, 4)::int = tbl_doituong.id"
+    " where cast(substr(tbl_xetang.ido, 4) as integer) = tbl_doituong.id"
 )
 _ROCKET_SQL = (
     " select id, ten, nuoc_sohuu"
     " from tbl_doituong, tbl_trandiatenlua"
-    " where substring(tbl_trandiatenlua.ido, 4)::int = tbl_doituong.id"
+    " where cast(substr(tbl_trandiatenlua.ido, 4) as integer) = tbl_doituong.id"
 )
 
 
@@ -64,7 +63,7 @@ class SearchingWidget(QWidget, Ui_SearchingWidget):
         self.stackedWidget.setCurrentWidget(page)
 
         db = context.database()
-        query = exec_query(db, "select func_layid_nhomdoituong(?::varchar)", name)
+        query = exec_query(db, "func_layid_nhomdoituong", name)
         if query is None or not query.next():
             return
         id_group = int(query.value(0))
@@ -148,9 +147,8 @@ class SearchingWidget(QWidget, Ui_SearchingWidget):
             if self.classChb.isChecked() and id_class > 0:
                 cmd += f" and tbl_loaidoituong.id = {id_class}"
 
-        db = context.database()
-        query = QSqlQuery(db)
-        if query.exec(file_store.translate(cmd) if is_file(db) else cmd):
+        query = QSqlQuery(context.database())
+        if query.exec(cmd):
             self.searching_complete.emit(query)
         else:
             log.debug(query.lastError().text())

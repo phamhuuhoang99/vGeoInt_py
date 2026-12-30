@@ -13,7 +13,7 @@ from vgeoint.common.paths import resource, ui_file
 def _python_module(app: str, header: str) -> str:
     """Map a C++ custom-widget header to the Python module that provides the class.
 
-    qgs*.h -> qgis.gui; project widgets (AccountWidget.h, cannywidget.h...) -> vgeoint.<app>.widgets
+    qgs*.h -> qgis.gui; project widgets (DatabaseWidget.h, cannywidget.h...) -> vgeoint.<app>.widgets
     """
     if header.lower().startswith("qgs"):
         return "qgis.gui"

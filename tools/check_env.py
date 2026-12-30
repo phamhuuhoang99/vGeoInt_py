@@ -1,4 +1,4 @@
-"""Phase-0 environment check: QGIS, GDAL, OpenCV, QPSQL driver, resources."""
+"""Phase-0 environment check: QGIS, GDAL, OpenCV, SQLite driver, resources."""
 
 import sys
 
@@ -34,19 +34,14 @@ def opencv_version():
     return cv2.__version__
 
 
-def qpsql():
+def qsqlite():
     from qgis.PyQt.QtWidgets import QApplication
     from qgis.PyQt.QtSql import QSqlDatabase
     _app = QApplication.instance() or QApplication(sys.argv)
     drivers = QSqlDatabase.drivers()
-    if "QPSQL" not in drivers:
-        raise RuntimeError(f"QPSQL missing, available: {drivers}")
-    return "QPSQL available"
-
-
-def psycopg_version():
-    import psycopg
-    return psycopg.__version__
+    if "QSQLITE" not in drivers:
+        raise RuntimeError(f"QSQLITE missing, available: {drivers}")
+    return "QSQLITE available"
 
 
 def resources():
@@ -61,7 +56,6 @@ check("QGIS", qgis_version)
 check("Qt", qt_version)
 check("GDAL", gdal_version)
 check("OpenCV", opencv_version)
-check("QtSql", qpsql)
-check("psycopg", psycopg_version)
+check("QtSql", qsqlite)
 check("Resources", resources)
 sys.exit(0 if ok else 1)

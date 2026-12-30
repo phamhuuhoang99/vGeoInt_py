@@ -1,44 +1,19 @@
-"""vGeoCatalog kept in a file, and in a real PostGIS (Docker) with the original SQL scripts: the same tests for both."""
+"""vGeoCatalog: reading the images, the models, the scanner, the searches and the windows."""
 
 import pytest
 from osgeo import gdal
 
-from tests.conftest import create_database, make_raster
-
-DB = "vGeoCatalog"
+from tests.conftest import make_raster
 
 
-@pytest.fixture(scope="module")
-def catalog_db(postgis_server):
-    container, host, port, password = postgis_server
-    create_database(container, DB, "catalog/command.sql", "catalog/Countries.sql", "catalog/Regions.sql")
-    return host, port, password
-
-
-@pytest.fixture(params=["sqlite", "postgres"])
-def catalog(request, qgis_app, monkeypatch, tmp_path):
-    """Point vGeoCatalog at the test file or database and return a fresh connection."""
-    from qgis.PyQt.QtSql import QSqlQuery
-
+@pytest.fixture
+def catalog(qgis_app, monkeypatch, tmp_path):
+    """vGeoCatalog with a new file; returns the open connection."""
     from vgeoint.catalog import context
 
-    monkeypatch.setenv("VGEOINT_DB_KIND", request.param)
-    if request.param == "sqlite":
-        monkeypatch.setenv("VGEOINT_DB_PATH", str(tmp_path / "thư mục mới" / "kho.sqlite"))
-        context.reset()
-        yield context.database()
-        context.reset()
-        return
-    host, port, password = request.getfixturevalue("catalog_db")
-    monkeypatch.setenv("VGEOINT_DB_HOST", host)
-    monkeypatch.setenv("VGEOINT_DB_PORT", str(port))
-    monkeypatch.setenv("VGEOINT_DB_PASSWORD", password)
+    monkeypatch.setenv("VGEOINT_DB_PATH", str(tmp_path / "thư mục mới" / "kho.sqlite"))
     context.reset()
-    db = context.database()
-    assert db.isOpen(), db.lastError().text()
-    for table in ("geodata", "directory", "library"):
-        QSqlQuery(db).exec(f"delete from {table}")
-    yield db
+    yield context.database()
     context.reset()
 
 
@@ -95,7 +70,7 @@ def _scan(qtbot, catalog, data_dir):
     [lib] = LibraryModel(catalog).get_all()
     DirectoryModel(catalog).add_or_update(Directory(0, str(data_dir), True, lib.id))
 
-    thread = ScannerThread(context.config())
+    thread = ScannerThread(context.path())
     reports, summaries = [], []
     thread.report.connect(lambda f, geo: reports.append((f.replace("\\", "/").split("/")[-1], geo)))
     thread.finished_scanning.connect(summaries.append)
@@ -119,8 +94,7 @@ def test_scanner_records_geodata(qtbot, catalog, data_dir):
     from qgis.PyQt.QtSql import QSqlQuery
 
     q = QSqlQuery(catalog)
-    assert q.exec("select xmin, ymin from geodata limit 1" if catalog.driverName() == "QSQLITE" else
-                  "select ST_XMin(geom), ST_YMin(geom) from geodata where ST_SRID(geom) = 4326 limit 1") and q.next()
+    assert q.exec("select xmin, ymin from geodata limit 1") and q.next()
     # stored in WGS84, footprint near 105°E, 20.8°N
     assert abs(q.value(0) - 105.0) < 0.01 and abs(q.value(1) - 20.79) < 0.01
 
@@ -141,7 +115,7 @@ def test_main_widget_searches(qtbot, catalog, data_dir):
     assert w.result_layer is not None and w.result_layer.featureCount() == 2
     assert w.geoDataRecTbv.model().rowCount() == 2
 
-    w.countrySearchingTypeCbx.setCurrentIndex(1)  # ST_Intersects
+    w.countrySearchingTypeCbx.setCurrentIndex(1)  # all that meet it
     w.countryCbx.setCurrentText("Vietnam")
     w.search_by_country()
     assert w.result_layer.featureCount() == 2

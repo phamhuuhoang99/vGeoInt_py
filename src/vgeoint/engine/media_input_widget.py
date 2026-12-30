@@ -244,32 +244,32 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
 
             # Xóa các chi tiết Media
             for img in removed_image:
-                exec_query(db, "select func_xoa_chitiet_hinhanh(?::varchar, ?::text)", ido, img.path_without_label())
+                exec_query(db, "func_xoa_chitiet_hinhanh", ido, img.path_without_label())
             for v in removed_video:
-                exec_query(db, "select func_xoa_chitiet_video(?::varchar, ?::text)", ido, v.path_without_label())
+                exec_query(db, "func_xoa_chitiet_video", ido, v.path_without_label())
             for doc in removed_doc:
-                exec_query(db, "select func_xoa_chitiet_tailieu(?::varchar, ?::text)", ido, doc.path_without_label())
+                exec_query(db, "func_xoa_chitiet_tailieu", ido, doc.path_without_label())
 
             # Thêm vào bảng hình ảnh / video / tài liệu
             for img in added_image:
-                exec_query(db, "select func_them_hinhanh(?::text, ?::text)", img.path_without_label(), img.thumbnail())
-                img.set_ido(self._scalar_int(db, "select func_layid_hinhanh(?::text)", img.path_without_label()))
+                exec_query(db, "func_them_hinhanh", img.path_without_label(), img.thumbnail())
+                img.set_ido(self._scalar_int(db, "func_layid_hinhanh", img.path_without_label()))
             for v in added_video:
-                exec_query(db, "select func_them_video(?::text, ?::text)", v.path_without_label(), v.thumbnail())
-                v.set_ido(self._scalar_int(db, "select func_layid_video(?::text)", v.path_without_label()))
+                exec_query(db, "func_them_video", v.path_without_label(), v.thumbnail())
+                v.set_ido(self._scalar_int(db, "func_layid_video", v.path_without_label()))
             for doc in added_doc:
-                exec_query(db, "select func_them_tailieu(?::text)", doc.path_without_label())
-                doc.set_ido(self._scalar_int(db, "select func_layid_tailieu(?::text)", doc.path_without_label()))
+                exec_query(db, "func_them_tailieu", doc.path_without_label())
+                doc.set_ido(self._scalar_int(db, "func_layid_tailieu", doc.path_without_label()))
 
             # Thêm vào bảng chi tiết hình ảnh / video / tài liệu
             for img in added_image:
-                exec_query(db, "select func_them_chitiet_hinhanh(?::varchar, ?::int)", ido, img.ido())
+                exec_query(db, "func_them_chitiet_hinhanh", ido, img.ido())
             for v in added_video:
-                exec_query(db, "select func_them_chitiet_video(?::varchar, ?::int)", ido, v.ido())
+                exec_query(db, "func_them_chitiet_video", ido, v.ido())
             for doc in added_doc:
-                exec_query(db, "select func_them_chitiet_tailieu(?::varchar, ?::int)", ido, doc.ido())
+                exec_query(db, "func_them_chitiet_tailieu", ido, doc.ido())
 
-        exec_query(db, "select func_sua_ghichu(?::varchar, ?::text)", ido, self.notePte.toPlainText())
+        exec_query(db, "func_sua_ghichu", ido, self.notePte.toPlainText())
 
         if self.tabWidget.indexOf(self.m_attrib_tab) >= 0:
             pair = {

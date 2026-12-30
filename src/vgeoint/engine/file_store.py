@@ -1,17 +1,13 @@
-"""The data of vGeoEngine in one SQLite file: the tables of sql/engine, and what its PostgreSQL functions do, which
-SQLite does not have. Not in the C++ app."""
+"""The data of vGeoEngine in one SQLite file: its tables, and the statements behind the functions that the C++ app had in
+its PostgreSQL database, by their names there."""
 
 import re
 
 from qgis.PyQt.QtSql import QSqlDatabase, QSqlQuery
 
-from vgeoint.common.paths import SQL_DIR
-from vgeoint.common.storage import CopyError, run
-
-DUMP = SQL_DIR / "engine" / "init_vgeoengine.sql"  # with what the old installer brought: objects, small pictures, accounts
 MEDIA = {"hinhanh": True, "video": True, "tailieu": False}  # name in the tables: whether it has a small picture
 
-# Table: its columns, in an order in which the parents come first
+# Table: its columns, in an order in which the parents come first, as in resources/database/doi_tuong.sqlite
 TABLES = {
     "tbl_nhomdoituong": "id integer primary key autoincrement, ten text unique not null",
     "tbl_loaidoituong": "id integer primary key autoincrement, ten text not null, id_nhom integer references "
@@ -25,8 +21,6 @@ TABLES = {
     "tbl_tailieu": "id integer primary key autoincrement, duong_dan text unique not null",
     **{f"tbl_chitiet_{m}": f"ido text, id_{m} integer references tbl_{m}(id) on delete cascade on update cascade, "
                            f"primary key (ido, id_{m})" for m in MEDIA},
-    "tbl_taikhoan": "id integer primary key autoincrement, tendangnhap text unique not null, matkhau text not null, "
-                    "quyen integer not null",
     "tbl_maybay": "ido text primary key, chieudaithan real, saicanh real, chieucao real, dongco text, vmax real, "
                   "hmax real, tambay_max real, bankinh_hoatdong real, nuoc_sanxuat text",
     "tbl_tauthuyen": "ido text primary key, chieudai real, chieurong real, momnuoc real, taitrong real, dongco text, "
@@ -81,15 +75,6 @@ FUNCTIONS: dict[str, tuple[str, ...]] = {
     "func_lay_ghichu": ("select ghi_chu from tbl_ghichu where ido = {1}",),
     "func_sua_ghichu": ("insert into tbl_ghichu(ido, ghi_chu) values({1}, {2}) "
                         "on conflict(ido) do update set ghi_chu = excluded.ghi_chu",),
-    # accounts
-    "func_laytatca_taikhoan": ("select tendangnhap, quyen from tbl_taikhoan order by id",),
-    "func_kiemtra_dangnhap": ("select coalesce((select quyen from tbl_taikhoan where tendangnhap = {1} "
-                              "and matkhau = {2}), -1)",),
-    "func_them_taikhoan": ("insert into tbl_taikhoan(tendangnhap, matkhau, quyen) select {1}, {2}, {3} "
-                           "where not exists (select 1 from tbl_taikhoan where tendangnhap regexp {~1})", _CHANGED),
-    "func_doimatkhau_taikhoan": ("update tbl_taikhoan set matkhau = {2} where tendangnhap regexp {~1}", _CHANGED),
-    "func_doiquyen_taikhoan": ("update tbl_taikhoan set quyen = {2} where tendangnhap regexp {~1}", _CHANGED),
-    "func_xoa_taikhoan": ("delete from tbl_taikhoan where tendangnhap = {1}",),
 }
 for _m, _small in MEDIA.items():
     FUNCTIONS |= {
@@ -111,7 +96,6 @@ for _t in ("maybay", "tauthuyen", "xetang", "trandiatenlua"):  # the attributes 
         f"insert into tbl_{_t}({', '.join(_names)}) values({', '.join(f'{{{i + 1}}}' for i in range(len(_names)))}) "
         f"on conflict(ido) do update set {', '.join(f'{n} = excluded.{n}' for n in _names[1:])}",)
 
-_CALL = re.compile(r"\s*select (?:\* from )?(func_\w+)\((.*)\)\s*", re.S)
 _PLACE = re.compile(r"\{(~?)(\d+)\}")
 
 
@@ -124,14 +108,15 @@ def pattern(text: str) -> str:
     return f"(?i)^{escape(text)}\\z"
 
 
-def call(db: QSqlDatabase, sql: str, values: tuple) -> QSqlQuery | None:
-    """What `select func_...(?, ...)` gives on the server; None when `sql` is no such call. The query returned has been
-    run, well or not."""
-    found = _CALL.fullmatch(sql)
-    if found is None:
-        return None
+def like(column: str, text: str) -> str:
+    """A condition: `text` is somewhere in the column, in any case."""
+    return f"{column} regexp '(?is){escape(text).replace(chr(39), chr(39) * 2)}'"
+
+
+def call(db: QSqlDatabase, name: str, values: tuple) -> QSqlQuery:
+    """The query of the function `name`, run, well or not."""
     query = None
-    for statement in FUNCTIONS[found.group(1)]:
+    for statement in FUNCTIONS[name]:
         bound = []
 
         def take(place, bound=bound):
@@ -146,78 +131,3 @@ def call(db: QSqlDatabase, sql: str, values: tuple) -> QSqlQuery | None:
         if not query.exec():
             break
     return query
-
-
-def translate(sql: str) -> str:
-    """A search as written for the server."""
-    def like(m):
-        parts = re.split(r"([%_])", m.group(2))  # quotes stay doubled
-        return f"{m.group(1)} regexp '(?is){''.join({'%': '.*', '_': '.'}.get(p) or escape(p) for p in parts)}'"
-
-    sql = re.sub(r"substring\(([\w.]+), ?4\)::int", r"cast(substr(\1, 4) as integer)", sql)
-    return re.sub(r"([\w.]+) ilike '%((?:[^']|'')*)%'", like, sql)
-
-
-# ------------------------------------------------------------------- new file
-def _value(text: str):
-    """A value as `copy ... from stdin` has it."""
-    if text == r"\N":
-        return None
-    return re.sub(r"\\(.)", lambda m: {"t": "\t", "n": "\n", "r": "\r", "b": "\b", "f": "\f", "v": "\v"}.get(
-        m.group(1), m.group(1)), text, flags=re.S)
-
-
-def read_dump(text: str) -> dict[str, tuple[list[str], list[list]]]:
-    """Table: its columns and rows, of a plain pg_dump."""
-    tables, rows = {}, None
-    for line in text.split("\n"):
-        if rows is not None:
-            if line == r"\.":
-                rows = None
-            else:
-                rows.append([_value(v) for v in line.split("\t")])
-            continue
-        start = re.match(r"COPY public\.(tbl_\w+) \((.*)\) FROM stdin;", line)
-        if start:
-            rows = []
-            tables[start.group(1)] = (start.group(2).split(", "), rows)
-    return tables
-
-
-def make(db):
-    """The tables of a new file, with the data that the old installer brought. `db`: a connection of sqlite3."""
-    given = read_dump(DUMP.read_text(encoding="utf-8"))
-    for table, columns in TABLES.items():
-        db.execute(f"create table {table}({columns})")
-        names, rows = given.get(table, ([], []))
-        if rows:
-            db.executemany(f"insert into {table}({', '.join(names)}) values({', '.join('?' * len(names))})", rows)
-
-
-# --------------------------------------------------------------- from PostgreSQL
-def copy_from(source: QSqlDatabase, target: QSqlDatabase) -> str:
-    """The data of a server in place of that of the file: all or nothing. Only reads `source`. The numbers of the objects
-    are part of their codes (MBA00012), so the two cannot be mixed."""
-    if not target.transaction():
-        raise CopyError(target.lastError().text())
-    counts = {}
-    try:
-        for table in reversed(TABLES):
-            run(target, f"delete from {table}")
-        for table in TABLES:
-            names = columns_of(table)
-            query = run(source, f"select {', '.join(names)} from {table}")
-            counts[table] = 0
-            while query.next():
-                run(target, f"insert into {table}({', '.join(names)}) values({', '.join('?' * len(names))})",
-                    *(None if query.isNull(i) else query.value(i) for i in range(len(names))))
-                counts[table] += 1
-    except Exception:
-        target.rollback()
-        raise
-    if not target.commit():
-        message = target.lastError().text()
-        target.rollback()
-        raise CopyError(message)
-    return (f"{counts['tbl_doituong']} đối tượng, {counts['tbl_hinhanh']} ảnh, {counts['tbl_video']} video, "
-            f"{counts['tbl_tailieu']} tài liệu, {counts['tbl_taikhoan']} tài khoản")
