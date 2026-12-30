@@ -53,6 +53,11 @@ class GeoInfoReader:
             log.error("ERROR: FileName is empty")
             return
 
+        # Reading may leave an .aux.xml beside the file: remove that one, never the user's own (statistics, the
+        # coordinates of a PNG / JPG). The C++ removed both.
+        aux_file = self.file_name + ".aux.xml"
+        had_aux = QFile.exists(aux_file)
+
         suffix = Path(self.file_name).suffix.lstrip(".").upper()
         if suffix in self.raster_formats:
             layer = QgsRasterLayer(self.file_name)
@@ -62,13 +67,15 @@ class GeoInfoReader:
                 if extent.xMinimum() > 0.0 or extent.yMinimum() > 0.0:
                     self._read_layer(layer)
             del layer
-            QFile.remove(self.file_name + ".aux.xml")
+            if not had_aux:
+                QFile.remove(aux_file)
         elif suffix in self.vector_formats:
             layer = QgsVectorLayer(self.file_name)
             if layer.isValid():
                 self._read_layer(layer)
             del layer
-            QFile.remove(self.file_name + ".aux.xml")
+            if not had_aux:
+                QFile.remove(aux_file)
         else:
             log.error("Cannot read file: %s", self.file_name)
 

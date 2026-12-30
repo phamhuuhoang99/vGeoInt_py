@@ -5,6 +5,7 @@ import logging
 from qgis.PyQt.QtCore import QFile, QSize, Qt, QTimer
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import (
+    QAbstractItemDelegate,
     QAbstractItemView,
     QApplication,
     QFileDialog,
@@ -92,6 +93,7 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         self.saveFormatsBtn.clicked.connect(self.update_filters_from_gui)
         # Kết nối này để bắt signal hoàn thành chỉnh sửa tên item
         self.librariesLwg.itemDelegate().commitData.connect(self.commit_lib)
+        self.librariesLwg.itemDelegate().closeEditor.connect(self._name_editor_closed)
         self.librariesLwg.currentRowChanged.connect(self._library_selected)
         self.addDirBtn.clicked.connect(self.add_dir)
         self.removeDirBtn.clicked.connect(self.remove_dir)
@@ -150,6 +152,14 @@ class LibraryWidget(QWidget, Ui_LibraryWidget):
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         self.librariesLwg.setCurrentItem(item)
         self.librariesLwg.editItem(item)
+
+    def _name_editor_closed(self, _editor, hint=QAbstractItemDelegate.EndEditHint.NoHint):
+        if hint == QAbstractItemDelegate.EndEditHint.RevertModelCache:  # Esc: the new library was never saved
+            QTimer.singleShot(0, self._drop_unsaved_lib)
+
+    def _drop_unsaved_lib(self):
+        while self.librariesLwg.count() > len(self.libraries):
+            self.librariesLwg.takeItem(self.librariesLwg.count() - 1)
 
     def remove_lib(self, *_):
         item = self.librariesLwg.currentItem()

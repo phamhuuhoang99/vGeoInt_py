@@ -43,6 +43,30 @@ def test_geo_info_reader(qgis_app, data_dir):
     assert not r.is_geo_data()
 
 
+def test_reader_keeps_existing_aux_xml(qgis_app, data_dir):
+    from vgeoint.catalog.geo_info_reader import GeoInfoReader
+
+    # the coordinates of a.png are only in a.png.aux.xml
+    gdal.Translate(str(data_dir / "a.png"), str(data_dir / "a.tif"), format="PNG", outputType=gdal.GDT_Byte,
+                   bandList=[1])
+    (data_dir / "v.geojson").write_text(
+        '{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [105, 21]}}')
+    (data_dir / "v.geojson.aux.xml").write_text("<PAMDataset/>")
+    for name, kept in (("a.png", "<GeoTransform>"), ("v.geojson", "<PAMDataset")):
+        aux = data_dir / f"{name}.aux.xml"
+        assert kept in aux.read_text()
+        for _ in range(2):  # the second scan still finds the coordinates
+            r = GeoInfoReader(str(data_dir / name))
+            r.exec()
+            assert r.is_geo_data(), name
+        assert kept in aux.read_text()  # QGIS may add statistics to it
+
+    # one made while reading is still removed
+    r = GeoInfoReader(str(data_dir / "photo.png"))
+    r.exec()
+    assert not (data_dir / "photo.png.aux.xml").exists()
+
+
 def test_models_with_quotes(catalog):
     from vgeoint.catalog.models import Directory, DirectoryModel, Library, LibraryModel
 
@@ -201,3 +225,60 @@ def test_main_widget_record_actions(qtbot, catalog, data_dir):
     assert QApplication.clipboard().text().endswith(".tif")
     w.clear_rec_selection()
     assert not w.result_layer.selectedFeatureIds()
+
+
+def test_repeated_searches(qtbot, catalog, data_dir):
+    """The table stays on the shown layer: it used to keep the first one, deleted by the next search."""
+    from qgis.core import QgsRectangle
+
+    from vgeoint.catalog.main_widget import MainWidget
+
+    _scan(qtbot, catalog, data_dir)
+    w = MainWidget()
+    qtbot.addWidget(w)
+    w.show()
+    table = w.geoDataRecTbv
+    for _ in range(15):
+        w.set_area_searching(QgsRectangle(10, 10, 11, 11))
+        w.searchBtn.click()
+        assert table.model().rowCount() == w.result_layer.featureCount() == 0
+        w.set_area_searching(QgsRectangle(104, 20, 106, 22))
+        w.searchBtn.click()
+        assert table.model().rowCount() == w.result_layer.featureCount() == 2
+        assert not w.result_layer.selectedFeatureIds()
+        w.map_canvas.zoomToFullExtent()
+        table.setCurrentIndex(table.model().index(1, 1))
+        w.gotoRecInMapViewBtn.click()
+        assert len(w.result_layer.selectedFeatureIds()) == 1
+        assert w.map_canvas.extent().width() < 1
+        qtbot.wait(10)
+    assert len(w.map_canvas.layers()) == 2
+
+
+def test_escape_drops_the_new_library(qtbot, catalog, no_modal):
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtWidgets import QLineEdit
+
+    from vgeoint.catalog.library_widget import LibraryWidget
+    from vgeoint.catalog.models import Library
+
+    w = LibraryWidget()
+    qtbot.addWidget(w)
+    w.show()
+
+    def add(key):
+        w.addLibBtn.click()
+        qtbot.keyClick(w.librariesLwg.findChild(QLineEdit), key)
+        qtbot.wait(10)
+        return w.librariesLwg.count(), len(w.libraries)
+
+    assert add(Qt.Key.Key_Escape) == (0, 0)
+    w.lib_model.add_or_update(Library(0, "Kho", []))
+    w.load_lib()
+    assert add(Qt.Key.Key_Escape) == (1, 1)
+    assert w.librariesLwg.currentItem().text() == "Kho"
+    w.viewLibBtn.click()  # these raised IndexError on the row that stayed
+    w.saveFormatsBtn.click()
+    w.saveDirBtn.click()
+    assert w.scanLibBtn.isEnabled()
+    assert add(Qt.Key.Key_Return) == (2, 2)

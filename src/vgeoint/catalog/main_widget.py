@@ -23,6 +23,7 @@ from qgis.gui import (
     QgsMapToolPan,
     QgsMapToolZoom,
 )
+from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt
 from qgis.PyQt.QtGui import QColor, QCursor, QIcon, QPixmap
 from qgis.PyQt.QtWidgets import QApplication, QGridLayout, QWidget
@@ -260,15 +261,23 @@ class MainWidget(QWidget, Ui_MainWidget):
         self._search_boundary("REGION", self.regionCbx.currentText(), self.regionSearchingTypeCbx)
 
     def show_result(self, result: QgsVectorLayer):
-        self.set_default_style(result)
-        self.set_rec_table(result)
+        """One layer for all searches, with new records each time: the table keeps the selection of its first layer,
+        so a layer per search left it on a deleted one (a crash, and no selection from the second search on)."""
+        layer = self.result_layer
+        if layer is None:
+            layer = self.result_layer = result
+            self.set_default_style(layer)
+        else:
+            layer.removeSelection()
+            layer.dataProvider().truncate()
+            layer.dataProvider().addFeatures(list(result.getFeatures()))
+            layer.updateExtents()
+            layer.triggerRepaint()
+        self.set_rec_table(layer)
         # Hiển thị trên map canvas: kết quả luôn ở trên cùng, nền ở dưới
         layers = self.map_canvas.layers()
-        if len(layers) > 1:
-            layers.pop(0)
-        layers.insert(0, result)
-        self.result_layer = result
-        self.map_canvas.setLayers(layers)
+        if layer not in layers:
+            self.map_canvas.setLayers([layer, *layers])
 
     def set_default_style(self, layer: QgsVectorLayer):
         layer.setRenderer(QgsSingleSymbolRenderer(_fill_symbol(0.2, QColor(Qt.GlobalColor.red))))
@@ -285,6 +294,9 @@ class MainWidget(QWidget, Ui_MainWidget):
             layer.setFieldAlias(i, alias)
         # Hiển thị lên bảng kết quả
         table = self.geoDataRecTbv
+        for old in (self.table_filter_model, self.attribute_table_model, self.layer_cache):
+            if old is not None:
+                sip.delete(old)
         self.layer_cache = QgsVectorLayerCache(layer, 2000, table)
         self.attribute_table_model = QgsAttributeTableModel(self.layer_cache, table)
         self.attribute_table_model.loadLayer()
