@@ -29,9 +29,9 @@
    <item row="0" column="0">
     <widget class="QGroupBox" name="groupBox">
      <property name="title">
-      <string/>
+      <string>Tìm kiếm đối tượng</string>
      </property>
-     <layout class="QGridLayout" name="gridLayout">
+     <layout class="QGridLayout" name="gridLayout" columnstretch="0,1,0" columnminimumwidth="112,0,120">
       <item row="0" column="2">
        <widget class="QPushButton" name="viewGroupBtn">
         <property name="text">
@@ -160,7 +160,6 @@
         <property name="font">
          <font>
           <pointsize>10</pointsize>
-          <weight>75</weight>
           <bold>true</bold>
          </font>
         </property>
@@ -168,7 +167,7 @@
          <string>Nhóm đối tượng</string>
         </property>
         <property name="alignment">
-         <set>Qt::AlignCenter</set>
+         <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
         </property>
        </widget>
       </item>

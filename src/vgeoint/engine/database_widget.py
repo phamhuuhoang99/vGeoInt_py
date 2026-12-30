@@ -50,6 +50,7 @@ class DatabaseWidget(QWidget, Ui_DatabaseWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
+        self.mediaInput.layout().setContentsMargins(0, 0, 0, 13)  # its buttons level with those in the tabs
         self.create_connections()
         self.load()
 

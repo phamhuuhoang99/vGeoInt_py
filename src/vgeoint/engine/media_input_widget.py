@@ -50,6 +50,8 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
+        for w in (self.attribScroll.viewport(), self.attribScrollContents):
+            w.setAutoFillBackground(False)  # the colour of the tab, as before it could scroll
         self.m_detail = True
         self.m_changed = False
         self.m_ido = ""
@@ -162,6 +164,30 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
             self.view_rocket(ido)
         elif self.m_code == "TAU":
             self.view_ship(ido)
+
+    def show_blank(self, code: str):
+        """No object yet: the empty attributes of this kind of object."""
+        self.m_ido = self.m_name = self.m_note = ""
+        self.m_code = code
+        self.m_images, self.m_videos, self.m_documents = [], [], []
+        self.m_changed = False
+        self.set_notice("")
+        self.set_title("Chi tiết đối tượng")
+        self.set_note("")
+        self.set_images([])
+        self.set_videos([])
+        self.set_documents([])
+        if self.tabWidget.indexOf(self.m_attrib_tab) < 0:
+            self.tabWidget.insertTab(0, self.m_attrib_tab, "Thuộc tính")
+        cls, page, widget = {
+            "MBA": (Aircraft, self.mbaPage, self.mbaWidget),
+            "XET": (Tank, self.xetPage, self.xetWidget),
+            "TTL": (Rocket, self.ttlPage, self.ttlWidget),
+            "TAU": (Ship, self.tauPage, self.tauWidget),
+        }[code]
+        widget.view(cls())
+        self.stackedWidget.setCurrentWidget(page)
+        self.tabWidget.setCurrentWidget(self.m_attrib_tab)
 
     def images(self) -> list[Image]:
         imgs = []

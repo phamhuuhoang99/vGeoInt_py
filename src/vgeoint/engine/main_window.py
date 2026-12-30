@@ -2,7 +2,8 @@
 
 import logging
 
-from qgis.PyQt.QtCore import QTimer
+from qgis.PyQt.QtCore import QRect, Qt, QTimer
+from qgis.PyQt.QtGui import QIcon, QPainter, QPixmap
 from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
 
 from vgeoint.common.defines import ENGINE_NAME
@@ -24,6 +25,16 @@ INFO_TEXT = (
 )
 
 
+def square_icon(icon: QIcon) -> QIcon:
+    """The icon in the middle of a square: a flat one (the ship) would pull up the text under it."""
+    pixmap = QPixmap(160, 160)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(pixmap)
+    icon.paint(painter, QRect(0, 0, 160, 160))
+    painter.end()
+    return QIcon(pixmap)
+
+
 class MainWindow(QMainWindow, Ui_MainWindowClass):
     # (attribute, settings key) of the splitters whose geometry/state are saved
     _SPLITTERS = (("mediaSplitter", "MediaSplitter"), ("searchingSplitter", "SearchingSplitter"), ("mainSplitter", "MainSplitter"))
@@ -32,6 +43,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         super().__init__(parent)
         self.open_db_connection()
         self.setupUi(self)
+        self.shipBtn.setIcon(square_icon(self.shipBtn.icon()))
+        self.tankBtn.setIcon(square_icon(self.tankBtn.icon()))
         self.setting_dlg = add_minimize_button(SettingDialog(self))
         self.mediaDetail.set_mode(USER)
         self.mediaDetail.set_view_btn_visible(True)
@@ -61,6 +74,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     def _open_searching_page(self, group_name: str, code: str):
         self.stackedWidget.setCurrentWidget(self.searchingPage)
         self.searchingWidget.set_group_name(group_name)
+        if code != self.objectTable.code():  # the object shown is of another kind
+            self.mediaDetail.show_blank(code)
         self.objectTable.set_code(code)
 
     def open_aircraft_searching_page(self, *_):

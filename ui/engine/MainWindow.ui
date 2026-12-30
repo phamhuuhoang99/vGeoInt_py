@@ -18,7 +18,7 @@
     <item row="0" column="0">
      <layout class="QHBoxLayout" name="horizontalLayout">
       <item>
-       <widget class="QPushButton" name="aircraftBtn">
+       <widget class="QToolButton" name="aircraftBtn">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -27,12 +27,12 @@
         </property>
         <property name="minimumSize">
          <size>
-          <width>80</width>
-          <height>60</height>
+          <width>100</width>
+          <height>72</height>
          </size>
         </property>
         <property name="text">
-         <string/>
+         <string>Máy bay</string>
         </property>
         <property name="icon">
          <iconset resource="../Resources/myicon/myicon.qrc">
@@ -44,10 +44,22 @@
           <height>40</height>
          </size>
         </property>
+        <property name="toolButtonStyle">
+         <enum>Qt::ToolButtonTextUnderIcon</enum>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <property name="checked">
+         <bool>true</bool>
+        </property>
+        <property name="autoExclusive">
+         <bool>true</bool>
+        </property>
        </widget>
       </item>
       <item>
-       <widget class="QPushButton" name="tankBtn">
+       <widget class="QToolButton" name="tankBtn">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -56,12 +68,12 @@
         </property>
         <property name="minimumSize">
          <size>
-          <width>80</width>
-          <height>60</height>
+          <width>100</width>
+          <height>72</height>
          </size>
         </property>
         <property name="text">
-         <string/>
+         <string>Xe tăng</string>
         </property>
         <property name="icon">
          <iconset resource="../Resources/myicon/myicon.qrc">
@@ -69,14 +81,23 @@
         </property>
         <property name="iconSize">
          <size>
-          <width>48</width>
-          <height>48</height>
+          <width>40</width>
+          <height>40</height>
          </size>
+        </property>
+        <property name="toolButtonStyle">
+         <enum>Qt::ToolButtonTextUnderIcon</enum>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <property name="autoExclusive">
+         <bool>true</bool>
         </property>
        </widget>
       </item>
       <item>
-       <widget class="QPushButton" name="rocketBtn">
+       <widget class="QToolButton" name="rocketBtn">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -85,12 +106,12 @@
         </property>
         <property name="minimumSize">
          <size>
-          <width>80</width>
-          <height>60</height>
+          <width>100</width>
+          <height>72</height>
          </size>
         </property>
         <property name="text">
-         <string/>
+         <string>Tên lửa</string>
         </property>
         <property name="icon">
          <iconset resource="../Resources/myicon/myicon.qrc">
@@ -102,10 +123,19 @@
           <height>40</height>
          </size>
         </property>
+        <property name="toolButtonStyle">
+         <enum>Qt::ToolButtonTextUnderIcon</enum>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <property name="autoExclusive">
+         <bool>true</bool>
+        </property>
        </widget>
       </item>
       <item>
-       <widget class="QPushButton" name="shipBtn">
+       <widget class="QToolButton" name="shipBtn">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -114,12 +144,12 @@
         </property>
         <property name="minimumSize">
          <size>
-          <width>80</width>
-          <height>60</height>
+          <width>100</width>
+          <height>72</height>
          </size>
         </property>
         <property name="text">
-         <string/>
+         <string>Tàu thuyền</string>
         </property>
         <property name="icon">
          <iconset resource="../Resources/myicon/myicon.qrc">
@@ -127,14 +157,23 @@
         </property>
         <property name="iconSize">
          <size>
-          <width>50</width>
-          <height>50</height>
+          <width>40</width>
+          <height>40</height>
          </size>
+        </property>
+        <property name="toolButtonStyle">
+         <enum>Qt::ToolButtonTextUnderIcon</enum>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <property name="autoExclusive">
+         <bool>true</bool>
         </property>
        </widget>
       </item>
       <item>
-       <widget class="QPushButton" name="databaseBtn">
+       <widget class="QToolButton" name="databaseBtn">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -143,12 +182,12 @@
         </property>
         <property name="minimumSize">
          <size>
-          <width>80</width>
-          <height>60</height>
+          <width>100</width>
+          <height>72</height>
          </size>
         </property>
         <property name="text">
-         <string/>
+         <string>Cơ sở dữ liệu</string>
         </property>
         <property name="icon">
          <iconset resource="../Resources/myicon/myicon.qrc">
@@ -160,10 +199,19 @@
           <height>40</height>
          </size>
         </property>
+        <property name="toolButtonStyle">
+         <enum>Qt::ToolButtonTextUnderIcon</enum>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+        <property name="autoExclusive">
+         <bool>true</bool>
+        </property>
        </widget>
       </item>
       <item>
-       <widget class="QPushButton" name="settingBtn">
+       <widget class="QToolButton" name="settingBtn">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -172,12 +220,12 @@
         </property>
         <property name="minimumSize">
          <size>
-          <width>80</width>
-          <height>60</height>
+          <width>100</width>
+          <height>72</height>
          </size>
         </property>
         <property name="text">
-         <string/>
+         <string>Cài đặt</string>
         </property>
         <property name="icon">
          <iconset resource="../Resources/myicon/myicon.qrc">
@@ -189,10 +237,13 @@
           <height>40</height>
          </size>
         </property>
+        <property name="toolButtonStyle">
+         <enum>Qt::ToolButtonTextUnderIcon</enum>
+        </property>
        </widget>
       </item>
       <item>
-       <widget class="QPushButton" name="infoBtn">
+       <widget class="QToolButton" name="infoBtn">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
           <horstretch>0</horstretch>
@@ -201,12 +252,12 @@
         </property>
         <property name="minimumSize">
          <size>
-          <width>80</width>
-          <height>60</height>
+          <width>100</width>
+          <height>72</height>
          </size>
         </property>
         <property name="text">
-         <string/>
+         <string>Thông tin</string>
         </property>
         <property name="icon">
          <iconset resource="../Resources/myicon/myicon.qrc">
@@ -217,6 +268,9 @@
           <width>40</width>
           <height>40</height>
          </size>
+        </property>
+        <property name="toolButtonStyle">
+         <enum>Qt::ToolButtonTextUnderIcon</enum>
         </property>
        </widget>
       </item>
@@ -242,6 +296,18 @@
       </property>
       <widget class="QWidget" name="searchingPage">
        <layout class="QGridLayout" name="gridLayout_4">
+        <property name="leftMargin">
+         <number>0</number>
+        </property>
+        <property name="topMargin">
+         <number>0</number>
+        </property>
+        <property name="rightMargin">
+         <number>0</number>
+        </property>
+        <property name="bottomMargin">
+         <number>0</number>
+        </property>
         <item row="0" column="0">
          <widget class="QSplitter" name="mainSplitter">
           <property name="orientation">
@@ -252,19 +318,7 @@
             <enum>Qt::Horizontal</enum>
            </property>
            <widget class="QStackedWidget" name="searchingStackedWidget">
-            <property name="minimumSize">
-             <size>
-              <width>200</width>
-              <height>200</height>
-             </size>
-            </property>
             <widget class="SearchingWidget" name="searchingWidget">
-             <property name="minimumSize">
-              <size>
-               <width>200</width>
-               <height>200</height>
-              </size>
-             </property>
             </widget>
            </widget>
            <widget class="ObjectTableWidget" name="objectTable" native="true"/>
