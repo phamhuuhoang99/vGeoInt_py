@@ -225,6 +225,10 @@ def test_dialog_result_map_and_report(dlg, boxes, offline, tmp_path):
 
     dlg.table.selectRow(2)
     dlg.report_btn.click()
+    days = [g for g in QgsProject.instance().layerTreeRoot().findGroups() if g.name().endswith(" – Giám sát công trình mới")]
+    assert [(g.name()[:10], len(g.findLayers()), g.itemVisibilityChecked(), g.isExpanded()) for g in days] == [
+        ("15/06/2024", 3, True, True), ("15/03/2024", 2, False, False), (days[2].name()[:10], 2, False, False)]
+    assert not any(node.isExpanded() for node in days[0].findLayers())
     report, _ = dlg.report_dialog.make_report()
     assert len(report.targets) == 20 and report.targets[0].note.startswith("Thấy từ ảnh 15/03/2024. Rộng khoảng")
     blocks = rep.build_blocks(report)

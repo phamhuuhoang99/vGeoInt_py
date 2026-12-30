@@ -124,7 +124,7 @@ class ConstructionMonitorDialog(SeaMonitorDialog):
                 largest.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
                     {"style": "no", "outline_color": "255,0,0", "outline_width": "0.4"})))
                 largest.setCustomProperty(PASS_PROPERTY, key)
-                project.addMapLayer(largest)
+                self.add_to_day(p, largest)
             targets = largest
         text = f"Tổng diện tích công trình mới, đất mới san ủi phát hiện được khoảng {area_text(p['new_ha'])} ha"
         if p["zones"] > REPORT_ZONES:

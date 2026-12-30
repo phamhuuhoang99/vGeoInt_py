@@ -175,7 +175,7 @@ class FireMonitorDialog(SeaMonitorDialog):
                 largest.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
                     {"style": "no", "outline_color": "255,0,0", "outline_width": "0.4"})))
                 largest.setCustomProperty(PASS_PROPERTY, key)
-                project.addMapLayer(largest)
+                self.add_to_day(p, largest)
             targets = largest
         if spots:
             text = f"Ngày {p['time']} phát hiện {p['fires']} điểm cháy"

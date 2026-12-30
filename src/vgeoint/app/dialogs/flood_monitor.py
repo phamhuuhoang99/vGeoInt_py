@@ -145,7 +145,7 @@ class FloodMonitorDialog(SeaMonitorDialog):
             largest.setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
                 {"style": "no", "outline_color": "255,0,0", "outline_width": "0.4"})))
             largest.setCustomProperty(PASS_PROPERTY, key)
-            project.addMapLayer(largest)
+            self.add_to_day(p, largest)
         text = f"Tổng diện tích ngập phát hiện được khoảng {hectares(p['flood_ha'])} ha"
         if p["crop_ha"]:
             text += f", trong đó đất canh tác khoảng {hectares(p['crop_ha'])} ha"

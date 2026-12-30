@@ -577,6 +577,42 @@ def test_dialog_run_map_and_report(dlg, window, boxes, qtbot):
     report_dialog.close()
 
 
+def test_layers_of_a_day_are_one_group(dlg, window, boxes, qtbot):
+    from qgis.core import QgsProject
+
+    _run(dlg, qtbot)
+    first = dlg.summary["passes"][0]
+    dlg.summary["passes"] = [first, {**first, "index": 3, "time": "06/04/2026 10:15", "sensor": "Sentinel-2"},
+                             {**first, "index": 4, "time": "08/04/2026 05:05"}]
+    dlg.table.setRowCount(3)
+    root = QgsProject.instance().layerTreeRoot()
+
+    def groups():
+        return {g.name(): g for g in root.findGroups()}
+
+    def visible():
+        return sorted(n.name() for n in root.findLayers() if n.isVisible())
+
+    for row in (0, 1):
+        dlg.table.selectRow(row)
+        dlg.show_btn.click()
+    assert list(groups()) == ["06/04/2026 – Giám sát biển"] and len(root.findLayers()) == 4
+    assert visible() == ["Sentinel-2 06/04/2026 10:15", "Tàu Sentinel-2 06/04/2026 10:15"]
+    dlg.table.selectRow(2)
+    dlg.show_btn.click()
+    assert list(groups()) == ["08/04/2026 – Giám sát biển", "06/04/2026 – Giám sát biển"] and len(visible()) == 2
+    old = groups()["06/04/2026 – Giám sát biển"]
+    assert not old.itemVisibilityChecked() and not old.isExpanded()
+    old.setItemVisibilityChecked(True)  # one tick gives the day back
+    assert len(visible()) == 4
+    root.removeChildNode(old)
+    qtbot.wait(50)  # its layers leave the project a moment later
+    dlg.table.selectRow(0)
+    dlg.show_btn.click()
+    assert "06/04/2026 – Giám sát biển" in groups() and len(visible()) == 2
+    dlg.expand()
+
+
 def test_dialog_gets_out_of_the_way_of_the_map(dlg, window, boxes, qtbot):
     from qgis.PyQt.QtCore import QPoint, Qt
     from qgis.PyQt.QtTest import QTest

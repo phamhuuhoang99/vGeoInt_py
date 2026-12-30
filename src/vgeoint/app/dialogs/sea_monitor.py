@@ -56,6 +56,7 @@ SOURCES = {"Sentinel-1": "Ảnh radar Sentinel-1, độ phân giải 10 m",
            "Sentinel-2": "Ảnh quang học Sentinel-2, độ phân giải 10 m"}
 HEADERS = ["Thời gian chụp (giờ VN)", "Ảnh", "Quan sát được", "Số tàu", "Xuất hiện", "Rời đi", "Ghi chú"]
 PASS_PROPERTY = "vgeoint/sea_pass"
+DAY_PROPERTY = "vgeoint/monitor_day"  # of the group of layers of a day
 NOTE = ("Phát hiện tàu lớn, dài từ khoảng 100 m; tàu nhỏ hơn có thể bị sót. Radar chụp được cả ban đêm và qua mây. "
         "Kết quả là nghi vấn, cần người giải đoán xem lại. “Xuất hiện / Rời đi” so vị trí tàu (trong 500 m) với "
         "lượt trước của cùng loại ảnh, không phải nhận dạng từng con tàu. Tàu nằm trong vùng nghi lồng bè "
@@ -611,8 +612,20 @@ class SeaMonitorDialog(QDialog):
         ships.setRenderer(QgsSingleSymbolRenderer(self.pass_symbol()))
         for layer in (image, ships):
             layer.setCustomProperty(PASS_PROPERTY, key)
-            project.addMapLayer(layer)
+            self.add_to_day(p, layer)
         return image, ships
+
+    def add_to_day(self, p: dict, layer):
+        """On top of the group of the day of this pass: one group for all that the tool found on that day."""
+        project, day = QgsProject.instance(), p["time"].split()[0]
+        root, key = project.layerTreeRoot(), f"{self.settings_group}|{day}"
+        group = next((g for g in root.findGroups(True) if g.customProperty(DAY_PROPERTY) == key), None)
+        if group is None:
+            group = root.insertGroup(0, f"{day} – {self.panel_title}")  # the day first: the panel is narrow
+            group.setCustomProperty(DAY_PROPERTY, key)
+        project.addMapLayer(layer, False)
+        node = group.insertLayer(0, layer)
+        node.setExpanded(False)  # not the list of bands
 
     def _item_clicked(self, item: QTableWidgetItem, *_):
         if item.column() == 0:  # the date; a click elsewhere only selects the row
@@ -677,11 +690,24 @@ class SeaMonitorDialog(QDialog):
         layers = self.add_pass(p) if p is not None and p["picture"] else None
         if layers is None or self.map_canvas is None:
             return False
-        # Only this pass is visible among the passes of the monitoring
+        # Only this pass is visible among the passes of the monitoring. The group of another day is unticked as a whole:
+        # a tick on it shows that day again
         root = QgsProject.instance().layerTreeRoot()
+        nodes = [node for node in (root.findLayer(lyr.id()) for lyr in layers) if node is not None]
+        shown = {node.parent().customProperty(DAY_PROPERTY) for node in nodes}
         for node in root.findLayers():
-            if node.layer() is not None and node.layer().customProperty(PASS_PROPERTY):
+            if node.layer() is None or not node.layer().customProperty(PASS_PROPERTY):
+                continue
+            group = node.parent()
+            day = group.customProperty(DAY_PROPERTY)
+            if day and day not in shown:
+                group.setItemVisibilityChecked(False)
+                group.setExpanded(False)
+            else:
                 node.setItemVisibilityChecked(node.layer() in layers)
+        for node in nodes:
+            node.setItemVisibilityCheckedParentRecursive(True)
+            node.parent().setExpanded(True)
         image = layers[0]
         canvas_crs = self.map_canvas.mapSettings().destinationCrs()
         extent = QgsCoordinateTransform(image.crs(), canvas_crs, QgsProject.instance()).transformBoundingBox(image.extent())
