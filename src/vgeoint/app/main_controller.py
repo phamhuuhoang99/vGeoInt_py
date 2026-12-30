@@ -15,6 +15,7 @@ from qgis.core import (
     QgsVectorLayer,
 )
 from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtWidgets import QApplication, QPushButton
 
 from vgeoint.app.basemaps import BASEMAPS, add_basemap
 from vgeoint.app.dialogs._input_notes import add_input_note
@@ -24,6 +25,7 @@ from vgeoint.app.models.project_model import ProjectModel
 from vgeoint.app.models.raster_model import RasterModel
 from vgeoint.app.models.vector_model import VectorModel
 from vgeoint.app.plugins import RASTER
+from vgeoint.app.watches import KINDS
 from vgeoint.common.minimize import add_minimize_button
 from vgeoint.common.utils import message_timeout
 
@@ -262,6 +264,32 @@ class MainController:
     def construction_monitor(self):
         self._modeless_dialog("construction_monitor", "ConstructionMonitorDialog")
 
+    def watches(self):
+        self._modeless_dialog("watches", "WatchesDialog")
+
+    def open_monitor(self, kind: str):
+        """Dialog of one of the kinds of Giám sát định kỳ."""
+        return self._modeless_dialog(KINDS[kind].module, KINDS[kind].dialog)
+
+    def open_watch(self, watch, report: bool = False):
+        self.main_window.watch_scheduler.seen(watch)
+        self.open_monitor(watch.kind).show_watch(watch, report)
+
+    def watch_found(self, watch):
+        """A change in a watched region: stays in the message bar until the user answers."""
+        mw = self.main_window
+        item = mw.message_bar.createMessage(f"{KINDS[watch.kind].name}: {watch.name}", watch.text)
+        for text, report in (("Xem trên bản đồ", False), ("Lập báo cáo tin", True)):
+            button = QPushButton(text, item)
+            button.clicked.connect(lambda *_, r=report: (mw.message_bar.popWidget(item), self.open_watch(watch, r)))
+            item.layout().addWidget(button)
+        mw.message_bar.pushWidget(item, Qgis.MessageLevel.Warning)
+        QApplication.alert(mw)  # the taskbar button, when another program is in front
+
+    def watch_started(self, watch):
+        self.main_window.message_bar.pushMessage(
+            f"Đang theo dõi {watch.name}", f"Kết quả làm mốc: {watch.text}", Qgis.MessageLevel.Info, 2 * message_timeout())
+
     def alert_zones(self):
         self._modeless_dialog("alert_zones", "AlertZonesDialog")
 
@@ -297,6 +325,7 @@ class MainController:
         )
         if dialog is not None:
             dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        return dialog
 
     def vector_labeling(self, layer: QgsVectorLayer):
         mw = self.main_window

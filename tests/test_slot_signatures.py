@@ -22,7 +22,7 @@ SIGNAL_ARGS = {
     "currentItemChanged": 2, "doubleClicked": 1, "pressed": 1, "entered": 1,
     "finished": 2, "errorOccurred": 1, "customContextMenuRequested": 1, "linkActivated": 1,
     "linkHovered": 1, "dateChanged": 1, "timeChanged": 1, "dateTimeChanged": 1,
-    "selectionChanged": 3, "layerChanged": 1, "crsChanged": 1, "sectionClicked": 1,
+    "selectionChanged": 3, "layerChanged": 1, "crsChanged": 1, "sectionClicked": 1, "sectionResized": 3,
     "sectionDoubleClicked": 1, "buttonClicked": 1, "idClicked": 1, "buttonToggled": 2,
     "idToggled": 2, "scaleChanged": 1, "xyCoordinates": 1, "canvasClicked": 2, "mapToolSet": 2,
     "layersAdded": 1, "layersWillBeRemoved": 1, "layersRemoved": 1, "layerWasAdded": 1,

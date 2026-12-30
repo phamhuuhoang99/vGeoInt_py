@@ -145,6 +145,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Mô hình AI cho ảnh Sentinel-1 là tùy chọn, cần gói AI và file <i>ship_sentinel1_ai2.pth</i>.",
         "Chỉ tìm tàu lớn (từ khoảng 100 m). Kết quả từng ngày đưa được sang Lập báo cáo tin.",
     ],
+    "WatchesDialog": [
+        "Khu vực, loại ảnh và tùy chọn lấy từ hộp thoại giám sát tương ứng: bấm “Theo dõi định kỳ...” trong hộp thoại đó.",
+        "Không cần tài khoản, cần Internet và phần mềm đang mở lúc đến hạn; nếu đang tắt thì kiểm tra bù khi mở lại.",
+        "Kết quả lưu trong thư mục của từng khu vực; lần có thay đổi được giữ lại, lần không có gì mới chỉ giữ 3 lần gần nhất.",
+    ],
     "ConstructionMonitorDialog": [
         "Khu vực đất liền (tối đa 30 × 30 km) và thời gian giám sát từ 2 tháng đến 2 năm, nên chọn một năm.",
         "Không cần tài khoản, cần Internet: ảnh Sentinel-2 (nét 10 m) được tự tải về, kể cả ảnh của năm trước để so sánh.",
@@ -239,7 +244,7 @@ ANCHORS: dict[str, str] = {
     "IntelReportDialog": "image_combo", "SeaMonitorDialog": "area_edit",
     "ConstructionMonitorDialog": "area_edit",
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
-    "AlertZonesDialog": "source_combo",
+    "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "PostsDialog": "target_spin",
 }
 

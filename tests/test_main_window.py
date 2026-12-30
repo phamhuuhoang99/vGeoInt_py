@@ -438,7 +438,7 @@ def test_satellite_menu_opens_gee_dialog(window, monkeypatch):
     assert [a.text() for a in mb.satellite_menu.actions() if not a.isSeparator()] == [
         "Tải ảnh miễn phí (không cần tài khoản)...", "Tải ảnh từ Google Earth Engine...",
         "Giám sát biển bằng ảnh miễn phí...", "Giám sát ngập lụt bằng ảnh radar miễn phí...",
-        "Giám sát cháy bằng ảnh vệ tinh miễn phí...", "Giám sát công trình mới bằng ảnh miễn phí...",
+        "Giám sát cháy bằng ảnh vệ tinh miễn phí...", "Giám sát công trình mới bằng ảnh miễn phí...", "Giám sát định kỳ...",
         "Vùng cảnh báo...",
         "Ảnh nền trực tuyến (chỉ xem)",
     ]

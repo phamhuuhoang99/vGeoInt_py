@@ -61,6 +61,7 @@ from vgeoint.app.menu_bar import MenuBar
 from vgeoint.app.overview import OverviewSync, ViewMarker
 from vgeoint.app.plugins import load_plugins
 from vgeoint.app.status_widgets import CoordinateWidget, ScaleWidget
+from vgeoint.app.watches import WatchScheduler
 from vgeoint.common import theme
 from vgeoint.common.defines import CATALOG_NAME, ENGINE_NAME, SOFT_NAME, VERSION
 from vgeoint.common.minimize import add_minimize_button
@@ -168,6 +169,9 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.rubber_band: QgsRubberBand | None = None
 
         self.main_controller = MainController(self)
+        self.watch_scheduler = WatchScheduler(self)
+        self.watch_scheduler.found.connect(self.main_controller.watch_found)
+        self.watch_scheduler.first_result.connect(self.main_controller.watch_started)
 
         self.create_menu_bar()
         self.create_map_canvas()
@@ -266,6 +270,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             return
 
         self.save_settings()
+        self.watch_scheduler.shutdown()
         super().closeEvent(event)
         self.disconnect_project_signals()
         self.delete_extent_dialogs()
@@ -1272,6 +1277,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.flood_monitor_act: mc.flood_monitor,
             mb.fire_monitor_act: mc.fire_monitor,
             mb.construction_monitor_act: mc.construction_monitor,
+            mb.watches_act: mc.watches,
             mb.alert_zones_act: mc.alert_zones,
             mb.coordinates_act: mc.coordinates,
             mb.terrain_act: mc.terrain,

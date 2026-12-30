@@ -99,6 +99,7 @@ ICON_BY_TEXT = {
     "Giám sát ngập lụt bằng ảnh radar miễn phí...": "flood",
     "Giám sát cháy bằng ảnh vệ tinh miễn phí...": "fire",
     "Giám sát công trình mới bằng ảnh miễn phí...": "construction",
+    "Giám sát định kỳ...": "history",
     "Vùng cảnh báo...": "alert_zone",
     "Tọa độ VN-2000, UTM, MGRS...": "coordinates",
     "Nhiều điểm đứng chân...": "posts",

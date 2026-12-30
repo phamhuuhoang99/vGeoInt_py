@@ -257,11 +257,15 @@ class SeaMonitorDialog(QDialog):
         self.run_btn = QPushButton("▶ Bắt đầu giám sát", self)
         self.run_btn.setDefault(True)
         self.run_btn.clicked.connect(self._run_clicked)
+        self.watch_btn = QPushButton("Theo dõi định kỳ...", self)
+        self.watch_btn.setToolTip("Tự kiểm tra khu vực này khi có ảnh mới, báo khi có thay đổi (Giám sát định kỳ)")
+        self.watch_btn.clicked.connect(self._watch_clicked)
+        self.watch_btn.setVisible(hasattr(self.parentWidget(), "watch_scheduler"))
         self.stop_btn = QPushButton("Dừng", self)
         self.stop_btn.clicked.connect(self.stop)
         close_btn = QPushButton("Đóng", self)
         close_btn.clicked.connect(self.close)
-        for button in (self.open_btn, self.show_btn, self.alert_btn, self.report_btn, self.stop_btn, close_btn):
+        for button in (self.open_btn, self.show_btn, self.alert_btn, self.report_btn, self.watch_btn, self.stop_btn, close_btn):
             button.setAutoDefault(False)
 
         left = QVBoxLayout()
@@ -274,7 +278,7 @@ class SeaMonitorDialog(QDialog):
         buttons = QHBoxLayout()
         buttons.addWidget(self.status_label, 1)
         buttons.addWidget(self.progress_bar, 1)
-        for button in (self.run_btn, self.stop_btn, close_btn):
+        for button in (self.run_btn, self.watch_btn, self.stop_btn, close_btn):
             buttons.addWidget(button)
         main = QVBoxLayout(self)
         main.addLayout(columns, 1)
@@ -476,6 +480,33 @@ class SeaMonitorDialog(QDialog):
             "--end", self.end_date.date().toString("yyyy-MM-dd"),
             "--max_passes", str(self.max_spin.value()), "--output", str(output), *self._script_options()])
         self._update_buttons()
+
+    def _watch_clicked(self, *_):
+        """Giám sát định kỳ with these inputs: the first check starts at once."""
+        problem = self._problem()
+        if problem:
+            QMessageBox.warning(self, self.title, problem)
+            return
+        from vgeoint.app.dialogs.watches import add_watch
+
+        window = self.parentWidget()
+        if add_watch(self) is not None:
+            self.close()
+            window.main_controller.watches()
+
+    def show_watch(self, watch, report: bool = False):
+        """The last result of a watch: on the map, or in Lập báo cáo tin."""
+        self.extent_widget.setOutputExtentFromUser(QgsRectangle(*(float(v) for v in watch.region.split(","))), WGS84)
+        self.area_edit.setText(watch.name)
+        if not self.load_summary(watch.summary):
+            return
+        for row, p in enumerate(self.summary["passes"]):
+            if p["index"] == watch.index:
+                self.table.selectRow(row)
+        if report:
+            self._report_clicked()
+        elif self.selected_pass() is not None and self.selected_pass()["picture"]:
+            self._show_clicked()
 
     def stop(self, *_):
         if self._running():
