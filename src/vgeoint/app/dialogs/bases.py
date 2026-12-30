@@ -174,7 +174,8 @@ class BasesDialog(MapRunDialog):
 
         main = QVBoxLayout(self)
         row = QHBoxLayout()
-        row.addWidget(QLabel("Bán kính tìm:", self))
+        self.radius_label = QLabel("Bán kính tìm:", self)
+        row.addWidget(self.radius_label)
         row.addWidget(self.radius_spin)
         row.addStretch(1)
         main.addLayout(row)
@@ -366,14 +367,14 @@ class BasesDialog(MapRunDialog):
         grounds = QgsVectorLayer("MultiPolygon?crs=EPSG:4326&field=nhom:string&field=ten:string", "Phạm vi", "memory")
         rows = []
         for p in places:
-            if p["outline"]:
+            if "POLYGON" in p["outline"]:
                 shape = QgsGeometry.fromWkt(p["outline"])
                 shape.convertToMultiType()
                 rows.append(([p["group"], name_text(p)], shape))
         if rows:
             self._features(grounds, rows)
             grounds.setRenderer(QgsCategorizedSymbolRenderer("nhom", [QgsRendererCategory(g, QgsFillSymbol.createSimple(
-                {"color": "{},{},{},60".format(*QColor(self.LOOKS[g][1]).getRgb()[:3]), "outline_color": self.LOOKS[g][1], "outline_width": "0.6"}), self.LOOKS[g][0]) for g in groups]))
+                {"color": "{},{},{},60".format(*QColor(self.LOOKS[g][1]).getRgb()[:3]), "outline_color": self.LOOKS[g][1], "outline_width": "0.6"}), self.LOOKS[g][0]) for g in groups if any(r[0][0] == g for r in rows)]))
             self._put(grounds, "khu")
 
         layer = QgsVectorLayer(f"Point?crs=EPSG:4326{self.FIELDS}", self.GROUP, "memory")

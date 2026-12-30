@@ -163,6 +163,7 @@ class SeaMonitorDialog(QDialog):
     result_key, result_layer, result_name = "ships", "ships", "Tàu"  # in summary.json, in its .gpkg, on the map
     sources = SOURCES  # sensor: words of the report
     region_title, result_title, run_text = "1. Khu vực giám sát", "Kết quả từng lượt chụp", "▶ Bắt đầu giám sát"
+    can_assess = False  # Đánh giá ảnh hưởng, see impact_of()
     can_watch, panel_class = True, PassPanel  # Giám sát định kỳ; the small window
 
     def __init__(self, parent=None, map_canvas=None, layer_tree_view=None):
@@ -256,6 +257,10 @@ class SeaMonitorDialog(QDialog):
         self.alert_btn.setToolTip("Vẽ một vùng trên bản đồ để biết tàu nào ở trong, mới vào hoặc đã rời vùng")
         self.alert_btn.clicked.connect(self._alert_clicked)
         self.alert_btn.setVisible(self.result_key == "ships")
+        self.impact_btn = QPushButton("Ảnh hưởng...", self)
+        self.impact_btn.setToolTip("Đường sá, cầu, khu dân cư, bệnh viện... nào nằm trong vùng của lượt đang chọn (cần Internet)")
+        self.impact_btn.clicked.connect(self._impact_clicked)
+        self.impact_btn.setVisible(self.can_assess)
         self.report_btn = QPushButton("Lập báo cáo tin...", self)
         self.report_btn.setToolTip("Báo cáo tin của lượt chụp đang chọn, kèm bảng diễn biến cả thời gian giám sát")
         self.report_btn.clicked.connect(self._report_clicked)
@@ -267,6 +272,7 @@ class SeaMonitorDialog(QDialog):
         row.addStretch(1)
         row.addWidget(self.show_btn)
         row.addWidget(self.alert_btn)
+        row.addWidget(self.impact_btn)
         row.addWidget(self.report_btn)
         v.addLayout(row)
         note = QLabel(self.note, self)
@@ -294,7 +300,7 @@ class SeaMonitorDialog(QDialog):
         self.stop_btn.clicked.connect(self.stop)
         close_btn = QPushButton("Đóng", self)
         close_btn.clicked.connect(self.close)
-        for button in (self.open_btn, self.show_btn, self.alert_btn, self.report_btn, self.watch_btn, self.stop_btn, close_btn):
+        for button in (self.open_btn, self.show_btn, self.alert_btn, self.impact_btn, self.report_btn, self.watch_btn, self.stop_btn, close_btn):
             button.setAutoDefault(False)
 
         left = QVBoxLayout()
@@ -443,6 +449,7 @@ class SeaMonitorDialog(QDialog):
         usable = p is not None and not p["reason"] and bool(p["picture"])
         self.show_btn.setEnabled(p is not None and bool(p["picture"]))
         self.report_btn.setEnabled(usable)
+        self.impact_btn.setEnabled(usable and self.impact_of(p) is not None)
         self.alert_btn.setEnabled(self.map_canvas is not None and self.summary is not None
                                   and any(not q["reason"] for q in self.summary["passes"]))
 
@@ -781,6 +788,38 @@ class SeaMonitorDialog(QDialog):
         canvas_crs = self.map_canvas.mapSettings().destinationCrs()
         extent = QgsCoordinateTransform(image.crs(), canvas_crs, QgsProject.instance()).transformBoundingBox(image.extent())
         self.map_canvas.setExtent(extent)
+
+    def impact_of(self, p: dict) -> tuple[str, str] | None:
+        """(what the zones of this pass are for impact.py, their filter); None: there are none."""
+        return None
+
+    def _impact_clicked(self, *_):
+        """Đánh giá ảnh hưởng of the selected pass, which is shown on the map."""
+        p = self.selected_pass()
+        found = self.impact_of(p) if p is not None and not p["reason"] else None
+        if found is None or not self._show_pass():
+            return
+        from vgeoint.app.dialogs._input_notes import add_input_note
+        from vgeoint.app.dialogs.impact import ImpactDialog, Source
+
+        for other in self.parentWidget().findChildren(ImpactDialog) if self.parentWidget() is not None else ():
+            other.close()
+        layers = self.add_pass(p)
+        self.collapse()
+        dialog = ImpactDialog(self.parentWidget(), self.map_canvas, None, Source(
+            self.summary[self.result_key], self.result_layer, found[1], found[0], self.summary["region"], p["time"], p["sensor"],
+            layers[1].id() if layers else ""))
+        add_input_note(dialog)
+        add_minimize_button(dialog)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.panel.hide()  # it would lie on the buttons of the dialog
+        dialog.finished.connect(self._impact_closed)
+        dialog.show()
+        self.impact_dialog = dialog
+
+    def _impact_closed(self, *_):
+        if self.panel is not None and self.isHidden():
+            self.panel.show()
 
     def _alert_clicked(self, *_):
         """Vùng cảnh báo on the result shown here, which makes room for it."""

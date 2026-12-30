@@ -207,6 +207,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Cần Internet, không cần tài khoản: tra bản đồ mở OpenStreetMap (khoảng 10 đến 40 giây). Điểm bấm được gửi tới máy chủ này.",
         "Kết quả là những gì cộng đồng đã vẽ, có thể thiếu hoặc cũ; tải trọng cầu phải lấy theo biển báo tại chỗ hoặc cơ quan quản lý.",
     ],
+    "ImpactDialog": [
+        "Kết quả của Giám sát ngập lụt hoặc Giám sát cháy: chọn một lượt trong bảng rồi bấm “Ảnh hưởng...”.",
+        "Cần Internet, không cần tài khoản: tra đường sá, công trình của bản đồ mở OpenStreetMap (khoảng 10 đến 60 giây). Vị trí khu vực giám sát được gửi tới máy chủ này.",
+        "Khu vực rộng trên 1500 km² thì không tra đường trong khu dân cư.",
+    ],
     "UnitListDialog": [
         "Tệp Excel (.xlsx, .xls), .ods hoặc .csv, mỗi dòng một điểm, có cột tọa độ; nên có tên, loại, ghi chú, ngày.",
         "Tọa độ: kinh vĩ độ (thập phân hoặc độ phút giây), VN-2000, UTM (mét) hoặc MGRS; ghi ở một cột hay hai cột đều được.",
@@ -295,7 +300,7 @@ ANCHORS: dict[str, str] = {
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
-    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "InfrastructureDialog": "radius_spin", "UnitListDialog": "details_btn", "PostsDialog": "target_spin",
+    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "InfrastructureDialog": "radius_spin", "ImpactDialog": "details_btn", "UnitListDialog": "details_btn", "PostsDialog": "target_spin",
 }
 
 

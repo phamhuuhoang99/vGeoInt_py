@@ -48,8 +48,12 @@ SOURCES = {"coal": "Nhiệt điện than", "gas": "Nhiệt điện khí", "oil":
 
 def query(centre, radius_km):
     near = f"(around:{radius_km * 1000:.0f},{centre[1]:.6f},{centre[0]:.6f})"
-    return ("[out:json][timeout:55];("
-            f'way["bridge"]["bridge"!="no"]["highway"~"^({ROADS})(_link)?$"]{near};'
+    return f"[out:json][timeout:55];({wanted(near)});out body geom;"
+
+
+def wanted(near):
+    """`near`: around a point, or in a box."""
+    return (f'way["bridge"]["bridge"!="no"]["highway"~"^({ROADS})(_link)?$"]{near};'
             f'way["bridge"]["bridge"!="no"]["railway"~"^(rail|narrow_gauge)$"]{near};'
             f'nwr["man_made"="bridge"]["name"]{near};'
             f'way["waterway"~"^(river|canal)$"]{near};'
@@ -60,8 +64,7 @@ def query(centre, radius_km):
             f'nwr["landuse"="industrial"]["name"~"xăng dầu|kho xăng|petrolimex|petro",i]{near};'
             f'nwr["power"~"^(plant|substation)$"]{near};'
             f'nwr["railway"~"^(station|halt|yard)$"]{near};'
-            f'nwr["waterway"="dam"]{near};nwr["man_made"="water_works"]{near};'
-            ");out body geom;")
+            f'nwr["waterway"="dam"]{near};nwr["man_made"="water_works"]{near};')
 
 
 def number_of(text):

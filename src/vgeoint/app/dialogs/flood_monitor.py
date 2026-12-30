@@ -41,6 +41,7 @@ class FloodMonitorDialog(SeaMonitorDialog):
     headers, note, max_side_km = HEADERS, NOTE, 50  # flood_monitor.MAX_SIDE
     area_example, default_region = "đồng bằng Thừa Thiên Huế", (107.40, 16.38, 107.75, 16.65)
     result_key, result_layer, result_name = "zones", "flood", "Vùng ngập"
+    can_assess = True
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -137,6 +138,9 @@ class FloodMonitorDialog(SeaMonitorDialog):
     @staticmethod
     def pass_symbol() -> QgsFillSymbol:
         return QgsFillSymbol.createSimple({"color": "0,120,255,150", "outline_color": "0,70,200", "outline_width": "0.1"})
+
+    def impact_of(self, p: dict) -> tuple[str, str] | None:
+        return ("flood", self.pass_filter(p)) if p["flood_ha"] else None
 
     def _report_values(self, p: dict, targets: QgsVectorLayer) -> dict:
         """A flood has hundreds of zones: the largest are the targets, the others are drawn under them."""

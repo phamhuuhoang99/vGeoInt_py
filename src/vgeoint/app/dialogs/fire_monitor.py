@@ -59,6 +59,7 @@ class FireMonitorDialog(SeaMonitorDialog):
     headers, note, max_side_km = HEADERS, NOTE, 50  # fire_monitor.MAX_SIDE
     area_example, default_region = "rừng núi Hồng Lĩnh, Hà Tĩnh", (105.67, 18.55, 105.76, 18.64)
     result_key, result_layer, result_name = "fires", "fire", "Cháy"
+    can_assess = True
     sources = {"VIIRS": "Điểm cháy của vệ tinh VIIRS (NASA FIRMS), độ phân giải 375 m",
                "MODIS": "Điểm cháy của vệ tinh MODIS (NASA), độ phân giải 1 km",
                "Sentinel-2": "Ảnh quang học Sentinel-2, độ phân giải 20 m"}
@@ -164,6 +165,11 @@ class FireMonitorDialog(SeaMonitorDialog):
     @staticmethod
     def pass_symbol() -> QgsFillSymbol:
         return QgsFillSymbol.createSimple({"color": "255,120,0,90", "outline_color": "230,0,0", "outline_width": "0.4"})
+
+    def impact_of(self, p: dict) -> tuple[str, str] | None:
+        if p["fires"] is None:
+            return ("burnt", self.pass_filter(p)) if p["burnt_ha"] else None
+        return ("spots", f'{self.pass_filter(p)} AND "co_dinh" = 0') if p["fires"] else None  # not the factories
 
     def _report_values(self, p: dict, targets: QgsVectorLayer) -> dict:
         spots = p["fires"] is not None
