@@ -38,6 +38,7 @@ def keep_folder(folder: tempfile.TemporaryDirectory):
 
 class MapRunDialog(QDialog):
     TITLE = SCRIPT = LAYER_PROPERTY = ""
+    GROUP = ""  # in the layer panel, for all the layers of the tool; "": none
     RESULT = ""  # the key of the script's result that holds the file for load()
     FAILED = "Không tính được. Hãy thử lại."
     COMPACT, WIDE = (470, 250), (760, 640)
@@ -192,11 +193,25 @@ class MapRunDialog(QDialog):
             QgsProject.instance().removeMapLayers(ids)
             if self.map_canvas is not None:
                 self.map_canvas.refresh()
+        group = self._group() if self.GROUP else None
+        if group is not None and not group.children():
+            group.parent().removeChildNode(group)
+
+    def _group(self, make: bool = False):
+        root = QgsProject.instance().layerTreeRoot()
+        group = next((g for g in root.findGroups(True) if g.customProperty(self.LAYER_PROPERTY)), None)
+        if group is None and make:
+            group = root.insertGroup(0, self.GROUP)
+            group.setCustomProperty(self.LAYER_PROPERTY, "nhom")
+        return group
 
     def _put(self, layer, kind: str):
+        """On top of the other layers of the tool."""
         layer.setCustomProperty(self.LAYER_PROPERTY, kind)
         layer.setCustomProperty("skipMemoryLayersCheck", 1)
-        QgsProject.instance().addMapLayer(layer)
+        QgsProject.instance().addMapLayer(layer, not self.GROUP)
+        if self.GROUP:
+            self._group(make=True).insertLayer(0, layer)
 
     @staticmethod
     def _features(layer, rows):

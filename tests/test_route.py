@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-from osgeo import osr
-from qgis.core import QgsCoordinateReferenceSystem, QgsPointXY, QgsProject, QgsVectorLayer
+from osgeo import ogr, osr
+from qgis.core import QgsCoordinateReferenceSystem, QgsFeature, QgsGeometry, QgsPointXY, QgsProject, QgsVectorLayer
 
 from vgeoint.ai.scripts import route, terrain
 
@@ -363,3 +363,263 @@ def test_long_ways_are_shortened_in_the_report(dialog, tmp_path):
     dialog.route["sections"].append(piece("bridge", "", 30))
     rows, shorter = dialog.report_rows()
     assert shorter and len(rows) == 21 and rows[-1][1:3] == ["Cầu", "(chưa có tên)"]
+
+
+# ------------------------------------------------------- zones and broken places to avoid
+def lonlat(column, row):
+    srs = ground().grid.srs
+    return osr.CoordinateTransformation(srs, terrain.wgs84()).TransformPoint(*at(column, row))[:2]
+
+
+@pytest.fixture
+def zone(tmp_path):
+    """A file of rectangles, in cells (first column, first row, last column, last row)."""
+    def make(*rectangles):
+        path = tmp_path / "vung.gpkg"
+        path.unlink(missing_ok=True)
+        ds = ogr.GetDriverByName("GPKG").CreateDataSource(str(path))
+        layer = ds.CreateLayer("vung", ground().grid.srs, ogr.wkbPolygon)
+        for c0, r0, c1, r1 in rectangles:
+            x0, x1, y0, y1 = X0 + c0 * SCALE, X0 + (c1 + 1) * SCALE, Y1 - (r1 + 1) * SCALE, Y1 - r0 * SCALE
+            f = ogr.Feature(layer.GetLayerDefn())
+            f.SetGeometry(ogr.CreateGeometryFromWkt(f"POLYGON (({x0} {y0},{x1} {y0},{x1} {y1},{x0} {y1},{x0} {y0}))"))
+            layer.CreateFeature(f)
+        f = layer = ds = None
+        return str(path)
+    return make
+
+
+def detour(area, a, b, mode="wheeled", **spec):
+    return route.find_detour(area, mode, route.MODES[mode]["slope"], at(*a), at(*b), spec)
+
+
+def mark(column, row, within=60):
+    return [*lonlat(column, row), within]
+
+
+# -------------------------------------------------------------------- search
+def test_goes_around_a_zone(window, zone):
+    found = detour(ground(), (5, 30), (55, 30), zones=zone((25, 10, 35, 50)))
+    avoid = found["avoid"]
+    assert avoid["state"] == "detour" and avoid["metres"] == pytest.approx(11 * SCALE, abs=2 * SCALE)
+    assert not any(25 <= c <= 35 and 10 <= r <= 50 for c, r in cells_of(found))
+    assert found["length"] > avoid["usual"]["length"] and found["seconds"] > avoid["usual"]["seconds"] and len(avoid["usual"]["lines"]) == 1
+    same = detour(ground(), (5, 30), (55, 30), zones=zone((25, 40, 35, 50)))
+    assert same["avoid"]["state"] == "same" and same["avoid"]["metres"] == 0 and same["length"] == avoid["usual"]["length"]
+
+
+def woods(*roads):
+    area = ground(roads)
+    area.cover[:] = route.TREES
+    return area
+
+
+def test_flooded_road_and_bridge_over_it(window, zone):
+    short, around = road([(5, 30), (55, 30)], name="A", first=0), [road([(5, 30), (5, 5)], name="B", first=0),
+                                                                   road([(5, 5), (55, 5)], name="C", first=0)]
+    around[1]["nodes"], around[0]["nodes"] = [10, 11], [0, 10]
+    last = road([(55, 5), (55, 30)], name="D")
+    last["nodes"] = [11, 1]
+    found = detour(woods(short, *around, last), (5, 30), (55, 30), zones=zone((28, 28, 31, 32)))
+    assert [s["name"] for s in found["sections"]] == ["B", "C", "D"] and found["avoid"]["metres"] == pytest.approx(120, abs=15)
+    short["bridge"] = True  # high over the water
+    assert detour(woods(short, *around, last), (5, 30), (55, 30), zones=zone((28, 28, 31, 32)))["avoid"]["state"] == "same"
+    short["bridge"] = False
+    stray = zone((30, 30, 30, 30))
+    ds = ogr.Open(stray, 1)
+    f = ds.GetLayer(0).GetNextFeature()
+    x, y = at(30, 30)
+    f.SetGeometry(ogr.CreateGeometryFromWkt(f"POLYGON (({x} {y - 5},{x + 10} {y - 5},{x + 10} {y + 5},{x} {y + 5},{x} {y - 5}))"))
+    ds.GetLayer(0).SetFeature(f)
+    f = ds = None
+    assert detour(woods(short, *around, last), (5, 30), (55, 30), zones=stray)["avoid"]["state"] == "same"  # one pixel
+
+
+def two_bridges():
+    area = river(ground())
+    area.roads = [road([(20, 30), (29, 30)], first=0), road([(29, 30), (31, 30)], bridge=True, name="Cầu A", first=1),
+                  road([(31, 30), (33, 30)], bridge=True, name="Cầu A", first=2), road([(33, 30), (45, 30)], first=3),
+                  road([(29, 31), (33, 31)], bridge=True, name="Cầu A", first=20),  # the other carriageway
+                  road([(29, 55), (33, 55)], bridge=True, name="Cầu B", first=40),
+                  road([(31, 25), (31, 28)], bridge=True, name="Cầu C", first=60)]  # along the river
+    return area
+
+
+def test_a_broken_bridge(window):
+    names = lambda f: {s["name"] for s in f["sections"] if s["kind"] == "bridge"}  # noqa: E731
+    assert names(route.find(two_bridges(), "wheeled", 15, at(10, 30), at(50, 30))) == {"Cầu A"}
+    found = detour(two_bridges(), (10, 30), (50, 30), marks=[mark(30, 30)])
+    assert names(found) == {"Cầu B"} and found["avoid"]["marks"] == [{"kind": "bridge", "name": "Cầu A"}]
+    closures = route.Closures(two_bridges(), "wheeled", {"marks": [mark(30, 30)]})
+    assert closures.bridges == {1, 2, 4}
+    with pytest.raises(route.NoWay, match="Mọi lối đi") as failure:
+        detour(two_bridges(), (10, 30), (50, 30), marks=[mark(30, 30), mark(31, 55)])
+    usual = failure.value.usual
+    assert usual["avoid"]["state"] == "none" and names(usual) == {"Cầu A"} and len(usual["avoid"]["marks"]) == 2
+
+
+def test_a_broken_road(window):
+    area = woods(road([(5, 30), (55, 30)], name="A"))
+    with pytest.raises(route.NoWay):
+        detour(area, (5, 30), (55, 30), marks=[mark(30, 31)])
+    found = detour(ground([road([(5, 30), (55, 30)], name="A")]), (5, 30), (55, 30), marks=[mark(30, 31)])
+    assert found["avoid"]["state"] == "detour" and found["road"] > 0.8 * found["length"]  # past it through the grass
+    nothing = detour(area, (5, 30), (55, 30), marks=[mark(30, 50)])
+    assert nothing["avoid"]["marks"] == [{"kind": "", "name": ""}] and nothing["avoid"]["state"] == "same"
+
+
+def test_the_ends_do_not_leap_over_a_zone(window, zone):
+    # 150 m of flood right before the start: not crossed, however long the way around
+    found = detour(ground(), (5, 30), (55, 30), zones=zone((7, 0, 11, 57)))
+    assert found["gaps"] == [0, 0] and max(r for _, r in cells_of(found)) >= 57
+    inside = detour(ground(), (9, 30), (55, 30), zones=zone((7, 0, 11, 57)))  # begins in the flood: from its edge
+    assert 0 < inside["gaps"][0] <= 150
+    with pytest.raises(route.NoWay, match="Điểm xuất phát"):
+        detour(ground(), (25, 30), (59, 30), zones=zone((0, 0, 50, 59)))
+
+
+def test_a_wider_area(monkeypatch, tmp_path):
+    near, far = route.region_of((105.5, 21), (105.6, 21)), route.region_of((105.5, 21), (105.6, 21), wide=True)
+    assert near[0] - far[0] > 0.04 and far[3] > near[3]
+    looked = []
+
+    def find(area, mode, slope, a, b, spec):
+        looked.append(area)
+        if len(looked) == 1:
+            failure = route.NoWay("Mọi lối đi")
+            failure.usual = {"length": 1, "bridges": 0, "avoid": {"state": "none"}}
+            raise failure
+        return {"length": 2, "bridges": 0, "avoid": {"state": "detour"}}
+
+    monkeypatch.setattr(route, "load_area", lambda folder, a, b, wide=False: type("Area", (), {"grid": ground().grid, "wide": wide, "roads": []})())
+    monkeypatch.setattr(route, "find_detour", find)
+    (tmp_path / "tranh.json").write_text('{"zones": "", "marks": []}', encoding="utf-8")
+    monkeypatch.setattr("sys.argv", ["route", "--start=105.5,21", "--end=105.6,21", "--avoid", str(tmp_path / "tranh.json"), "--output",
+                                     str(tmp_path / "ra")])
+    route.main()
+    found = json.loads((tmp_path / "ra" / "route.json").read_text(encoding="utf-8"))
+    assert [a.wide for a in looked] == [False, True] and found["length"] == 2 and found["data"].endswith("rong")
+    # The larger area could not be loaded: that is said, "no way" would be more than is known
+    looked.clear()
+
+    def load(folder, a, b, wide=False):
+        return type("Area", (), {"grid": ground().grid, "wide": wide, "roads": None if wide else []})()
+
+    monkeypatch.setattr(route, "load_area", load)
+    route.main()
+    found = json.loads((tmp_path / "ra" / "route.json").read_text(encoding="utf-8"))
+    assert found["avoid"] == {"state": "none", "narrow": True} and not found["data"].endswith("rong")
+
+
+def test_small_helpers():
+    assert route.runs_of(np.array([1, 1, 0, 0, 1], bool)) == [(0, 2), (4, 5)] and route.runs_of(np.zeros(3, bool)) == []
+    assert route.nearest_on([(0, 0), (10, 0)], (4, 3)) == (4, 0) and route.distance_to([(0, 0), (10, 0)], (13, 4)) == 5
+    assert route.cosine([(0, 0), (1, 0)], [(5, 5), (5, 9)]) == 0 and math.isclose(route.cosine([(0, 0), (1, 1)], [(2, 2), (0, 0)]), -1)
+
+
+# -------------------------------------------------------------------- dialog
+def polygons(name="Vùng cấm", **properties):
+    layer = QgsVectorLayer("Polygon?crs=EPSG:4326&field=x:integer", name, "memory")
+    f = QgsFeature(layer.fields())
+    f.setGeometry(QgsGeometry.fromWkt("POLYGON ((105.86 21.03,105.87 21.03,105.87 21.04,105.86 21.03))"))
+    layer.dataProvider().addFeatures([f])
+    for key, value in properties.items():
+        layer.setCustomProperty(f"vgeoint/{key}", value)
+    QgsProject.instance().addMapLayer(layer)
+    return layer
+
+
+def avoided(run):
+    return json.loads(open(run.args[run.args.index("--avoid") + 1], encoding="utf-8").read())
+
+
+AVOID = {"state": "detour", "marks": [], "metres": 2100, "usual": {"length": 3000, "seconds": 300, "lines": [[A, B]]}}
+
+
+def test_a_layer_of_zones(dialog, tmp_path, qtbot):
+    _click(dialog, A, B)
+    assert "--avoid" not in FakeRunner.made[-1].args and dialog.avoid_combo.count() == 1
+    FakeRunner.made[-1].end(tmp_path, answer())
+    layer = polygons()
+    polygons("Kết quả khác", bases="khu")
+    polygons("Tàu", sea_pass="ships.gpkg|1")
+    assert [dialog.avoid_combo.itemText(i) for i in range(dialog.avoid_combo.count())] == ["Không tránh vùng nào", "Vùng cấm"]
+    dialog.avoid_combo.setCurrentIndex(1)
+    qtbot.waitUntil(lambda: len(FakeRunner.made) == 2, timeout=3000)
+    spec = avoided(FakeRunner.made[-1])
+    assert spec["marks"] == [] and QgsVectorLayer(spec["zones"], "x", "ogr").featureCount() == 1
+    FakeRunner.made[-1].end(tmp_path, answer(avoid=AVOID))
+    text = dialog.message.text()
+    assert "Đường tránh 4,6 km" in text and "Đường bình thường 3,0 km, 5 phút nhưng qua 2,1 km vùng phải tránh" in text
+    assert "dài hơn 1,6 km, lâu hơn 2 phút" in text and _layers()["thuong"].featureCount() == 1
+    [group] = [g for g in QgsProject.instance().layerTreeRoot().findGroups() if g.name() == "Đường cơ động"]
+    assert len(group.children()) == 3
+    QgsProject.instance().removeMapLayer(layer.id())
+    assert dialog.avoid_combo.count() == 1 and dialog.avoid_combo.currentData() == ""
+
+
+def test_broken_places(dialog, tmp_path, qtbot):
+    _click(dialog, A)
+    dialog.mark_btn.click()
+    middle = (105.87, 21.035)
+    _click(dialog, middle)
+    assert len(dialog.marks) == 1 and len(dialog.points) == 1 and _layers()["hong"].featureCount() == 1 and FakeRunner.made == []
+    assert dialog.mark_btn.text() == "Xong đánh dấu"
+    dialog.mark_btn.click()
+    assert "(1)" in dialog.mark_btn.text() and "điểm đến" in dialog.pick_btn.text() and dialog.clicks.active()
+    _click(dialog, B)
+    assert avoided(FakeRunner.made[-1])["marks"][0][:2] == pytest.approx(middle)
+    FakeRunner.made[-1].end(tmp_path, answer(avoid={**AVOID, "marks": [{"kind": "bridge", "name": "Cầu A"}]}))
+    assert "Đã đánh dấu hỏng: Cầu A" in dialog.message.text() and "qua 2,1 km chỗ đánh dấu hỏng" in dialog.message.text()
+    assert next(_layers()["hong"].getFeatures())["ten"] == "Cầu A"
+    dialog.pick_btn.click()
+    assert dialog.points == [] and set(_layers()) == {"hong"}  # it is still broken for the next way
+    _click(dialog, A, B)
+    dialog.mark_btn.click()
+    _click(dialog, middle)  # on the mark again: away with it
+    assert dialog.marks == [] and "hong" not in _layers()
+    qtbot.waitUntil(lambda: len(FakeRunner.made) == 3, timeout=3000)
+    assert "--avoid" not in FakeRunner.made[-1].args
+
+
+def test_no_way_around_and_report(dialog, tmp_path):
+    from vgeoint.app import report_sections
+
+    polygons()
+    dialog.avoid_combo.setCurrentIndex(1)
+    _click(dialog, A, B)
+    FakeRunner.made[-1].end(tmp_path, answer(avoid={"state": "none", "marks": [{"kind": "", "name": ""}], "metres": 900,
+                                                    "reason": "Mọi lối đi đều qua chỗ phải tránh"}))
+    assert "có thể vẫn còn đường" not in dialog.message.text()
+    assert "Không tìm được đường tránh" in dialog.message.text() and "1 dấu không nằm gần" in dialog.message.text()
+    FakeRunner.made[-1].end(tmp_path, answer(avoid={"state": "same", "marks": [], "metres": 0}))
+    assert "không phải đi tránh" in dialog.message.text()
+    FakeRunner.made[-1].end(tmp_path, answer(avoid=AVOID))
+    [part] = report_sections.on_map()
+    assert "Đường tránh 4,6 km" in part.paragraphs[1] and "<" not in part.paragraphs[1]
+    assert [text for _, _, text in part.figures[0]["legend"]][-2:] == ["Đường bình thường", "Vùng phải tránh"]
+    assert len(part.figures[0]["layers"]) == 4 and not report_sections.draw(part, []).images[0][1].isNull()
+
+
+def test_flood_on_the_map_is_chosen_by_itself(window, zone):
+    from vgeoint.app.dialogs.route import RouteDialog, zone_kind
+
+    path = zone((1, 1, 2, 2))
+    layer = QgsVectorLayer(path, "Vùng ngập Sentinel-1 13/10/2020", "ogr")
+    layer.setCustomProperty("vgeoint/sea_pass", f"{path}|2")
+    QgsProject.instance().addMapLayer(layer)
+    assert zone_kind(layer) == ""  # the source tells what it is
+    layer.setDataSource(f"{path}|layername=vung", layer.name(), "ogr")
+    assert zone_kind(layer) == ""
+    ds = ogr.Open(path, 1)
+    ds.ExecuteSQL("ALTER TABLE vung RENAME TO flood")
+    ds = None
+    layer.setDataSource(f"{path}|layername=flood", layer.name(), "ogr")
+    assert zone_kind(layer) == "vùng ngập"
+    d = RouteDialog(window, window.map_canvas, window.layer_tree_view)
+    assert d.avoid_combo.currentData() == layer.id()
+    assert "radar" not in d.limits()
+    d._word = "vùng ngập"
+    assert d.limits().startswith("Vùng ngập lấy từ ảnh radar") and "trinh sát lại" in d.limits()
+    d.close()
+    QgsProject.instance().clear()

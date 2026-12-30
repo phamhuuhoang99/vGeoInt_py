@@ -326,26 +326,6 @@ class BasesDialog(MapRunDialog):
         return next((lyr for lyr in QgsProject.instance().mapLayers().values()
                      if lyr.customProperty(self.LAYER_PROPERTY) == kind), None)
 
-    def _group(self, make: bool = False):
-        root = QgsProject.instance().layerTreeRoot()
-        group = next((g for g in root.findGroups(True) if g.customProperty(self.LAYER_PROPERTY)), None)
-        if group is None and make:
-            group = root.insertGroup(0, self.GROUP)
-            group.setCustomProperty(self.LAYER_PROPERTY, "nhom")
-        return group
-
-    def _put(self, layer, kind: str):
-        layer.setCustomProperty(self.LAYER_PROPERTY, kind)
-        layer.setCustomProperty("skipMemoryLayersCheck", 1)
-        QgsProject.instance().addMapLayer(layer, False)
-        self._group(make=True).insertLayer(0, layer)
-
-    def _remove_layers(self, *kinds):
-        super()._remove_layers(*kinds)
-        group = self._group()
-        if group is not None and not group.children():
-            group.parent().removeChildNode(group)
-
     def _show_area(self):
         """At once after the click: where is looked."""
         self._remove_layers("vung")

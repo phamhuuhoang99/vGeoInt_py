@@ -190,6 +190,7 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Không cần file đầu vào: bấm điểm xuất phát rồi điểm đến trên bản đồ, cách nhau tối đa 60 km.",
         "Cần Internet, không cần tài khoản: địa hình, sông nước, lớp phủ, đường sá và cầu được tự tải về.",
         "Bản đồ phải có hệ tọa độ (ảnh có tọa độ hoặc bản đồ nền).",
+        "Muốn đi tránh: đưa kết quả Giám sát ngập lụt, Giám sát cháy hoặc một lớp vùng lên bản đồ, và đánh dấu cầu, đường bị hỏng.",
     ],
     "LandingDialog": [
         "Không cần file đầu vào: bấm vào giữa khu vực trên bản đồ, tìm trong bán kính tối đa 15 km.",

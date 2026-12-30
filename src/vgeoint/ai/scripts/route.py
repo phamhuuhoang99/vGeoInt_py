@@ -5,6 +5,9 @@ Free data, no account: heights (Copernicus DEM 30 m), land cover (ESA WorldCover
 roads and bridges of OpenStreetMap. The ground is a grid whose cells have a speed (0 = closed); the roads are a network
 of their own, laid over it, so that water is crossed on a bridge only. Runs with the GUI environment, on the CPU.
 
+--avoid: zones (flood, fire, any polygons) and broken or forbidden places that the way must not use. Then the usual way is
+found as well, to tell how much longer the detour is.
+
 --output keeps the data of the area: another run between points of the same area does not download them again.
 Writes route.json there.
 """
@@ -46,6 +49,10 @@ MAX_CELLS = 600_000
 FINE = 3  # cells of the land cover in one cell of the grid, each way
 WATER_SHARE = 0.25  # of a cell; above, it is closed
 BACKGROUND = "background.tif"  # for the figure of a report
+AVOID_CELL = 10  # metres, of the zones to avoid as a grid
+SHORTEST_CLOSED = 30  # metres of road in a zone: less is the edge of a pixel
+BROKEN = 50  # metres of road, or of ground, around a broken place that is no bridge
+ONE_BRIDGE = 40  # metres between the carriageways or the pieces of one bridge
 REACH = 500  # metres from a point to the ground or the road where the way may begin
 OVERPASS = ("https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
             "https://overpass-api.de/api/interpreter")
@@ -75,8 +82,8 @@ MODES = {
 
 
 # ---------------------------------------------------------------------- data
-def region_of(start, end):
-    """(west, south, east, north) around the two points, with room for detours."""
+def region_of(start, end, wide=False):
+    """(west, south, east, north) around the two points, with room for detours; `wide`: for long ones."""
     lat = (start[1] + end[1]) / 2
     kx, ky = 111.32 * math.cos(math.radians(lat)), 110.574
     distance = math.hypot((end[0] - start[0]) * kx, (end[1] - start[1]) * ky)
@@ -84,7 +91,7 @@ def region_of(start, end):
         raise RuntimeError(f"Hai điểm cách nhau {distance:.0f} km, tối đa {MAX_KM} km")
     if distance < 0.03:
         raise RuntimeError("Hai điểm trùng nhau")
-    room = min(max(2.0, 0.3 * distance), 10)
+    room = min(max(8.0, 0.8 * distance), 20) if wide else min(max(2.0, 0.3 * distance), 10)
     return (min(start[0], end[0]) - room / kx, min(start[1], end[1]) - room / ky,
             max(start[0], end[0]) + room / kx, max(start[1], end[1]) + room / ky)
 
@@ -184,7 +191,7 @@ def clean_roads(elements, grid):
     return ways
 
 
-def load_area(folder, start, end):
+def load_area(folder, start, end, wide=False):
     """The data of the area of the two points, from `folder` when it has them, else downloaded into it."""
     meta_path = os.path.join(folder, "area.json")
     try:
@@ -192,7 +199,7 @@ def load_area(folder, start, end):
             bbox = json.load(f)["bbox"]
         usable = all(bbox[0] <= p[0] <= bbox[2] and bbox[1] <= p[1] <= bbox[3] for p in (start, end))
         # The way may need the ground around the points
-        wanted = region_of(start, end)
+        wanted = region_of(start, end, wide)
         shared = max(0, min(bbox[2], wanted[2]) - max(bbox[0], wanted[0])) * max(0, min(bbox[3], wanted[3]) - max(bbox[1], wanted[1]))
         usable &= shared >= 0.98 * (wanted[2] - wanted[0]) * (wanted[3] - wanted[1])
         # and not a much larger area, whose grid is coarser and has fewer roads
@@ -200,7 +207,7 @@ def load_area(folder, start, end):
     except (OSError, ValueError, KeyError):
         usable = False
     if not usable:
-        bbox = region_of(start, end)
+        bbox = region_of(start, end, wide)
         if os.path.exists(meta_path):
             os.remove(meta_path)
     grid = grid_of(bbox)
@@ -244,6 +251,124 @@ def load_area(folder, start, end):
     return SimpleNamespace(grid=grid, dem=dem, cover=cover, water=water, roads=roads, dem_path=dem_path)
 
 
+# --------------------------------------------------------------- what to avoid
+class Closures:
+    """Where the way must not go. `spec`: {"zones": a file of polygons or "", "marks": [[lon, lat, metres within which the road
+    meant by the click lies]]}. A bridge stands over the flood: only a mark closes it."""
+
+    def __init__(self, area, mode, spec):
+        grid = area.grid
+        x0, _, _, y1, _, _ = grid.transform
+        self.x0, self.y1, self.roads, self.scale = x0, y1, area.roads or [], grid.scale
+        self.width, self.height = (math.ceil(n * grid.scale / AVOID_CELL) for n in (grid.width, grid.height))
+        self.zones = self._draw(spec["zones"], grid) if spec.get("zones") else np.zeros((self.height, self.width), bool)
+        c, r = ((np.arange(n * FINE) + 0.5) / FINE * grid.scale / AVOID_CELL for n in (grid.width, grid.height))
+        fine = self.zones[np.minimum(r.astype(int), self.height - 1)][:, np.minimum(c.astype(int), self.width - 1)]
+        self.ground = fine.reshape(grid.height, FINE, grid.width, FINE).mean(axis=(1, 3)) >= WATER_SHARE
+        self.bridges, self.circles, self.marks = set(), [], []
+        speeds = MODES[mode]["roads"]
+        to_grid = osr.CoordinateTransformation(terrain.wgs84(), grid.srs)
+        for lon, lat, within in spec.get("marks", ()):
+            self._mark(to_grid.TransformPoint(lon, lat)[:2], within, speeds)
+
+    def _draw(self, path, grid):
+        there = gdal.VectorTranslate("", path, format="MEM", dstSRS=grid.wkt)
+        if there is None:
+            raise RuntimeError("Không đọc được vùng phải tránh")
+        picture = gdal.GetDriverByName("MEM").Create("", self.width, self.height, 1)
+        picture.SetGeoTransform((self.x0, AVOID_CELL, 0, self.y1, 0, -AVOID_CELL))
+        picture.SetProjection(grid.wkt)
+        gdal.RasterizeLayer(picture, [1], there.GetLayer(0), burn_values=[1])
+        return picture.ReadAsArray() > 0
+
+    def _mark(self, point, within, speeds):
+        """What a click on the map means: the bridge or the road beside it."""
+        away = [(distance_to(way["xy"], point) - (20 if way["bridge"] else 0), i) for i, way in enumerate(self.roads)
+                if speeds.get(way["kind"], 0) > 0]
+        best, number = min(away, default=(math.inf, -1))
+        if best > within:
+            self.marks.append({"kind": "", "name": ""})
+            self._close_circle(point)
+            return
+        way = self.roads[number]
+        self.marks.append({"kind": "bridge" if way["bridge"] else "road", "name": way["name"]})
+        if not way["bridge"]:
+            self._close_circle(nearest_on(way["xy"], point))
+            return
+        # The other carriageway and the pieces before and after belong to it, a bridge that crosses it does not
+        todo = [number]
+        while todo:
+            i = todo.pop()
+            if i in self.bridges:
+                continue
+            self.bridges.add(i)
+            one = self.roads[i]
+            for j, other in enumerate(self.roads):
+                if other["bridge"] and j not in self.bridges and abs(cosine(one["xy"], other["xy"])) > 0.8 and \
+                        min(min(distance_to(one["xy"], p) for p in other["xy"]),
+                            min(distance_to(other["xy"], p) for p in one["xy"])) <= ONE_BRIDGE:
+                    todo.append(j)
+
+    def _close_circle(self, point):
+        self.circles.append(point)
+        rows, columns = np.mgrid[0:self.ground.shape[0], 0:self.ground.shape[1]]
+        x, y = self.x0 + (columns + 0.5) * self.scale, self.y1 - (rows + 0.5) * self.scale
+        self.ground |= np.hypot(x - point[0], y - point[1]) <= BROKEN
+
+    def of_way(self, number):
+        """[(from, to)] in metres along a road: where it is closed."""
+        way = self.roads[number]
+        if number in self.bridges:
+            return [(0.0, math.inf)]
+        xy = np.array(way["xy"], float)
+        lengths = np.hypot(*np.diff(xy, axis=0).T)
+        whole = float(lengths.sum())
+        if whole <= 0:
+            return []
+        along = np.concatenate([[0.0], np.cumsum(lengths)])
+        count = max(1, math.ceil(whole / AVOID_CELL))
+        step = whole / count
+        at = (np.arange(count) + 0.5) * step
+        x, y = np.interp(at, along, xy[:, 0]), np.interp(at, along, xy[:, 1])
+        out = []
+        if not way["bridge"]:
+            c, r = ((v / AVOID_CELL).astype(int) for v in (x - self.x0, self.y1 - y))
+            known = (c >= 0) & (r >= 0) & (c < self.width) & (r < self.height) & (x >= self.x0) & (y <= self.y1)
+            hit = np.zeros(count, bool)
+            hit[known] = self.zones[r[known], c[known]]
+            out += [(a * step, b * step) for a, b in runs_of(hit) if (b - a) * step >= min(SHORTEST_CLOSED, whole) - 0.01]
+        for px, py in self.circles:
+            out += [(a * step, b * step) for a, b in runs_of(np.hypot(x - px, y - py) <= BROKEN)]
+        return out
+
+
+def runs_of(hit):
+    """[(first, after the last)] of the stretches of True."""
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], hit.astype(np.int8), [0]])))
+    return list(zip(edges[::2].tolist(), edges[1::2].tolist()))
+
+
+def nearest_on(line, point):
+    best = (math.inf, line[0])
+    for a, b in zip(line, line[1:]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = dx * dx + dy * dy
+        t = min(1, max(0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length)) if length else 0
+        p = (a[0] + t * dx, a[1] + t * dy)
+        best = min(best, (math.dist(p, point), p))
+    return best[1]
+
+
+def distance_to(line, point):
+    return math.dist(nearest_on(line, point), point)
+
+
+def cosine(one, other):
+    """Of the angle between two lines, end to end."""
+    a, b = ((line[-1][0] - line[0][0], line[-1][1] - line[0][1]) for line in (one, other))
+    return (a[0] * b[0] + a[1] * b[1]) / max(math.hypot(*a) * math.hypot(*b), 1e-9)
+
+
 # -------------------------------------------------------------------- ground
 def slope_of(dem, scale):
     """Degrees."""
@@ -267,11 +392,11 @@ def pace_of(area, mode, max_slope):
         return np.where(closed, np.inf, 3.6 / speed), slope
 
 
-def network(roads, mode, dem, grid):
-    """(positions, neighbours) of the roads that `mode` can use; neighbours[i] = [(j, seconds, number of the way)].
-    Long straight stretches get points in between, where they can be left."""
+def network(roads, mode, dem, grid, closures=None):
+    """(positions, neighbours, {(i, j): metres} that are closed) of the roads that `mode` can use; neighbours[i] =
+    [(j, seconds, number of the way)]. The positions are the same with and without closures. Long straight stretches get points in between, where they can be left."""
     speeds = MODES[mode]["roads"]
-    index, xy, neighbours = {}, [], []
+    index, xy, neighbours, closed = {}, [], [], {}
 
     def node(key, position):
         i = index.get(key)
@@ -293,6 +418,7 @@ def network(roads, mode, dem, grid):
         if speed <= 0:
             continue
         pace = 3.6 / speed
+        shut, walked = closures.of_way(number) if closures else [], 0.0
         for (ka, a), (kb, b) in zip(zip(way["nodes"], way["xy"]), zip(way["nodes"][1:], way["xy"][1:])):
             length = math.dist(a, b)
             # The heights include trees and roofs, so a grade counts over a longer stretch only
@@ -304,23 +430,32 @@ def network(roads, mode, dem, grid):
                 here = node(kb, tuple(b)) if i == parts else node((number, ka, kb, i), (
                     a[0] + (b[0] - a[0]) * i / parts, a[1] + (b[1] - a[1]) * i / parts))
                 seconds = length / parts * pace * slower
-                neighbours[before].append((here, seconds, number))
-                neighbours[here].append((before, seconds, number))
+                begin, stop = walked + length * (i - 1) / parts, walked + length * i / parts
+                if any(a < stop - 0.01 and b > begin + 0.01 for a, b in shut):
+                    closed[before, here] = closed[here, before] = sum(max(0.0, min(b, stop) - max(a, begin)) for a, b in shut)
+                else:
+                    neighbours[before].append((here, seconds, number))
+                    neighbours[here].append((before, seconds, number))
                 before = here
-    return xy, neighbours
+            walked += length
+    return xy, neighbours, closed
 
 
 # --------------------------------------------------------------------- search
 class Search:
     """Nodes: the cells (row * width + column, with a closed border around the grid), then the roads."""
 
-    def __init__(self, area, mode, max_slope):
+    def __init__(self, area, mode, max_slope, closures=None):
         self.area, self.grid = area, area.grid
         pace, self.slope = pace_of(area, mode, max_slope)
+        if closures is not None:
+            pace = np.where(closures.ground, np.inf, pace)
+        shut = closures.ground if closures is not None else np.zeros(pace.shape, bool)
         self.width, self.height = self.grid.width + 2, self.grid.height + 2
         self.pace = np.pad(pace, 1, constant_values=np.inf)
         self.water = np.pad(area.water >= WATER_SHARE, 1, constant_values=True)
-        self.xy, self.neighbours = network(area.roads, mode, area.dem, self.grid)
+        self.shut = np.pad(shut, 1, constant_values=False)
+        self.xy, self.neighbours, self.closed = network(area.roads, mode, area.dem, self.grid, closures)
         self.cells = self.width * self.height
         self.fastest = max([*MODES[mode]["cover"].values(), *(MODES[mode]["roads"].values() if self.xy else ())]) / 3.6
         # Where the roads are joined to the ground: not on a bridge, whose cells are water
@@ -342,11 +477,11 @@ class Search:
         r, c = divmod(node, self.width)
         return x0 + (c - 0.5) * scale, y1 - (r - 0.5) * scale
 
-    def dry(self, a, b):
-        """No water on the straight line between two positions."""
+    def dry(self, a, b, leaving):
+        """No water on the straight line between two positions, nor anything to avoid unless one is `leaving` it."""
         count = max(2, math.ceil(math.dist(a, b) / self.grid.scale * 2) + 1)
         cells = [self.cell(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in np.linspace(0, 1, count)]
-        return not any(c is None or self.water.flat[c] for c in cells)
+        return not any(c is None or self.water.flat[c] or self.shut.flat[c] and not leaving for c in cells)
 
     def ends(self, point, name):
         """[(node, seconds)] by which the way may begin at a point: its own cell, or what is near when that is closed
@@ -376,7 +511,7 @@ class Search:
                   if abs(p[0] - point[0]) <= REACH and math.dist(p, point) <= REACH]
         slow = 3.6 / 0.3  # so slow that the way comes as near as it can, over any ground that is open
         found = [(n, math.dist(self.position(n), point) * slow) for n, _ in found
-                 if n == own or self.dry(self.position(n), point)]
+                 if n == own or self.dry(self.position(n), point, bool(self.shut.flat[own]))]
         if not found:
             raise RuntimeError(f"{name}: xung quanh không có chỗ nào đi được với loại phương tiện và độ dốc này")
         return found
@@ -451,6 +586,16 @@ class Search:
             path.append((node, way))
             node = before
         return path[::-1]
+
+    def closed_on(self, path):
+        """Metres of a way, found without the closures of this search, that are closed here."""
+        total = 0.0
+        for (a, _), (b, way) in zip(path, path[1:]):
+            if way is not None:
+                total += self.closed.get((a - self.cells, b - self.cells), 0.0)
+            elif not all(math.isfinite(self.pace.flat[self.cell(*self.position(n))]) for n in (a, b)):
+                total += math.dist(self.position(a), self.position(b))
+        return total
 
     # ------------------------------------------------------------ the result
     def ground_seconds(self, a, b):
@@ -532,10 +677,48 @@ class Search:
         return merged
 
 
+class NoWay(RuntimeError):
+    pass
+
+
 def find(area, mode, max_slope, start, end):
     """The result for the dialog; `start`, `end` in the coordinates of the grid."""
     search = Search(area, mode, max_slope)
+    return tell(search, search.run(start, end), mode, max_slope, start, end)
+
+
+def find_detour(area, mode, max_slope, start, end, spec):
+    """The way that uses nothing of `spec` (see Closures), with the usual one in "avoid" to compare. NoWay: there is none
+    here; its `usual` is what to show instead."""
+    closures = Closures(area, mode, spec)
+    search = Search(area, mode, max_slope)
     path = search.run(start, end)
+    usual = tell(search, path, mode, max_slope, start, end)
+    around = Search(area, mode, max_slope, closures)
+    metres = round(around.closed_on(path))
+    usual["avoid"] = {"state": "same", "marks": closures.marks, "metres": metres}
+    if not metres:
+        return usual
+    log("INFO", f"Đường bình thường qua {metres} m phải tránh, tìm đường tránh...")
+    progress(80, "đường: tìm đường tránh")
+    try:
+        other = around.run(start, end)
+        reason = "" if other is not None else "Mọi lối đi trong khu vực đã xét đều qua chỗ phải tránh"
+    except RuntimeError as e:  # an end lies deep in a zone
+        other, reason = None, str(e)
+    if other is None:
+        usual["avoid"].update(state="none", reason=reason)
+        failure = NoWay(reason)
+        failure.usual = usual
+        raise failure
+    found = tell(around, other, mode, max_slope, start, end)
+    found["avoid"] = {"state": "detour", "marks": closures.marks, "metres": metres, "usual": {
+        "length": usual["length"], "seconds": usual["seconds"], "lines": [s["points"] for s in usual["sections"]]}}
+    return found
+
+
+def tell(search, path, mode, max_slope, start, end):
+    area = search.area
     if path is None:
         raise RuntimeError("Không có lối đi giữa hai điểm với loại phương tiện và độ dốc này trong khu vực đã xét"
                            + ("" if area.roads is not None else " (chưa tải được đường sá và cầu)"))
@@ -561,6 +744,7 @@ def main():
     parser.add_argument("--end", required=True, help="lon,lat (WGS 84)")
     parser.add_argument("--mode", choices=list(MODES), default="wheeled")
     parser.add_argument("--max_slope", type=float, help="Degrees, off the roads")
+    parser.add_argument("--avoid", help="JSON file, see Closures")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     sea.configure_network()
@@ -568,11 +752,35 @@ def main():
         start, end = (tuple(float(v) for v in p.split(",")) for p in (args.start, args.end))
         region_of(start, end)
         os.makedirs(args.output, exist_ok=True)
-        area = load_area(args.output, start, end)
-        progress(65, "đường: tìm lối đi")
-        to_grid = osr.CoordinateTransformation(terrain.wgs84(), area.grid.srs)
-        start, end = (tuple(to_grid.TransformPoint(*p)[:2]) for p in (start, end))
-        found = find(area, args.mode, args.max_slope or MODES[args.mode]["slope"], start, end)
+        spec = None
+        if args.avoid:
+            with open(args.avoid, encoding="utf-8") as f:
+                spec = json.load(f)
+        slope = args.max_slope or MODES[args.mode]["slope"]
+
+        def look(folder, wide=False):
+            os.makedirs(folder, exist_ok=True)
+            area = load_area(folder, start, end, wide)
+            if wide and area.roads is None:
+                raise RuntimeError("chưa tải được đường sá")
+            progress(65, "đường: tìm lối đi")
+            to_grid = osr.CoordinateTransformation(terrain.wgs84(), area.grid.srs)
+            a, b = (tuple(to_grid.TransformPoint(*p)[:2]) for p in (start, end))
+            found = find(area, args.mode, slope, a, b) if spec is None else find_detour(area, args.mode, slope, a, b, spec)
+            return {**found, "data": os.path.abspath(folder)}
+
+        try:
+            found = look(args.output)
+        except NoWay as e:
+            log("INFO", f"{e}. Xét khu vực rộng hơn...")
+            found = {**e.usual, "data": os.path.abspath(args.output)}
+            try:
+                found = look(os.path.join(args.output, "rong"), wide=True)
+            except NoWay as again:
+                found = {**again.usual, "data": os.path.abspath(os.path.join(args.output, "rong"))}
+            except (RuntimeError, OSError) as failure:  # no answer to the larger download: the usual way is still told
+                log("WARN", f"Khu vực rộng hơn: {failure}")
+                found["avoid"]["narrow"] = True  # there may be a way that was not looked for
         path = os.path.abspath(os.path.join(args.output, "route.json"))
         with open(path, "w", encoding="utf-8") as f:
             json.dump(found, f, ensure_ascii=False)
