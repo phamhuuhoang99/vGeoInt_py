@@ -1,6 +1,7 @@
 """Port of vGeoEngine MainWindow.cpp, without its accounts: the program opens at once, with every page."""
 
 import logging
+from sqlite3 import Error as SqliteError
 
 from qgis.PyQt.QtCore import QRect, Qt, QTimer
 from qgis.PyQt.QtGui import QIcon, QPainter, QPixmap
@@ -8,9 +9,10 @@ from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
 
 from vgeoint.common.defines import ENGINE_NAME
 from vgeoint.common.minimize import add_minimize_button
-from vgeoint.common.ui import load_ui_class
+from vgeoint.common.ui import icon, load_ui_class
 from vgeoint.common.utils import app_settings
-from vgeoint.engine import context
+from vgeoint.engine import backup, context
+from vgeoint.engine.backup_dialog import BackupDialog
 from vgeoint.engine.defines import USER
 from vgeoint.engine.setting_dialog import SettingDialog
 
@@ -25,12 +27,12 @@ INFO_TEXT = (
 )
 
 
-def square_icon(icon: QIcon) -> QIcon:
+def square_icon(source: QIcon) -> QIcon:
     """The icon in the middle of a square: a flat one (the ship) would pull up the text under it."""
     pixmap = QPixmap(160, 160)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
-    icon.paint(painter, QRect(0, 0, 160, 160))
+    source.paint(painter, QRect(0, 0, 160, 160))
     painter.end()
     return QIcon(pixmap)
 
@@ -45,6 +47,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.setupUi(self)
         self.shipBtn.setIcon(square_icon(self.shipBtn.icon()))
         self.tankBtn.setIcon(square_icon(self.tankBtn.icon()))
+        self.backupBtn.setIcon(icon(":/myicon/Engine/Backup.svg"))
+        self.backup_dlg = add_minimize_button(BackupDialog(self))
         self.setting_dlg = add_minimize_button(SettingDialog(self))
         self.mediaDetail.set_mode(USER)
         self.mediaDetail.set_view_btn_visible(True)
@@ -52,6 +56,27 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.restore_settings()
         self.create_connections()
         self.open_aircraft_searching_page()
+        self.daily_backup()
+        self._backup_timer = QTimer(self)  # for a program that is left open for days
+        self._backup_timer.timeout.connect(self.daily_backup)
+        self._backup_timer.start(3600 * 1000)
+
+    def daily_backup(self):
+        if not context.database().isOpen():
+            return
+        try:
+            backup.daily(context.path())
+        except (OSError, SqliteError) as e:
+            log.exception("daily backup")
+            self.statusBar.showMessage(f"Không sao lưu được dữ liệu hôm nay: {e}")
+
+    def reload(self):
+        """The data in the file have changed: nothing of the old ones stays on the screen."""
+        self.databaseWidget.load()
+        self.objectTable.table.setRowCount(0)
+        code = self.objectTable.code()
+        self.mediaDetail.show_blank(code)
+        self.searchingWidget.set_group_name(self.searchingWidget.titleLbl.text())
 
     def open_db_connection(self):
         db = context.database(self)
@@ -123,6 +148,8 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.shipBtn.clicked.connect(self.open_ship_searching_page)
         self.infoBtn.clicked.connect(self.show_info)
         self.databaseBtn.clicked.connect(self.open_database_page)
+        self.backupBtn.clicked.connect(self.backup_dlg.show)
+        self.backup_dlg.data_changed.connect(self.reload)
         self.settingBtn.clicked.connect(self.setting_dlg.show)
         self.searchingWidget.searching_complete.connect(self.objectTable.set_query_result)
         self.searchingWidget.view_ido.connect(self.mediaDetail.view_media)

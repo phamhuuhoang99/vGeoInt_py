@@ -96,6 +96,14 @@ Không cần cài database. Dữ liệu nằm trong tệp SQLite ở `Documents\
   nhóm/loại/kiểu đối tượng, 17 đối tượng, 438 ảnh nhỏ, 28 video, 164 tài liệu.
   Mở thẳng, không cần đăng nhập. Muốn mở ảnh/video/tài liệu gốc thì cần thư mục `vGeoInt_DB` của bộ cài cũ.
 
+Nút **Sao lưu** của vGeoEngine:
+
+- Tự sao lưu mỗi ngày (giữ 30 bản) và trước khi xóa, gộp, khôi phục (20 bản mỗi loại) vào `Documents\vGeoInt\SaoLuu`.
+- *Lấy lại phần đã mất*: chọn những mục lỡ xóa, dữ liệu mới giữ nguyên. *Khôi phục toàn bộ*: về đúng như lúc sao lưu.
+- *Gộp tệp của máy khác*: so theo tên và vị trí (nhóm, loại, kiểu, đối tượng), không theo số id. Mục mới được thêm vào, chỗ
+  khác nhau thì hỏi. Đối tượng bị đổi tên trên một máy được coi là đối tượng mới. Tệp gốc của ảnh, video, tài liệu phải
+  chép riêng.
+
 Đưa sang máy khác thì chép tệp. Không để nhiều máy cùng ghi vào một tệp. Tệp không mã hóa: ai chép được tệp thì đọc được.
 
 Bản cũ dùng PostgreSQL: commit `eb194a9` là bản cuối chép được dữ liệu từ PostgreSQL sang tệp.

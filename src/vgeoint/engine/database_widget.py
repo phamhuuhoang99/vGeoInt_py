@@ -1,14 +1,18 @@
 """Port of DatabaseWidget.cpp — manage groups, classes, types and objects with their media."""
 
+import logging
+from sqlite3 import Error as SqliteError
+
 from qgis.PyQt.QtCore import QSignalBlocker, Qt
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QApplication, QComboBox, QFileDialog, QListWidget, QListWidgetItem, QMessageBox, QWidget
 
 from vgeoint.common.ui import load_ui_class
-from vgeoint.engine import context
+from vgeoint.engine import backup, context
 from vgeoint.engine.defines import USER, ido2id
 from vgeoint.engine.entities import BClass, BGroup, BObjectAbstract, BType
 
+log = logging.getLogger(__name__)
 Ui_DatabaseWidget = load_ui_class("engine", "DatabaseWidget")
 
 USER_ROLE = Qt.ItemDataRole.UserRole
@@ -126,10 +130,22 @@ class DatabaseWidget(QWidget, Ui_DatabaseWidget):
         if item is None:
             return
         if QMessageBox.question(self, title, "Bạn chắc chắn muốn xóa?") == QMessageBox.StandardButton.Yes:
+            if not self._backup_before_removing(title):
+                return
             remove(context.database(), ido2id(item.data(USER_ROLE)))
             refresh()
             QApplication.beep()
             self.mediaInput.clear()
+
+    def _backup_before_removing(self, title: str) -> bool:
+        """With a copy of the data, what is removed by mistake can be had back. False: do not remove."""
+        try:
+            backup.make(context.path(), backup.REMOVING)
+            return True
+        except (OSError, SqliteError) as e:
+            log.exception("backup")
+            question = f"Không sao lưu được dữ liệu trước khi xóa:\n{e}\n\nVẫn xóa?"
+            return QMessageBox.question(self, title, question) == QMessageBox.StandardButton.Yes
 
     def _load_from_folder(self, add, lwg: QListWidget):
         path = QFileDialog.getExistingDirectory(self, "Chọn folder")
