@@ -6,19 +6,32 @@ area. Model: giswqs/s2-water-unetplusplus-efficientnet-b4, CC BY 4.0 (author sho
 
 import os
 
-from qgis.core import QgsPalettedRasterRenderer, QgsProject, QgsRasterLayer
+from qgis.core import (
+    QgsCoordinateTransform,
+    QgsCsException,
+    QgsGeometry,
+    QgsPalettedRasterRenderer,
+    QgsProject,
+    QgsRasterLayer,
+    QgsRectangle,
+    QgsWkbTypes,
+)
+from qgis.gui import QgsExtentWidget, QgsRubberBand
 from qgis.PyQt.QtCore import QFileInfo
 from qgis.PyQt.QtGui import QColor
-from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QMessageBox
+from qgis.PyQt.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QVBoxLayout, QWidget
 
 from vgeoint.app.dialogs._yolo_detection_base import AiScriptDialog, InputError
+from vgeoint.app.dialogs.google_earth_engine import EXTENT_WIDGET_TEXTS
 from vgeoint.common.ui import load_ui_class
-from vgeoint.common.utils import settings
+from vgeoint.common.utils import get_icon, settings
 
 Ui_WaterExtractionDialog = load_ui_class("app", "WaterExtractionDialog")
 
 WATER_VALUE = 2  # water_extraction.WATER
 WATER_COLOR = QColor(40, 110, 190)
+REGION_COLOR = QColor(230, 30, 30)
+WHOLE_IMAGE, PART = 0, 1  # regionComboBox
 
 
 def number(value: float, decimals: int = 0) -> str:
@@ -41,6 +54,124 @@ class WaterExtractionDialog(AiScriptDialog, Ui_WaterExtractionDialog):
     READY_TEXT = "Hệ thống tách mặt nước đã sẵn sàng"
     START_TEXT = "=== BẮT ĐẦU TÁCH MẶT NƯỚC ==="
 
+    def __init__(self, parent=None, map_canvas=None, layer_tree_view=None):
+        self._layer_id = ""
+        self._automatic_output = True
+        self._region_band: QgsRubberBand | None = None
+        super().__init__(parent, map_canvas, layer_tree_view)
+        # Not modal (the region is drawn on the map): the layers may change while the dialog is open.
+        self.setModal(False)
+        QgsProject.instance().layersAdded.connect(self._layers_changed)
+        QgsProject.instance().layersRemoved.connect(self._layers_changed)
+
+    def setup_connections(self):
+        super().setup_connections()
+        self.extent_widget = QgsExtentWidget(self, QgsExtentWidget.WidgetStyle.ExpandedStyle)
+        if self.map_canvas is not None:
+            self.extent_widget.setMapCanvas(self.map_canvas)
+        for name, text in EXTENT_WIDGET_TEXTS.items():
+            child = self.extent_widget.findChild(QWidget, name)
+            if child is not None:
+                child.setVisible(False) if text is None else child.setText(text)
+        self.region_size_label = QLabel(self)
+        self.region_size_label.setWordWrap(True)
+        self.region_panel = QWidget(self)
+        panel = QVBoxLayout(self.region_panel)
+        panel.setContentsMargins(0, 0, 0, 0)
+        panel.addWidget(self.extent_widget)
+        panel.addWidget(self.region_size_label)
+        self.inputLayout.addWidget(self.region_panel, 4, 1)
+        self.region_panel.hide()
+        self.extent_widget.toggleDialogVisibility.connect(self.setVisible)  # out of the way while drawing
+        self.extent_widget.extentChanged.connect(self._region_changed)
+        self.regionComboBox.currentIndexChanged.connect(self._region_mode_changed)
+
+    # ------------------------------------------------------------- layers
+    def _layers_changed(self, *_):
+        """The list again, with the same image chosen; a run in progress keeps its inputs until it ends."""
+        if self.runner.is_running():
+            return
+        project = QgsProject.instance()
+        self.inputLayerComboBox.blockSignals(True)
+        self.inputLayerComboBox.clear()
+        self.raster_layers = [layer for layer in project.mapLayers().values()
+                              if isinstance(layer, QgsRasterLayer) and layer.providerType() == "gdal"]
+        for layer in self.raster_layers:
+            self.inputLayerComboBox.addItem(get_icon("Raster.svg"), layer.name())
+        ids = [layer.id() for layer in self.raster_layers]
+        kept = self._layer_id in ids
+        self.inputLayerComboBox.setCurrentIndex(ids.index(self._layer_id) if kept else (0 if ids else -1))
+        self.inputLayerComboBox.blockSignals(False)
+        if not kept:
+            self._layer_id = ""
+            self.set_output("", True)
+            self.on_input_layer_changed(self.inputLayerComboBox.currentIndex())
+            self._region_changed()
+
+    # ------------------------------------------------------------- region
+    def _region_mode_changed(self, index: int):
+        self.region_panel.setVisible(index == PART)
+        layer = self.current_layer()
+        if index == PART and layer is not None and self.extent_widget.outputExtent().isEmpty():
+            view = self._map_view(layer)  # first: what the map shows of the image, else the whole image
+            self.extent_widget.setOutputExtentFromUser(layer.extent() if view.isEmpty() else view, layer.crs())
+        if layer is not None and self._automatic_output:
+            self.set_output(self.default_output(layer.source()), True)
+        self._region_changed()
+
+    def _map_view(self, layer: QgsRasterLayer) -> QgsRectangle:
+        """The part of the image in the map view, in its coordinates; empty when there is none."""
+        if self.map_canvas is None:
+            return QgsRectangle()
+        transform = QgsCoordinateTransform(
+            self.map_canvas.mapSettings().destinationCrs(), layer.crs(), QgsProject.instance())
+        try:
+            view = transform.transformBoundingBox(self.map_canvas.extent())
+        except QgsCsException:
+            return QgsRectangle()
+        return view.intersect(layer.extent()) if view.intersects(layer.extent()) else QgsRectangle()
+
+    def region(self) -> QgsRectangle | None:
+        """The chosen part of the image in its coordinates; None: the whole image. Empty: outside the image."""
+        layer = self.current_layer()
+        if self.regionComboBox.currentIndex() != PART or layer is None:
+            return None
+        chosen, image = self.extent_widget.outputExtent(), layer.extent()
+        return chosen.intersect(image) if chosen.intersects(image) else QgsRectangle()
+
+    def _region_changed(self, *_):
+        """Size of the region under its coordinates, and its outline on the map."""
+        region, layer = self.region(), self.current_layer()
+        self._clear_band()
+        if region is None:
+            return
+        if region.isEmpty():
+            self.region_size_label.setText("⚠️ Khu vực đang chọn nằm ngoài ảnh. Hãy vẽ lại trên bản đồ.")
+            return
+        cols = round(region.width() / layer.rasterUnitsPerPixelX())
+        rows = round(region.height() / layer.rasterUnitsPerPixelY())
+        self.region_size_label.setText(
+            f"Trong ảnh: {number(cols)} × {number(rows)} điểm ảnh ({cols * rows / layer.width() / layer.height():.0%} ảnh).")
+        if self.map_canvas is not None:
+            self._region_band = QgsRubberBand(self.map_canvas, QgsWkbTypes.GeometryType.PolygonGeometry)
+            self._region_band.setStrokeColor(REGION_COLOR)
+            self._region_band.setFillColor(QColor(0, 0, 0, 0))
+            self._region_band.setWidth(2)
+            self._region_band.setToGeometry(QgsGeometry.fromRect(region), layer.crs())
+
+    def _clear_band(self):
+        if self._region_band is not None:
+            self.map_canvas.scene().removeItem(self._region_band)
+            self._region_band = None
+
+    def done(self, result):
+        self._clear_band()
+        super().done(result)
+
+    def closeEvent(self, event):
+        self._clear_band()
+        super().closeEvent(event)
+
     # ------------------------------------------------------------- inputs
     @staticmethod
     def open_in_project(path: str) -> bool:
@@ -49,8 +180,10 @@ class WaterExtractionDialog(AiScriptDialog, Ui_WaterExtractionDialog):
                    if layer.providerType() in ("gdal", "ogr"))
 
     def default_output(self, source: str) -> str:
-        """<image>_nuoc.tif next to the image; _nuoc_2.tif... while an earlier result is on the map."""
+        """<image>_nuoc.tif (_nuoc_khu_vuc.tif for a region) next to the image; _nuoc_2.tif... while an earlier result is on the map."""
         stem = f"{QFileInfo(source).dir().path()}/{QFileInfo(source).completeBaseName()}_nuoc"
+        if self.regionComboBox.currentIndex() == PART:
+            stem += "_khu_vuc"
         path, n = f"{stem}.tif", 2
         while self.open_in_project(path):
             path, n = f"{stem}_{n}.tif", n + 1
@@ -64,7 +197,10 @@ class WaterExtractionDialog(AiScriptDialog, Ui_WaterExtractionDialog):
         if not 0 <= index < len(self.raster_layers):
             return
         layer = self.raster_layers[index]
+        self._layer_id = layer.id()
         self.add_log(f"Đã chọn layer: {layer.name()} ({layer.bandCount()} kênh)")
+        self.extent_widget.setOutputCrs(layer.crs())  # the region is cut in the pixels of this image
+        self._region_changed()
         self.set_output(self.default_output(layer.source()), True)
 
     def browse_output(self, *_):
@@ -90,14 +226,24 @@ class WaterExtractionDialog(AiScriptDialog, Ui_WaterExtractionDialog):
                 raise InputError("File đầu ra đang mở trên bản đồ. Hãy chọn tên khác, hoặc gỡ lớp đó khỏi bản đồ.")
             self.set_output(self.default_output(layer.source()), True)  # result of the previous run
         super().validate_inputs()
+        region = self.region()
+        if region is not None and region.isEmpty():
+            raise InputError("Khu vực đã chọn nằm ngoài ảnh. Hãy vẽ lại khu vực trên bản đồ, hoặc chọn “Toàn bộ ảnh”.")
 
     def script_arguments(self, input_path: str) -> list[str]:
-        return [*super().script_arguments(input_path), *(["--accurate"] if self.accurateCheckBox.isChecked() else [])]
+        args = super().script_arguments(input_path)
+        if self.accurateCheckBox.isChecked():
+            args.append("--accurate")
+        region = self.region()
+        if region is not None:  # "=": the first number may be negative
+            args.append("--region=" + ",".join(
+                f"{v:.8f}" for v in (region.xMinimum(), region.yMinimum(), region.xMaximum(), region.yMaximum())))
+        return args
 
     # ------------------------------------------------------------- run
     def run_python_script(self, arguments: list[str]):
         self._error, self._summary = "", ""
-        self.accurateCheckBox.setEnabled(False)
+        self.inputGroupBox.setEnabled(False)  # the output path must stay that of this run
         super().run_python_script(arguments)
 
     def on_stdout_line(self, line: str):
@@ -116,22 +262,25 @@ class WaterExtractionDialog(AiScriptDialog, Ui_WaterExtractionDialog):
             self._error = event["message"]
             self.add_log(self._error, "ERROR")
         elif kind == "result":
-            percent = f"{number(event['percent'], 1)}% diện tích ảnh"
+            what = "khu vực" if self.regionComboBox.currentIndex() == PART else "ảnh"
+            percent = f"{number(event['percent'], 1)}% diện tích {what}"
             hectares = event.get("hectares")
             self._summary = percent if hectares is None else f"{number(hectares, 1)} ha ({percent})"
             self.add_log(f"Mặt nước: {self._summary}", "RESULT")
 
     def on_process_error(self, error):
-        self.accurateCheckBox.setEnabled(True)
+        self.inputGroupBox.setEnabled(True)
         super().on_process_error(error)
 
     def stop_process(self):
         super().stop_process()
-        self.accurateCheckBox.setEnabled(True)
+        self.inputGroupBox.setEnabled(True)
 
     def on_process_finished(self, exit_code: int, crashed: bool):
         time_str = self.log_finished_header(exit_code, crashed)
-        self.accurateCheckBox.setEnabled(True)
+        self.inputGroupBox.setEnabled(True)
+        output = self.output_path
+        self._layers_changed()  # layers added or removed during the run
         if crashed:
             return  # reported by on_process_error
         if self._error:
@@ -142,20 +291,20 @@ class WaterExtractionDialog(AiScriptDialog, Ui_WaterExtractionDialog):
             self.failure_details(exit_code, time_str)
             return
         self.statusLabel.setText(f"Mặt nước: {self._summary}")
-        self.output_files = [self.output_path]
+        self.output_files = [output]
         if self.autoAddOutputCheckBox.isChecked():
-            self.add_output_to_map()
+            self.add_output_to_map(output)
         QApplication.beep()
         self.complete.emit()
         QMessageBox.information(
             self, "Thành công",
-            f"Mặt nước: {self._summary}\n\nKết quả: {self.output_path}\nThời gian xử lý: {time_str}")
+            f"Mặt nước: {self._summary}\n\nKết quả: {output}\nThời gian xử lý: {time_str}")
 
-    def add_output_to_map(self) -> bool:
+    def add_output_to_map(self, output: str) -> bool:
         """Water in blue over the image; land is left transparent."""
-        layer = QgsRasterLayer(self.output_path, QFileInfo(self.output_path).completeBaseName(), "gdal")
+        layer = QgsRasterLayer(output, QFileInfo(output).completeBaseName(), "gdal")
         if not layer.isValid():
-            self.add_log(f"Không mở được kết quả: {self.output_path}", "ERROR")
+            self.add_log(f"Không mở được kết quả: {output}", "ERROR")
             return False
         layer.setRenderer(QgsPalettedRasterRenderer(layer.dataProvider(), 1, [
             QgsPalettedRasterRenderer.Class(WATER_VALUE, WATER_COLOR, "Mặt nước")]))

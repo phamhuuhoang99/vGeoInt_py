@@ -108,6 +108,7 @@ INPUT_NOTES: dict[str, list[str]] = {
     "WaterExtractionDialog": [
         "1 ảnh Sentinel-2 L2A có đủ 6 kênh <b>B2, B3, B4, B8, B11, B12</b>; ảnh 3 kênh màu không dùng được.",
         "Lấy ảnh: <i>Tải ảnh miễn phí › Sentinel-2 › 10 kênh cho Phát hiện biến động</i>.",
+        "Chỉ cần một phần ảnh: chọn <i>Khu vực › Chọn khu vực trong ảnh</i>, rồi vẽ hình chữ nhật trên bản đồ.",
         "Ruộng ngập nước và bãi bồi ướt cũng được tính là mặt nước. Chưa thử với ảnh nhiều mây.",
     ],
     "TankDetectionDialog": [

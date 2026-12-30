@@ -214,7 +214,7 @@ class MainController:
         self._std_dialog("building_segmentation", "BuildingSegmentationDialog")
 
     def water_extraction(self):
-        self._std_dialog("water_extraction", "WaterExtractionDialog")
+        self._modeless_dialog("water_extraction", "WaterExtractionDialog")
 
     def tank_detection(self):
         self._std_dialog("tank_detection", "TankDetectionDialog")

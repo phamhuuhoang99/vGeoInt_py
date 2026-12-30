@@ -1,6 +1,7 @@
 """Tách mặt nước: water mask of a Sentinel-2 L2A image. Not in the C++ app.
 
-    python water_extraction.py --input s2.tif --model water_s2_unetpp_b4.pth --output s2_nuoc.tif [--accurate]
+    python water_extraction.py --input s2.tif --model water_s2_unetpp_b4.pth --output s2_nuoc.tif [--accurate] \
+        [--region x0,y0,x1,y1]
 
 Model: giswqs/s2-water-unetplusplus-efficientnet-b4 (CC BY 4.0), 6 bands, reflectance x 10000 divided by 255 as in
 its training, 512 x 512 windows overlapping by half. Always on the CPU: a 7 x 9 km image takes a few seconds.
@@ -21,6 +22,7 @@ BANDS = ("B2", "B3", "B4", "B8", "B11", "B12")
 S2_10_BANDS = ("B2", "B3", "B4", "B5", "B6", "B7", "B8", "B8A", "B11", "B12")  # 10-band images of the app
 WINDOW, STEP = 512, 256
 NO_DATA, LAND, WATER = 0, 1, 2
+CONTEXT = 128  # pixels read around a chosen region, so that its edges are as good as in the whole image
 PIXEL_RANGE = (8, 25)  # metres; the model was trained on 10 m images
 
 
@@ -48,6 +50,26 @@ def starts(size: int) -> list[int]:
     """Window positions covering `size` pixels; the last window ends at the edge."""
     s = list(range(0, max(size - WINDOW, 0) + 1, STEP))
     return s if s[-1] + WINDOW >= size else [*s, size - WINDOW]
+
+
+def region_window(transform, width: int, height: int, region) -> tuple[int, int, int, int]:
+    """Column, row, width, height of the part of the image inside `region` (x0, y0, x1, y1 in its coordinates)."""
+    x0, y0, x1, y1 = region
+    inverse = ~transform
+    corners = [inverse * p for p in ((x0, y0), (x0, y1), (x1, y0), (x1, y1))]
+    cols, rows = zip(*corners)
+    c0, c1 = max(0, round(min(cols))), min(width, round(max(cols)))
+    r0, r1 = max(0, round(min(rows))), min(height, round(max(rows)))
+    if c1 <= c0 or r1 <= r0:
+        raise InputError("Khu vực đã chọn nằm ngoài ảnh hoặc quá nhỏ. Hãy chọn lại khu vực.")
+    return c0, r0, c1 - c0, r1 - r0
+
+
+def with_context(start: int, size: int, full: int) -> tuple[int, int]:
+    """Start and size of the pixels to read along one side: CONTEXT around the region, at least one model window."""
+    margin = max(CONTEXT, math.ceil((WINDOW - size) / 2))
+    first, last = max(0, start - margin), min(full, start + size + margin)
+    return first, last - first
 
 
 def reflectance_scale(src, indexes) -> float:
@@ -95,13 +117,14 @@ def water_probability(model, tile: np.ndarray, accurate: bool) -> np.ndarray:
         return sum(torch.softmax(model(x.flip(f)), 1).flip(f)[0, 1].numpy() for f in flips) / len(flips)
 
 
-def extract(src, model, accurate: bool = False) -> np.ndarray:
-    """Water mask (NO_DATA, LAND, WATER) of an open image."""
+def extract(src, model, accurate: bool = False, part=None) -> np.ndarray:
+    """Water mask (NO_DATA, LAND, WATER) of an open image, or of its `part` (region_window)."""
     from rasterio.windows import Window
 
     indexes = band_indexes(src.descriptions, src.count)
     scale = reflectance_scale(src, indexes)
-    h, w = src.height, src.width
+    c0, r0, width, height = part or (0, 0, src.width, src.height)
+    (left, w), (top, h) = with_context(c0, width, src.width), with_context(r0, height, src.height)
     total, weight = np.zeros((h, w), "float32"), np.zeros((h, w), "float32")
     valid = np.zeros((h, w), bool)
     ramp = np.minimum(np.arange(WINDOW), np.arange(WINDOW)[::-1]).clip(1, STEP // 2) / (STEP / 2)
@@ -109,7 +132,7 @@ def extract(src, model, accurate: bool = False) -> np.ndarray:
     windows = [(y, x) for y in starts(h) for x in starts(w)]
     for n, (y, x) in enumerate(windows, 1):
         th, tw = min(WINDOW, h - y), min(WINDOW, w - x)
-        data = src.read(indexes, window=Window(x, y, tw, th)).astype("float32")
+        data = src.read(indexes, window=Window(left + x, top + y, tw, th)).astype("float32")
         good = np.isfinite(data).all(0) & (data > 0).any(0)
         if src.nodata is not None:
             good &= ~(data == src.nodata).all(0)
@@ -121,7 +144,8 @@ def extract(src, model, accurate: bool = False) -> np.ndarray:
             total[area] += water_probability(model, tile, accurate)[:th, :tw] * taper[:th, :tw]
         weight[area] += taper[:th, :tw]
         progress(100 * n / len(windows), f"Vùng ảnh {n}/{len(windows)}")
-    return np.where(valid, np.where(total > 0.5 * weight, WATER, LAND), NO_DATA).astype("uint8")
+    mask = np.where(valid, np.where(total > 0.5 * weight, WATER, LAND), NO_DATA).astype("uint8")
+    return mask[r0 - top:r0 - top + height, c0 - left:c0 - left + width]
 
 
 def main():
@@ -130,6 +154,7 @@ def main():
     parser.add_argument("--model", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--accurate", action="store_true", help="mean of the 4 flips, about 4 times slower")
+    parser.add_argument("--region", help="x0,y0,x1,y1 in the coordinates of the image; default: the whole image")
     args = parser.parse_args()
     begin = time.time()
     import rasterio  # only in the ai environment
@@ -137,17 +162,20 @@ def main():
     try:
         with rasterio.open(args.input) as src:
             band_indexes(src.descriptions, src.count)  # before the slow loading of the model
+            part = None
+            if args.region:
+                part = region_window(src.transform, src.width, src.height, [float(v) for v in args.region.split(",")])
             pixel = pixel_metres(src)
             if pixel and not PIXEL_RANGE[0] <= max(pixel) <= PIXEL_RANGE[1]:
                 print(f"[WARN] Ảnh có độ phân giải {max(pixel):.1f} m; mô hình học trên ảnh 10 m nên kết quả có thể kém")
             print("Đang tải mô hình (chạy bằng CPU)...")
             model = load_model(args.model)
             print("Đang tách mặt nước" + (" ở 4 hướng lật..." if args.accurate else "..."))
-            mask = extract(src, model, args.accurate)
-            profile = {"driver": "GTiff", "width": src.width, "height": src.height, "count": 1, "dtype": "uint8",
-                       "crs": src.crs, "transform": src.transform, "nodata": NO_DATA, "compress": "deflate"}
+            mask = extract(src, model, args.accurate, part)
+            profile = {"driver": "GTiff", "width": mask.shape[1], "height": mask.shape[0], "count": 1, "dtype": "uint8",
+                       "crs": src.crs, "transform": src.transform * src.transform.translation(*(part or (0, 0))[:2]), "nodata": NO_DATA, "compress": "deflate"}
         if not (mask != NO_DATA).any():
-            raise InputError("Ảnh không có dữ liệu (tất cả các ô đều trống).")
+            raise InputError(("Khu vực đã chọn" if part else "Ảnh") + " không có dữ liệu (tất cả các ô đều trống).")
         with rasterio.open(args.output, "w", **profile) as dst:
             dst.write(mask, 1)
             dst.write_colormap(1, {NO_DATA: (0, 0, 0, 0), LAND: (225, 220, 205, 255), WATER: (40, 110, 190, 255)})
