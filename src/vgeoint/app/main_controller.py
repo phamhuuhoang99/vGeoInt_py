@@ -323,6 +323,9 @@ class MainController:
     def unit_list(self):
         self._modeless_dialog("unit_list", "UnitListDialog")
 
+    def infrastructure(self):
+        self._modeless_dialog("infrastructure", "InfrastructureDialog")
+
     def bases(self):
         self._modeless_dialog("bases", "BasesDialog")
 

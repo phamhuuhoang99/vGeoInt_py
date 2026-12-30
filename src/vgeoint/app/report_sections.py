@@ -35,6 +35,15 @@ SIGN, LINE = 60, 48  # pixels, in the legend
 BAR = 500  # the longest scale bar
 
 
+SIGNS = {  # corners, as QGIS draws the signs of these names
+    "triangle": [(0, -15), (15, 13), (-15, 13)],
+    "diamond": [(0, -16), (16, 0), (0, 16), (-16, 0)],
+    "pentagon": [(0, -15), (15, -4), (9, 13), (-9, 13), (-15, -4)],
+    "hexagon": [(0, -15), (13, -7), (13, 7), (0, 15), (-13, 7), (-13, -7)],
+    "cross_fill": [(-5, -15), (5, -15), (5, -5), (15, -5), (15, 5), (5, 5), (5, 15), (-5, 15), (-5, 5), (-15, 5), (-15, -5), (-5, -5)],
+}
+
+
 @dataclass
 class Section:
     key: str
@@ -54,7 +63,7 @@ def attach(layer, section: dict):
 def of_a_tool(layer) -> bool:
     """A result layer of these tools: neither an image nor detected targets."""
     return any(layer.customProperty(f"vgeoint/{name}") for name in ("route", "posts", "terrain", "landing", "accuracy", "targets",
-                                                                "bases", "unit_list"))
+                                                                "bases", "unit_list", "infrastructure"))
 
 
 def on_map() -> list[Section]:
@@ -232,7 +241,7 @@ def _legend_places(rows: list, width: float) -> tuple[list[QPointF], float]:
 
 
 def _legend(p: QPainter, corner: QPointF, rows: list, places: list[QPointF]):
-    """`rows`: [color, "line" / "area" / "circle" / "square" / "triangle", text]."""
+    """`rows`: [color, "line" / "area" / "circle" / "square" / one of SIGNS, text]."""
     p.setFont(_font())
     for (color, kind, text), place in zip(rows, places):
         area = QRectF(corner + place, QSizeF(SIGN, LINE))
@@ -248,7 +257,7 @@ def _legend(p: QPainter, corner: QPointF, rows: list, places: list[QPointF]):
         elif kind == "square":
             p.drawRect(QRectF(c.x() - 13, c.y() - 13, 26, 26))
         else:
-            p.drawPolygon([QPointF(c.x(), c.y() - 15), QPointF(c.x() + 15, c.y() + 13), QPointF(c.x() - 15, c.y() + 13)])
+            p.drawPolygon([QPointF(c.x() + x, c.y() + y) for x, y in SIGNS[kind]])
         p.setPen(QColor("black"))
         p.drawText(QRectF(area.right() + 14, area.top(), 2000, LINE), Qt.AlignmentFlag.AlignVCenter, text)
 

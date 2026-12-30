@@ -1289,6 +1289,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
             mb.target_book_act: mc.target_book,
             mb.unit_list_act: mc.unit_list,
             mb.bases_act: mc.bases,
+            mb.infrastructure_act: mc.infrastructure,
             mb.compare_act: mc.compare_images,
             mb.yearly_images_act: mc.yearly_images,
             mb.coordinates_act: mc.coordinates,

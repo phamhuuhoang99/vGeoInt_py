@@ -103,7 +103,17 @@ def area_text(p: dict) -> str:
 
 
 class BasesDialog(MapRunDialog):
+    """Also the frame of the other tools that look things up on the open map (infrastructure.py): they have their own names,
+    groups and texts."""
     TITLE, SCRIPT, RESULT, LAYER_PROPERTY = TITLE, SCRIPT, "bases", LAYER_PROPERTY
+    GROUP, SETTINGS_GROUP, ICON, TEMPLATE = GROUP, SETTINGS_GROUP, "Engine/Airplane.svg", "bases"
+    LOOKS, HEADERS, NOTE, FILE = LOOKS, HEADERS, NOTE, "san_bay_doanh_trai"
+    RADIUS = (5, 50, bases.MAX_KM)  # least, at first, most
+    LARGE = bases.AIR  # the group whose names are written first
+    SIZES = {bases.AIR: 5}  # millimetres, of the signs on the map; 3 for the others
+    RIGHT = (2, 3)  # columns of numbers
+    FIELDS = ("&field=ten:string&field=loai:string&field=nhom:string&field=cach_km:double&field=dien_tich_ha:double"
+              "&field=duong_bang:string&field=icao:string&field=mgrs:string&field=osm:string&field=nhan:string")
     COMPACT, WIDE = (560, 270), (780, 620)
     FAILED = "Không tìm được. Hãy thử lại."
 
@@ -111,7 +121,7 @@ class BasesDialog(MapRunDialog):
         super().__init__(parent, map_canvas)
         self.found: dict | None = None  # self.points: the middle of the area
         self._data: tempfile.TemporaryDirectory | None = None
-        self.setWindowIcon(get_icon("Engine/Airplane.svg"))
+        self.setWindowIcon(get_icon(self.ICON))
         self.resize(*self.COMPACT)
         self._build_ui()
         self._listen()
@@ -121,16 +131,16 @@ class BasesDialog(MapRunDialog):
     # --------------------------------------------------------------------- UI
     def _build_ui(self):
         self.radius_spin = QSpinBox(self)
-        self.radius_spin.setRange(5, bases.MAX_KM)
+        self.radius_spin.setRange(self.RADIUS[0], self.RADIUS[2])
         self.radius_spin.setSingleStep(5)
         self.radius_spin.setSuffix(" km")
         self.radius_spin.setToolTip("Tìm trong vòng tròn này quanh điểm bấm trên bản đồ")
-        self.radius_spin.setValue(int(settings().value(f"{SETTINGS_GROUP}/Radius", 50)))
+        self.radius_spin.setValue(int(settings().value(f"{self.SETTINGS_GROUP}/Radius", self.RADIUS[1])))
         self.radius_spin.valueChanged.connect(self._changed)
         self.checks: dict[str, QCheckBox] = {}
-        for group, (name, _, _, shown) in LOOKS.items():
+        for group, (name, _, _, shown) in self.LOOKS.items():
             box = self.checks[group] = QCheckBox(name, self)
-            box.setChecked(str(settings().value(f"{SETTINGS_GROUP}/{group}", str(shown).lower())) == "true")
+            box.setChecked(str(settings().value(f"{self.SETTINGS_GROUP}/{group}", str(shown).lower())) == "true")
             box.toggled.connect(self._filter)
         self.pick_btn.clicked.connect(self._pick_clicked)
         self.save_btn = QPushButton("Lưu...", self)
@@ -144,8 +154,8 @@ class BasesDialog(MapRunDialog):
         self.name_edit.setPlaceholderText("Lọc theo tên, loại (gõ không dấu cũng được)")
         self.name_edit.setClearButtonEnabled(True)
         self.name_edit.textChanged.connect(self._filter)
-        self.table = QTableWidget(0, len(HEADERS), self.details)
-        self.table.setHorizontalHeaderLabels(HEADERS)
+        self.table = QTableWidget(0, len(self.HEADERS), self.details)
+        self.table.setHorizontalHeaderLabels(self.HEADERS)
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -154,7 +164,7 @@ class BasesDialog(MapRunDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.itemClicked.connect(self._place_clicked)
-        note = QLabel(f"{NOTE} {SOURCE}.", self.details)
+        note = QLabel(f"{self.NOTE} {SOURCE}.", self.details)
         note.setWordWrap(True)
         layout = QVBoxLayout(self.details)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -202,7 +212,7 @@ class BasesDialog(MapRunDialog):
         self.details_btn.setEnabled(bool(self.places()) or self.details_btn.isChecked())
         for group, box in self.checks.items():
             count = f" ({sum(p['group'] == group for p in self.places())})" if self.found else ""
-            box.setText(LOOKS[group][0] + count)
+            box.setText(self.LOOKS[group][0] + count)
 
     def places(self) -> list[dict]:
         return self.found["places"] if self.found else []
@@ -211,7 +221,7 @@ class BasesDialog(MapRunDialog):
         """What the check boxes and the words let through."""
         words = plain(self.name_edit.text()).split()
         return [p for p in self.places() if self.checks[p["group"]].isChecked()
-                and all(w in plain(f"{p['name']} {p['kind']} {p['code']}") for w in words)]
+                and all(w in plain(self.words_of(p)) for w in words)]
 
     # -------------------------------------------------------------------- run
     def _pick_clicked(self, *_):
@@ -274,19 +284,36 @@ class BasesDialog(MapRunDialog):
     def row_of(p: dict) -> list[str]:
         return [name_text(p), p["kind"], distance(1000 * p["distance"]), area_text(p), runway_text(p)]
 
+    @staticmethod
+    def more_of(p: dict) -> str:
+        """More lines for the tooltip."""
+        text = f"\nMã ICAO: {p['code']}" if p["code"] else ""
+        for i, runway in enumerate(p["runways"], 1):
+            text += f"\nĐường băng {runway['ref'] or i}: {number(runway['length'])} m {runway['surface']}".rstrip()
+        return text
+
+    @staticmethod
+    def words_of(p: dict) -> str:
+        """What the filter looks in."""
+        return f"{p['name']} {p['kind']} {p['code']}"
+
+    @staticmethod
+    def attributes_of(p: dict) -> list:
+        """For FIELDS."""
+        return [name_text(p), p["kind"], p["group"], p["distance"], p["hectares"], runway_text(p), p["code"], cd.mgrs(p["lon"], p["lat"]),
+                p["osm"], p["name"]]
+
     def _filter(self, *_):
         """The table and the map after a check box, a word or a new result."""
         rows = self.shown()
         self.table.setRowCount(len(rows))
         for r, p in enumerate(rows):
             tip = f"{lat_text(p['lat'])}, {lon_text(p['lon'])}\nMGRS {cd.mgrs(p['lon'], p['lat'])}"
-            tip += f"\nMã ICAO: {p['code']}" if p["code"] else ""
-            for i, runway in enumerate(p["runways"], 1):
-                tip += f"\nĐường băng {runway['ref'] or i}: {number(runway['length'])} m {runway['surface']}".rstrip()
+            tip += self.more_of(p)
             for c, text in enumerate(self.row_of(p)):
                 item = QTableWidgetItem(text)
                 item.setToolTip(tip)
-                if c in (2, 3):
+                if c in self.RIGHT:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(r, c, item)
         if self.found:
@@ -296,18 +323,18 @@ class BasesDialog(MapRunDialog):
     # ----------------------------------------------------------------- layers
     def _layer(self, kind: str):
         return next((lyr for lyr in QgsProject.instance().mapLayers().values()
-                     if lyr.customProperty(LAYER_PROPERTY) == kind), None)
+                     if lyr.customProperty(self.LAYER_PROPERTY) == kind), None)
 
     def _group(self, make: bool = False):
         root = QgsProject.instance().layerTreeRoot()
-        group = next((g for g in root.findGroups(True) if g.customProperty(LAYER_PROPERTY)), None)
+        group = next((g for g in root.findGroups(True) if g.customProperty(self.LAYER_PROPERTY)), None)
         if group is None and make:
-            group = root.insertGroup(0, GROUP)
-            group.setCustomProperty(LAYER_PROPERTY, "nhom")
+            group = root.insertGroup(0, self.GROUP)
+            group.setCustomProperty(self.LAYER_PROPERTY, "nhom")
         return group
 
     def _put(self, layer, kind: str):
-        layer.setCustomProperty(LAYER_PROPERTY, kind)
+        layer.setCustomProperty(self.LAYER_PROPERTY, kind)
         layer.setCustomProperty("skipMemoryLayersCheck", 1)
         QgsProject.instance().addMapLayer(layer, False)
         self._group(make=True).insertLayer(0, layer)
@@ -335,7 +362,7 @@ class BasesDialog(MapRunDialog):
         places = self.shown()
         if not places:
             return
-        groups = [g for g in LOOKS if any(p["group"] == g for p in places)]
+        groups = [g for g in self.LOOKS if any(p["group"] == g for p in places)]
         grounds = QgsVectorLayer("MultiPolygon?crs=EPSG:4326&field=nhom:string&field=ten:string", "Phạm vi", "memory")
         rows = []
         for p in places:
@@ -346,23 +373,20 @@ class BasesDialog(MapRunDialog):
         if rows:
             self._features(grounds, rows)
             grounds.setRenderer(QgsCategorizedSymbolRenderer("nhom", [QgsRendererCategory(g, QgsFillSymbol.createSimple(
-                {"color": "{},{},{},60".format(*QColor(LOOKS[g][1]).getRgb()[:3]), "outline_color": LOOKS[g][1], "outline_width": "0.6"}), LOOKS[g][0]) for g in groups]))
+                {"color": "{},{},{},60".format(*QColor(self.LOOKS[g][1]).getRgb()[:3]), "outline_color": self.LOOKS[g][1], "outline_width": "0.6"}), self.LOOKS[g][0]) for g in groups]))
             self._put(grounds, "khu")
 
-        layer = QgsVectorLayer("Point?crs=EPSG:4326&field=ten:string&field=loai:string&field=nhom:string&field=cach_km:double"
-                               "&field=dien_tich_ha:double&field=duong_bang:string&field=icao:string&field=mgrs:string"
-                               "&field=osm:string&field=nhan:string", GROUP, "memory")
-        self._features(layer, [([name_text(p), p["kind"], p["group"], p["distance"], p["hectares"], runway_text(p), p["code"],
-                                 cd.mgrs(p["lon"], p["lat"]), p["osm"], p["name"]],
+        layer = QgsVectorLayer(f"Point?crs=EPSG:4326{self.FIELDS}", self.GROUP, "memory")
+        self._features(layer, [(self.attributes_of(p),
                                 QgsGeometry.fromPointXY(QgsPointXY(p["lon"], p["lat"])))
                                for p in reversed(places)])  # the airfields over the others
         layer.setRenderer(QgsCategorizedSymbolRenderer("nhom", [QgsRendererCategory(g, QgsMarkerSymbol.createSimple(
-            {"name": LOOKS[g][2], "color": LOOKS[g][1], "outline_color": "white", "outline_width": "0.4",
-             "size": "5" if g == bases.AIR else "3"}), LOOKS[g][0]) for g in groups]))
+            {"name": self.LOOKS[g][2], "color": self.LOOKS[g][1], "outline_color": "white", "outline_width": "0.4",
+             "size": str(self.SIZES.get(g, 3))}), self.LOOKS[g][0]) for g in groups]))
         self._label(layer, "nhan")
         look = layer.labeling().settings()  # where there is no room for all the names: those of the airfields
         look.dataDefinedProperties().setProperty(QgsPalLayerSettings.Property.Priority, QgsProperty.fromExpression(
-            f"if(nhom = '{bases.AIR}', 10, 3)"))
+            f"if(nhom = '{self.LARGE}', 10, 3)"))
         layer.setLabeling(QgsVectorLayerSimpleLabeling(look))
         report_sections.attach(layer, self.report_section(layer.id(), groups))
         self._put(layer, "noi")
@@ -384,13 +408,13 @@ class BasesDialog(MapRunDialog):
 
         if self._layer("noi") is None:  # removed by hand from the layer panel
             self._show_places()
-        self.report_dialog = open_section_report(self.parentWidget(), self.map_canvas, [SCRIPT], "bases")
+        self.report_dialog = open_section_report(self.parentWidget(), self.map_canvas, [self.SCRIPT], self.TEMPLATE)
 
     def report_section(self, layer: str, groups: list[str]) -> dict:
         r, places = self.found, self.shown()
         lon, lat = r["centre"]
         box = circle(lon, lat, r["radius"] * 1000).boundingBox()
-        counts = ", ".join(f"{LOOKS[g][0].lower()} {sum(p['group'] == g for p in places)}" for g in groups)
+        counts = ", ".join(f"{self.LOOKS[g][0].lower()} {sum(p['group'] == g for p in places)}" for g in groups)
         many = sum(p["group"] != bases.AIR for p in places) > IN_REPORT
         paragraphs = [f"Khu vực tìm: bán kính {number(r['radius'])} km quanh điểm {lat_text(lat)}, {lon_text(lon)} (WGS-84).",
                       f"Số nơi được nêu: {counts}." + (f" Bảng nêu {IN_REPORT} khu quân sự đầu." if many else ""), NOTE]
@@ -408,7 +432,7 @@ class BasesDialog(MapRunDialog):
         others = [p for p in places if p["group"] != bases.AIR][:IN_REPORT]
         return {"key": SCRIPT, "name": f"{GROUP}: {len(places)} nơi", "heading": GROUP, "source": SOURCE, "paragraphs": paragraphs,
                 "figures": [{"caption": "Sơ đồ vị trí sân bay, khu quân sự", "title": "Sơ đồ sân bay, khu quân sự",
-                             "legend": [*([LOOKS[g][1], LOOKS[g][2], LOOKS[g][0]] for g in groups), [ORANGE, "line", "Khu vực tìm"]],
+                             "legend": [*([self.LOOKS[g][1], self.LOOKS[g][2], self.LOOKS[g][0]] for g in groups), [ORANGE, "line", "Khu vực tìm"]],
                              "layers": [layer, *([area.id()] if area is not None else [])],
                              "extent": [box.xMinimum(), box.yMinimum(), box.xMaximum(), box.yMaximum()],
                              "background": r["background"]}],
@@ -417,8 +441,8 @@ class BasesDialog(MapRunDialog):
 
     # ------------------------------------------------------------------- save
     def _save_clicked(self, *_):
-        folder = settings().value(f"{SETTINGS_GROUP}/Folder", "") or QDir.home().filePath("Documents")
-        path, _ = QFileDialog.getSaveFileName(self, "Lưu sân bay, doanh trại", str(Path(folder) / "san_bay_doanh_trai.kml"),
+        folder = settings().value(f"{self.SETTINGS_GROUP}/Folder", "") or QDir.home().filePath("Documents")
+        path, _ = QFileDialog.getSaveFileName(self, f"Lưu {self.GROUP.lower()}", str(Path(folder) / f"{self.FILE}.kml"),
                                               "Google Earth, điện thoại (*.kml);;GeoPackage (*.gpkg)")
         if path:
             self.save(path)
@@ -428,16 +452,16 @@ class BasesDialog(MapRunDialog):
             self._show_places()
         options = QgsVectorFileWriter.SaveVectorOptions()
         options.driverName = "GPKG" if path.lower().endswith(".gpkg") else "KML"
-        options.layerName = "san_bay_doanh_trai"
+        options.layerName = self.FILE
         if options.driverName == "KML":
             options.datasourceOptions = ["NameField=ten"]
         error, text, *_ = QgsVectorFileWriter.writeAsVectorFormatV3(self._layer("noi"), path, QgsCoordinateTransformContext(),
                                                                     options)
         if error != QgsVectorFileWriter.WriterError.NoError:
-            QMessageBox.warning(self, TITLE, f"Không lưu được: {text}")
+            QMessageBox.warning(self, self.TITLE, f"Không lưu được: {text}")
             return False
-        settings().setValue(f"{SETTINGS_GROUP}/Folder", str(Path(path).parent))
-        notify_success(TITLE, f"Đã lưu {len(self.shown())} nơi", path)
+        settings().setValue(f"{self.SETTINGS_GROUP}/Folder", str(Path(path).parent))
+        notify_success(self.TITLE, f"Đã lưu {len(self.shown())} nơi", path)
         return True
 
     def _drop_data(self):
@@ -446,9 +470,9 @@ class BasesDialog(MapRunDialog):
             self._data = None
 
     def done(self, result: int):
-        settings().setValue(f"{SETTINGS_GROUP}/Radius", self.radius_spin.value())
+        settings().setValue(f"{self.SETTINGS_GROUP}/Radius", self.radius_spin.value())
         for group, box in self.checks.items():
-            settings().setValue(f"{SETTINGS_GROUP}/{group}", str(box.isChecked()).lower())
+            settings().setValue(f"{self.SETTINGS_GROUP}/{group}", str(box.isChecked()).lower())
         self._stop()
         if self.clicks is not None:
             self.clicks.close()

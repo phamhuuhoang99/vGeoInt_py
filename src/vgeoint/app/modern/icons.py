@@ -105,6 +105,7 @@ ICON_BY_TEXT = {
     "Sổ theo dõi mục tiêu...": "target_book",
     "Nạp danh sách của đơn vị...": "unit_list",
     "Tìm sân bay, doanh trại...": "bases",
+    "Tra cứu hạ tầng quanh khu vực...": "infrastructure",
     "So sánh ảnh trước/sau": "swipe",
     "Diễn biến khu vực qua nhiều năm...": "history",
     "Tọa độ VN-2000, UTM, MGRS...": "coordinates",
