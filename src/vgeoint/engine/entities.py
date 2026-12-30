@@ -441,8 +441,7 @@ class Ship(BObjectAbstract):
     def auto_insert(self, db: QSqlDatabase):
         exec_query(
             db,
-            "select func_them_tauthuyen(?::varchar, ?::real, ?::real, ?::real, ?::real, ?::text, ?::int, ?::int,"
-            " ?::real, ?::real, ?::int, ?::text)",
+            "func_them_tauthuyen",
             self.ido(), float(self.chieu_dai), float(self.chieu_rong), float(self.mom_nuoc), float(self.tai_trong),
             self.dong_co, int(self.chan_vit), int(self.cong_suat), float(self.toc_do), float(self.tam_hoat_dong),
             int(self.thuy_thu_doan), self.nuoc_so_huu,
