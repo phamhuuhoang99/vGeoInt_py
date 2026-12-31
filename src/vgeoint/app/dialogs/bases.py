@@ -110,6 +110,7 @@ class BasesDialog(MapRunDialog):
     LOOKS, HEADERS, NOTE, FILE = LOOKS, HEADERS, NOTE, "san_bay_doanh_trai"
     RADIUS = (5, 50, bases.MAX_KM)  # least, at first, most
     LARGE = bases.AIR  # the group whose names are written first
+    PRIORITY = ""  # an expression, where not the group but something else decides that
     SIZES = {bases.AIR: 5}  # millimetres, of the signs on the map; 3 for the others
     RIGHT = (2, 3)  # columns of numbers
     FIELDS = ("&field=ten:string&field=loai:string&field=nhom:string&field=cach_km:double&field=dien_tich_ha:double"
@@ -367,7 +368,7 @@ class BasesDialog(MapRunDialog):
         self._label(layer, "nhan")
         look = layer.labeling().settings()  # where there is no room for all the names: those of the airfields
         look.dataDefinedProperties().setProperty(QgsPalLayerSettings.Property.Priority, QgsProperty.fromExpression(
-            f"if(nhom = '{self.LARGE}', 10, 3)"))
+            self.PRIORITY or f"if(nhom = '{self.LARGE}', 10, 3)"))
         layer.setLabeling(QgsVectorLayerSimpleLabeling(look))
         report_sections.attach(layer, self.report_section(layer.id(), groups))
         self._put(layer, "noi")

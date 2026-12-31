@@ -208,6 +208,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Cần Internet, không cần tài khoản: tra bản đồ mở OpenStreetMap (khoảng 10 đến 40 giây). Điểm bấm được gửi tới máy chủ này.",
         "Kết quả là những gì cộng đồng đã vẽ, có thể thiếu hoặc cũ; tải trọng cầu phải lấy theo biển báo tại chỗ hoặc cơ quan quản lý.",
     ],
+    "CriticalDialog": [
+        "Không cần file đầu vào: bấm vào giữa khu vực trên bản đồ, bán kính tối đa 40 km.",
+        "Cần Internet hoặc khu vực đã tải trong Bản đồ ngoại tuyến, không cần tài khoản. Điểm bấm được gửi tới máy chủ OpenStreetMap khi dùng Internet.",
+        "Phần mềm thử bỏ từng cầu, nút giao rồi tìm đường lại (khoảng 20 giây đến 2 phút). Đây là tính trên bản đồ, không phải lưu lượng xe thật.",
+    ],
     "OfflineDialog": [
         "Không cần file đầu vào: phóng bản đồ tới khu vực cần dùng rồi bấm tải. Tải thêm 10 km quanh vùng để các công cụ chạy được cả ở mép.",
         "Lúc tải cần Internet, không cần tài khoản: độ cao Copernicus DEM, lớp phủ ESA WorldCover, đường sá và công trình OpenStreetMap. Vị trí vùng được gửi tới các máy chủ này.",
@@ -307,7 +312,7 @@ ANCHORS: dict[str, str] = {
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
-    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "InfrastructureDialog": "radius_spin", "OfflineDialog": "name_edit", "ImpactDialog": "details_btn", "UnitListDialog": "details_btn", "PostsDialog": "target_spin",
+    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "InfrastructureDialog": "radius_spin", "CriticalDialog": "radius_spin", "OfflineDialog": "name_edit", "ImpactDialog": "details_btn", "UnitListDialog": "details_btn", "PostsDialog": "target_spin",
 }
 
 

@@ -106,6 +106,7 @@ ICON_BY_TEXT = {
     "Nạp danh sách của đơn vị...": "unit_list",
     "Tìm sân bay, doanh trại...": "bases",
     "Tra cứu hạ tầng quanh khu vực...": "infrastructure",
+    "Tìm cầu, nút giao trọng yếu...": "critical",
     "Bản đồ ngoại tuyến...": "map",
     "So sánh ảnh trước/sau": "swipe",
     "Diễn biến khu vực qua nhiều năm...": "history",

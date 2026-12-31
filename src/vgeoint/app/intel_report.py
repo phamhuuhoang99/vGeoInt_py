@@ -113,6 +113,7 @@ TEMPLATES = {
     "targets": Template("Hồ sơ mục tiêu", "Kết quả theo dõi các mục tiêu trên ảnh qua thời gian", "mục tiêu", "Khu vực"),
     "bases": Template("Sân bay, khu quân sự", "Kết quả tra cứu sân bay, khu quân sự trong khu vực", "mục tiêu", "Khu vực"),
     "infrastructure": Template("Hạ tầng khu vực", "Kết quả tra cứu hạ tầng trong khu vực", "công trình", "Khu vực"),
+    "critical": Template("Cầu, nút giao trọng yếu", "Kết quả xếp hạng cầu, nút giao trọng yếu trong khu vực", "vị trí", "Khu vực"),
     "impact": Template("Ảnh hưởng của ngập, cháy", "Kết quả đánh giá ảnh hưởng của ngập, cháy đến đường sá, công trình", "công trình",
                        "Khu vực"),
     "accuracy": Template("Đánh giá độ chính xác", "Kết quả đánh giá độ chính xác phát hiện đối tượng trên ảnh", "đối tượng",
@@ -359,6 +360,9 @@ def _fit_extent(extent: QgsRectangle, min_ratio=0.45, max_ratio=0.95) -> tuple[Q
 def _render_layers(layers, extent, crs, size: QSize, dpi: int = 150) -> QImage:
     project = QgsProject.instance()
     ms = QgsMapSettings()
+    names = ms.labelingEngineSettings()
+    names.setFlag(Qgis.LabelingFlag.UsePartialCandidates, False)  # no name is cut by the edge
+    ms.setLabelingEngineSettings(names)
     ms.setLayers(layers)
     ms.setDestinationCrs(crs)
     ms.setExtent(extent)
