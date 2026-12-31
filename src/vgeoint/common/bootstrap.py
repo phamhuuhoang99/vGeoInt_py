@@ -23,6 +23,18 @@ def register_resources() -> None:
         QResource.registerResource(str(rcc))
 
 
+def set_taskbar_identity(app_id: str) -> None:
+    """Give the program its own button and icon in the Windows taskbar, not those of pythonw.exe.
+
+    The shortcuts in packaging/vgeoint.iss carry the same id: a program pinned to the taskbar then starts again.
+    Call it before the first window is made.
+    """
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ctypes.c_wchar_p(app_id))
+
+
 def create_app(app_name: str, gui: bool = True) -> QgsApplication:
     # Ported code checks GDAL return values (None) like the C++ app; keep that mode explicitly.
     gdal.DontUseExceptions()

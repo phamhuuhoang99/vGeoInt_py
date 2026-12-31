@@ -20,6 +20,18 @@ def _top(window, widget) -> int:
     return widget.mapTo(window, QPoint(0, 0)).y()
 
 
+def test_program_has_its_own_icon(shown):
+    from vgeoint.common.defines import ENGINE_APP_ID
+    from vgeoint.common.paths import RESOURCES_DIR
+
+    assert shown.windowIcon().availableSizes()
+    script = (RESOURCES_DIR.parent / "packaging" / "vgeoint.iss").read_text(encoding="utf-8-sig")
+    shortcuts = [line for line in script.splitlines() if line.startswith("Name:") and " vgeoint.engine" in line]
+    assert [line.split('"')[1] for line in shortcuts] == [r"{group}\vGeoEngine", r"{autodesktop}\vGeoEngine"]
+    for line in shortcuts:
+        assert "vGeoEngine.ico" in line and f'AppUserModelID: "{ENGINE_APP_ID}"' in line
+
+
 def test_button_of_the_open_page_is_marked(shown):
     buttons = (shown.aircraftBtn, shown.tankBtn, shown.rocketBtn, shown.shipBtn, shown.databaseBtn)
     assert shown.aircraftBtn.isChecked()

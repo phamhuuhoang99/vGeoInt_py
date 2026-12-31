@@ -9,6 +9,7 @@ from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
 
 from vgeoint.common.defines import ENGINE_NAME
 from vgeoint.common.minimize import add_minimize_button
+from vgeoint.common.paths import RESOURCES_DIR
 from vgeoint.common.ui import icon, load_ui_class
 from vgeoint.common.utils import app_settings
 from vgeoint.engine import backup, context
@@ -45,6 +46,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         super().__init__(parent)
         self.open_db_connection()
         self.setupUi(self)
+        self.setWindowIcon(QIcon(str(RESOURCES_DIR / "vGeoEngine.ico")))
         self.shipBtn.setIcon(square_icon(self.shipBtn.icon()))
         self.tankBtn.setIcon(square_icon(self.tankBtn.icon()))
         self.backupBtn.setIcon(icon(":/myicon/Engine/Backup.svg"))

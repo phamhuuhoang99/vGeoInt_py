@@ -48,9 +48,10 @@ Filename: "{app}\env\pythonw.exe"; Parameters: """{app}\launcher.pyw"" vgeoint.a
 [Icons]
 Name: "{group}\vGeoInt"; Filename: "{app}\env\pythonw.exe"; Parameters: """{app}\launcher.pyw"" vgeoint.app"; WorkingDir: "{app}"; IconFilename: "{app}\resources\vGeoInt.ico"
 Name: "{group}\vGeoCatalog"; Filename: "{app}\env\pythonw.exe"; Parameters: """{app}\launcher.pyw"" vgeoint.catalog"; WorkingDir: "{app}"; IconFilename: "{app}\resources\vGeoCatalog.ico"
-Name: "{group}\vGeoEngine"; Filename: "{app}\env\pythonw.exe"; Parameters: """{app}\launcher.pyw"" vgeoint.engine"; WorkingDir: "{app}"; IconFilename: "{app}\resources\vGeoEngine.ico"
+Name: "{group}\vGeoEngine"; Filename: "{app}\env\pythonw.exe"; Parameters: """{app}\launcher.pyw"" vgeoint.engine"; WorkingDir: "{app}"; IconFilename: "{app}\resources\vGeoEngine.ico"; AppUserModelID: "DMA.vGeoEngine"
 Name: "{group}\Gỡ cài đặt vGeoInt"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\vGeoInt"; Filename: "{app}\env\pythonw.exe"; Parameters: """{app}\launcher.pyw"" vgeoint.app"; WorkingDir: "{app}"; IconFilename: "{app}\resources\vGeoInt.ico"; Tasks: desktopicon
+Name: "{autodesktop}\vGeoEngine"; Filename: "{app}\env\pythonw.exe"; Parameters: """{app}\launcher.pyw"" vgeoint.engine"; WorkingDir: "{app}"; IconFilename: "{app}\resources\vGeoEngine.ico"; AppUserModelID: "DMA.vGeoEngine"; Tasks: desktopicon
 
 [Tasks]
 Name: "desktopicon"; Description: "Tạo biểu tượng trên Desktop"; Flags: unchecked
