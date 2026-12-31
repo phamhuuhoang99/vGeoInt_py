@@ -46,6 +46,7 @@ class GroundChangeDialog(BasesDialog):
     SOURCE = SOURCE
     PRIORITY = "min(10, 2 + dien_tich_ha / 10)"
     COMPACT, WIDE = (560, 290), (820, 690)
+    PICTURES = False
     THUMB = 96  # pixels, the height of the images in the table
     FIELDS = ("&field=ten:string&field=loai:string&field=nhom:string&field=truoc:string&field=sau:string&field=dien_tich_ha:double"
               "&field=cach_km:double&field=mgrs:string&field=nam:string&field=nhan:string")

@@ -153,7 +153,8 @@ def dialog(window, monkeypatch):
     runs = []
     monkeypatch.setattr(BasesDialog, "_start", lambda self, args, text: runs.append(args))
     d = BasesDialog(window, window.map_canvas, window.layer_tree_view)
-    d.runs = runs
+    d.runs, d.asked = runs, []
+    monkeypatch.setattr(d.pictures, "want", d.asked.append)  # no network
     d.show()
     yield d
     d.close()
@@ -237,3 +238,101 @@ def test_report_and_files(dialog, tmp_path):
     dialog._place_clicked(dialog.table.item(1, 0))
     dialog.close()
     assert set(layers()) == {"vung", "khu", "noi"}  # they stay on the map
+
+
+# -------------------------------------------------------------------- pictures
+def test_pictures_of_the_rows_that_are_seen(dialog, tmp_path):
+    from qgis.PyQt.QtCore import Qt
+    from qgis.PyQt.QtGui import QColor, QImage
+
+    dialog._map_clicked(*CENTRE)
+    answer(dialog, tmp_path)
+    column = len(dialog.HEADERS)
+    assert dialog.table.horizontalHeaderItem(column).text() == "Ảnh vệ tinh"
+    assert dialog.table.horizontalHeader().visualIndex(column) == 1
+    assert dialog.table.item(0, column).text() == "đang tải ảnh..."
+    dialog._want_pictures()
+    first = dialog.shown()[0]
+    assert dialog.asked[-1][0] == (dialog._picture_key(first), first["outline"], first["lon"], first["lat"])
+
+    image = QImage(48, 32, QImage.Format.Format_RGB32)
+    image.fill(QColor("green"))
+    keys = [dialog._picture_key(p) for p in dialog.shown()]
+    dialog.pictures.images = {keys[0]: image, keys[1]: None}
+    for key in keys[:2]:
+        dialog.pictures.ready.emit(key)
+    there, missing = dialog.table.item(0, column), dialog.table.item(1, column)
+    assert not there.data(Qt.ItemDataRole.DecorationRole).isNull() and "data:image/jpeg" in there.toolTip() and not there.text()
+    assert missing.text() == "không có ảnh"
+    dialog._show_places()  # kept when the filter changes
+    assert not dialog.table.item(0, column).data(Qt.ItemDataRole.DecorationRole).isNull()
+
+
+def test_picture_window_and_outline():
+    from qgis.PyQt.QtGui import QColor, QImage
+
+    from vgeoint.app.dialogs import _ground_pictures as gp
+
+    point = gp.outline_of("", 105.0, 21.0)
+    window = gp.window_of(point, 21.0)
+    assert window.width() * 0.9336 == pytest.approx(gp.LEAST, rel=.01)
+    shape = gp.outline_of("POLYGON((105 21, 105.02 21, 105.02 21.01, 105 21.01, 105 21))", 105.01, 21.005)
+    window = gp.window_of(shape, 21.0)
+    assert window.contains(shape.boundingBox()) and window.width() / window.height() == pytest.approx(1.5)
+    image = QImage(gp.SIZE, QImage.Format.Format_RGB32)
+    image.fill(QColor("black"))
+    gp.draw_outline(image, shape, window)
+    left = round((shape.boundingBox().xMinimum() - window.xMinimum()) / window.width() * image.width())
+    assert image.pixelColor(left, 160).red() > 200 and image.pixelColor(240, 160).red() == 0
+
+
+def test_picture_is_drawn_or_told_missing(window, monkeypatch, tmp_path):
+    import numpy as np
+    from osgeo import gdal, osr
+    from qgis.core import QgsRasterLayer
+    from qgis.PyQt.QtTest import QTest
+
+    from vgeoint.app.dialogs import _ground_pictures as gp
+
+    path, wgs = str(tmp_path / "ground.tif"), osr.SpatialReference()
+    wgs.ImportFromEPSG(4326)
+    ds = gdal.GetDriverByName("GTiff").Create(path, 20, 20, 3, gdal.GDT_Byte)
+    ds.SetGeoTransform((104.9, .01, 0, 21.1, 0, -.01))
+    ds.SetProjection(wgs.ExportToWkt())
+    for b in (1, 2, 3):
+        ds.GetRasterBand(b).WriteArray(np.full((20, 20), 90, np.uint8))
+    ds = None
+    monkeypatch.setattr(gp, "basemap_layer", lambda key: QgsRasterLayer(path, "ground"))
+    pictures, came = gp.GroundPictures(), []
+    pictures.ready.connect(lambda key: came.append(key))
+    pictures.want([(n, "", 105.0 + n * 5, 21.0) for n in range(5)])  # all but the first lie outside
+    for _ in range(100):
+        if len(came) == 5:
+            break
+        QTest.qWait(50)
+    assert sorted(came) == [0, 1, 2, 3, 4]
+    assert pictures.images[0] is not None and pictures.images[3] is None
+    pictures.forget()
+    assert not pictures.images
+
+
+def test_every_kind_has_its_own_sign(dialog, tmp_path):
+    from qgis.PyQt.QtCore import QSize
+    from vgeoint.app.dialogs import _signs
+
+    dialog._map_clicked(*CENTRE)
+    answer(dialog, tmp_path)
+    marks = {c.value(): c.symbol().clone() for c in layers()["noi"].renderer().categories()}
+    paths = {g: m.symbolLayer(0).path() for g, m in marks.items()}
+    assert set(marks) == {bases.AIR, bases.BARRACKS, bases.UNKNOWN} and len(set(paths.values())) == 3
+    assert all(p.startswith("base64:") for p in paths.values())  # no file that another computer lacks
+    assert all(not b.icon().isNull() for b in dialog.checks.values())
+    seen = set()
+    for sign in _signs.SIGNS:
+        image = _signs.symbol_of(sign, "#d03b3b", 7).asImage(QSize(64, 64))
+        colours = [image.pixelColor(x, y) for x in range(8, 56, 2) for y in range(8, 56, 2)]
+        white = sum(c.alpha() > 200 and min(c.red(), c.green(), c.blue()) > 200 for c in colours)
+        red = sum(c.alpha() > 200 and c.red() > 180 and c.green() < 90 for c in colours)
+        assert white > 20 and red > 60, sign
+        seen.add(bytes(image.constBits().asarray(image.sizeInBytes())))
+    assert len(seen) == len(_signs.SIGNS)

@@ -244,6 +244,7 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Không cần file đầu vào: bấm vào giữa khu vực trên bản đồ, tìm trong bán kính tối đa 200 km.",
         "Cần Internet, không cần tài khoản: tra bản đồ mở OpenStreetMap (khoảng 10 đến 30 giây). Điểm bấm được gửi tới máy chủ này.",
         "Kết quả là những nơi cộng đồng đã vẽ, không phải danh sách chính thức; cần đối chiếu với ảnh.",
+        "Cột ảnh vệ tinh tự tải từ Esri World Imagery cho những dòng đang nhìn thấy; rê chuột vào ảnh để xem to.",
     ],
     "AccuracyDialog": [
         "Một lớp kết quả phát hiện đang có trên bản đồ (tàu thuyền, xe tăng, máy bay, tòa nhà...) và ảnh của nó.",

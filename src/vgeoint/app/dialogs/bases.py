@@ -2,6 +2,7 @@
 the C++ app. They are found by vgeoint.ai.scripts.bases (a separate process of the app's own Python).
 """
 
+import html
 import json
 import tempfile
 import unicodedata
@@ -23,8 +24,8 @@ from qgis.core import (
     QgsVectorLayer,
     QgsVectorLayerSimpleLabeling,
 )
-from qgis.PyQt.QtCore import QDir, Qt
-from qgis.PyQt.QtGui import QColor
+from qgis.PyQt.QtCore import QDir, QSize, Qt, QTimer
+from qgis.PyQt.QtGui import QColor, QPixmap
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -45,7 +46,10 @@ from qgis.PyQt.QtWidgets import (
 from vgeoint.ai.scripts import bases
 from vgeoint.app import coordinates as cd
 from vgeoint.app import report_sections
+from vgeoint.app.basemaps import BASEMAPS
 from vgeoint.app.dialogs._feedback import notify_success
+from vgeoint.app.dialogs._signs import SIGNS, icon_of, symbol_of
+from vgeoint.app.dialogs._ground_pictures import GroundPictures, as_html
 from vgeoint.app.dialogs._map_run import MapRunDialog, keep_folder, temporary_folder
 from vgeoint.app.dialogs.landing import circle
 from vgeoint.app.dialogs.route import distance
@@ -61,11 +65,11 @@ LAYER_PROPERTY = "vgeoint/bases"  # "vung", "khu" or "noi"
 ORANGE = "#eb6834"
 # group -> name, color, sign on the map, shown at first
 LOOKS = {
-    bases.AIR: ("Sân bay", "#2a78d6", "triangle", True),
-    bases.BARRACKS: ("Doanh trại, đơn vị", "#d03b3b", "square", True),
-    bases.UNKNOWN: ("Khu quân sự chưa rõ loại", "#7a7a7a", "circle", True),
-    bases.OFFICE: ("Cơ quan, trường, kho", "#8a5cd1", "square", False),
-    bases.HELI: ("Bãi trực thăng", "#0ca30c", "circle", False),
+    bases.AIR: ("Sân bay", "#2a78d6", "plane", True),
+    bases.BARRACKS: ("Doanh trại, đơn vị", "#d03b3b", "flag", True),
+    bases.UNKNOWN: ("Khu quân sự chưa rõ loại", "#7a7a7a", "question", True),
+    bases.OFFICE: ("Cơ quan, trường, kho", "#8a5cd1", "building", False),
+    bases.HELI: ("Bãi trực thăng", "#0ca30c", "heli", False),
 }
 HEADERS = ["Tên", "Loại", "Cách điểm chọn", "Diện tích", "Đường băng"]
 NO_NAME = "(chưa có tên)"
@@ -112,11 +116,13 @@ class BasesDialog(MapRunDialog):
     LARGE = bases.AIR  # the group whose names are written first
     SOURCE = SOURCE
     PRIORITY = ""  # an expression, where not the group but something else decides that
-    SIZES = {bases.AIR: 5}  # millimetres, of the signs on the map; 3 for the others
+    SIZES = {bases.AIR: 7, bases.BARRACKS: 5, bases.UNKNOWN: 4.5, bases.OFFICE: 4.5, bases.HELI: 5}  # millimetres, on the map; 3 for others
     RIGHT = (2, 3)  # columns of numbers
     FIELDS = ("&field=ten:string&field=loai:string&field=nhom:string&field=cach_km:double&field=dien_tich_ha:double"
               "&field=duong_bang:string&field=icao:string&field=mgrs:string&field=osm:string&field=nhan:string")
-    COMPACT, WIDE = (560, 270), (780, 620)
+    COMPACT, WIDE = (560, 270), (860, 700)
+    PICTURES = True  # a column of satellite images, not for the other tools
+    THUMB = QSize(144, 96)
     FAILED = "Không tìm được. Hãy thử lại."
 
     def __init__(self, parent=None, map_canvas=None, layer_tree_view=None):
@@ -142,6 +148,9 @@ class BasesDialog(MapRunDialog):
         self.checks: dict[str, QCheckBox] = {}
         for group, (name, _, _, shown) in self.LOOKS.items():
             box = self.checks[group] = QCheckBox(name, self)
+            if self.LOOKS[group][2] in SIGNS:
+                box.setIcon(icon_of(self.LOOKS[group][2], self.LOOKS[group][1]))
+                box.setIconSize(QSize(18, 18))
             box.setChecked(str(settings().value(f"{self.SETTINGS_GROUP}/{group}", str(shown).lower())) == "true")
             box.toggled.connect(self._filter)
         self.pick_btn.clicked.connect(self._pick_clicked)
@@ -156,8 +165,19 @@ class BasesDialog(MapRunDialog):
         self.name_edit.setPlaceholderText("Lọc theo tên, loại (gõ không dấu cũng được)")
         self.name_edit.setClearButtonEnabled(True)
         self.name_edit.textChanged.connect(self._filter)
-        self.table = QTableWidget(0, len(self.HEADERS), self.details)
-        self.table.setHorizontalHeaderLabels(self.HEADERS)
+        self.table = QTableWidget(0, len(self.HEADERS) + self.PICTURES, self.details)
+        self.table.setHorizontalHeaderLabels([*self.HEADERS, *(["Ảnh vệ tinh"] if self.PICTURES else [])])
+        if self.PICTURES:  # the last column, shown beside the name
+            self.table.horizontalHeader().moveSection(len(self.HEADERS), 1)
+            self.table.setIconSize(self.THUMB)
+            self.pictures = GroundPictures(self)
+            self.pictures.ready.connect(self._picture_ready)
+            self._look = QTimer(self)  # which rows are seen, when the scrolling pauses
+            self._look.setSingleShot(True)
+            self._look.setInterval(150)
+            self._look.timeout.connect(self._want_pictures)
+            self.table.verticalScrollBar().valueChanged.connect(lambda *_: self._look.start())
+            self.table.verticalScrollBar().rangeChanged.connect(lambda *_: self._look.start())
         self.table.verticalHeader().hide()
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -166,7 +186,8 @@ class BasesDialog(MapRunDialog):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.itemClicked.connect(self._place_clicked)
-        note = QLabel(f"{self.NOTE} {self.SOURCE}.", self.details)
+        images = f" Ảnh vệ tinh: {BASEMAPS['esri_imagery'].attribution}, chỉ để xem, có thể cũ vài năm." if self.PICTURES else ""
+        note = QLabel(f"{self.NOTE} {self.SOURCE}.{images}", self.details)
         note.setWordWrap(True)
         layout = QVBoxLayout(self.details)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -249,6 +270,8 @@ class BasesDialog(MapRunDialog):
         self.found = None
         self.table.setRowCount(0)
         self._remove_layers()
+        if self.PICTURES:
+            self.pictures.forget()
         self._drop_data()
         self._data = temporary_folder("san_bay_")
         lon, lat = self.points[0]
@@ -319,9 +342,48 @@ class BasesDialog(MapRunDialog):
                 if c in self.RIGHT:
                     item.setTextAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
                 self.table.setItem(r, c, item)
+            if self.PICTURES:
+                self.table.setItem(r, len(self.HEADERS), QTableWidgetItem())
+                self.table.setRowHeight(r, self.THUMB.height() + 6)
+                self._show_picture(r, p)
         if self.found:
             self._show_places()
+        if self.PICTURES:
+            self._look.start()
         self._update()
+
+    # --------------------------------------------------------------- pictures
+    @staticmethod
+    def _picture_key(p: dict) -> tuple:
+        return p["lon"], p["lat"], p["osm"]
+
+    def _want_pictures(self, *_):
+        """Those of the rows that are seen, and of the next ones."""
+        places, top = self.shown(), self.table.rowAt(0)
+        if not places or top < 0 or not self.table.isVisible():
+            return
+        last = top + self.table.viewport().height() // (self.THUMB.height() + 6) + 4
+        self.pictures.want([(self._picture_key(p), p["outline"], p["lon"], p["lat"]) for p in places[top:last]])
+
+    def _picture_ready(self, key, *_):
+        for r, p in enumerate(self.shown()):
+            if self._picture_key(p) == key:
+                self._show_picture(r, p)
+
+    def _show_picture(self, r: int, p: dict):
+        item, key = self.table.item(r, len(self.HEADERS)), self._picture_key(p)
+        if key not in self.pictures.images:
+            item.setText("đang tải ảnh...")
+            return
+        image = self.pictures.images[key]
+        if image is None:
+            item.setText("không có ảnh")
+            item.setToolTip("Không tải được ảnh nền trực tuyến. Kiểm tra Internet rồi tìm lại.")
+            return
+        item.setText("")
+        item.setData(Qt.ItemDataRole.DecorationRole, QPixmap.fromImage(image.scaled(
+            self.THUMB, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)))
+        item.setToolTip(f"{as_html(image)}<br>{html.escape(name_text(p))}")
 
     # ----------------------------------------------------------------- layers
     def _layer(self, kind: str):
@@ -363,9 +425,7 @@ class BasesDialog(MapRunDialog):
         self._features(layer, [(self.attributes_of(p),
                                 QgsGeometry.fromPointXY(QgsPointXY(p["lon"], p["lat"])))
                                for p in reversed(places)])  # the airfields over the others
-        layer.setRenderer(QgsCategorizedSymbolRenderer("nhom", [QgsRendererCategory(g, QgsMarkerSymbol.createSimple(
-            {"name": self.LOOKS[g][2], "color": self.LOOKS[g][1], "outline_color": "white", "outline_width": "0.4",
-             "size": str(self.SIZES.get(g, 3))}), self.LOOKS[g][0]) for g in groups]))
+        layer.setRenderer(QgsCategorizedSymbolRenderer("nhom", [QgsRendererCategory(g, self._sign(g), self.LOOKS[g][0]) for g in groups]))
         self._label(layer, "nhan")
         look = layer.labeling().settings()  # where there is no room for all the names: those of the airfields
         look.dataDefinedProperties().setProperty(QgsPalLayerSettings.Property.Priority, QgsProperty.fromExpression(
@@ -373,6 +433,13 @@ class BasesDialog(MapRunDialog):
         layer.setLabeling(QgsVectorLayerSimpleLabeling(look))
         report_sections.attach(layer, self.report_section(layer.id(), groups))
         self._put(layer, "noi")
+
+    def _sign(self, group: str) -> QgsMarkerSymbol:
+        _, color, sign, _ = self.LOOKS[group]
+        size = self.SIZES.get(group, 3)
+        if sign in SIGNS:
+            return symbol_of(sign, color, size)
+        return QgsMarkerSymbol.createSimple({"name": sign, "color": color, "outline_color": "white", "outline_width": "0.4", "size": str(size)})
 
     def _place_clicked(self, item: QTableWidgetItem, *_):
         places = self.shown()
@@ -457,6 +524,8 @@ class BasesDialog(MapRunDialog):
         for group, box in self.checks.items():
             settings().setValue(f"{self.SETTINGS_GROUP}/{group}", str(box.isChecked()).lower())
         self._stop()
+        if self.PICTURES:
+            self.pictures.stop()
         if self.clicks is not None:
             self.clicks.close()
         if self.places() and self._data is not None:

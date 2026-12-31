@@ -79,6 +79,7 @@ class ImpactDialog(BasesDialog):
     LOOKS, HEADERS, NOTE = LOOKS, ["Tên", "Loại", "Mức ảnh hưởng", "Thông tin"], MAP_NOTE
     LARGE, SIZES, RIGHT = impact.CUT, {impact.CUT: 4, impact.HEALTH: 4, impact.ROAD: 2, impact.DWELLING: 2.4, impact.SMALL: 1}, ()
     COMPACT, WIDE = (600, 250), (820, 580)
+    PICTURES = False
     FAILED = "Không đánh giá được. Hãy thử lại."
     FIELDS = ("&field=ten:string&field=loai:string&field=nhom:string&field=muc_do:string&field=thong_tin:string&field=duong_m:integer"
               "&field=mgrs:string&field=osm:string&field=nhan:string")

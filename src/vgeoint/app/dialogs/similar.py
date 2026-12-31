@@ -54,6 +54,7 @@ class SimilarDialog(BasesDialog):
     SOURCE = SOURCE
     PRIORITY = "max(1, do_giong / 10)"
     COMPACT, WIDE = (560, 310), (700, 640)
+    PICTURES = False
     FIELDS = ("&field=ten:string&field=muc_do:string&field=nhom:string&field=do_giong:int&field=dien_tich_ha:double&field=cach_km:double"
               "&field=mgrs:string&field=nam:int&field=nhan:string")
 

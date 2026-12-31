@@ -40,6 +40,7 @@ class InfrastructureDialog(BasesDialog):
     RADIUS = (1, 10, infra.MAX_KM)
     LARGE, SIZES, RIGHT = infra.BRIDGE, {infra.HOSPITAL: 4, infra.PORT: 4}, (2,)
     COMPACT, WIDE = (560, 300), (780, 640)
+    PICTURES = False
     FIELDS = ("&field=ten:string&field=loai:string&field=nhom:string&field=cach_km:double&field=thong_tin:string"
               "&field=mgrs:string&field=osm:string&field=nhan:string")
 

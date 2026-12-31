@@ -66,6 +66,7 @@ class CriticalDialog(BasesDialog):
     LARGE, SIZES, RIGHT = critical.CUT, {critical.CUT: 4.5, critical.FAR: 4}, (0, 3, 4, 5)
     PRIORITY = "max(1, 10 - hang / 4)"
     COMPACT, WIDE = (560, 290), (860, 640)
+    PICTURES = False
     FIELDS = ("&field=hang:int&field=ten:string&field=loai:string&field=nhom:string&field=neu_mat:string&field=vong_them_m:double"
               "&field=ti_le_duong_di:double&field=phut_them:double&field=cach_km:double&field=thong_tin:string&field=mgrs:string"
               "&field=osm:string&field=nhan:string")
