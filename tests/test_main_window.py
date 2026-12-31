@@ -104,6 +104,7 @@ def test_layer_context_menu(window):
     window.main_controller.vector_model.add_vector_layer(vl)
     menu = window.layer_panel_menu.createContextMenu()
     texts = [a.text() for a in menu.actions()]
+    assert not next(a for a in menu.actions() if a.text() == "Đi tới layer này").icon().isNull()
     assert "Đi tới layer này" in texts and "Hiển thị nhãn..." in texts and "Xem siêu dữ liệu" in texts
 
 
@@ -440,7 +441,7 @@ def test_satellite_menu_opens_gee_dialog(window, monkeypatch):
         "Giám sát biển bằng ảnh miễn phí...", "Giám sát ngập lụt bằng ảnh radar miễn phí...",
         "Giám sát cháy bằng ảnh vệ tinh miễn phí...", "Giám sát công trình mới bằng ảnh miễn phí...", "Giám sát định kỳ...",
         "Vùng cảnh báo...", "Sổ theo dõi mục tiêu...", "Nạp danh sách của đơn vị...", "Tìm sân bay, doanh trại...",
-        "Tra cứu hạ tầng quanh khu vực...", "Tìm cầu, nút giao trọng yếu...", "Tìm nơi tương tự...",
+        "Tra cứu hạ tầng quanh khu vực...", "Tìm cầu, nút giao trọng yếu...", "Tìm nơi tương tự...", "Dò thay đổi giữa hai năm bằng AI...",
         "Diễn biến khu vực qua nhiều năm...", "So sánh ảnh trước/sau", "Bản đồ ngoại tuyến...",
         "Ảnh nền trực tuyến (chỉ xem)",
     ]

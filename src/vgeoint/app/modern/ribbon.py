@@ -297,6 +297,7 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
         act("Tìm nơi tương tự..."), "Nơi\ntương tự").large(
         act("Bản đồ ngoại tuyến..."), "Bản đồ\nngoại tuyến")
     sat.group("Đối chiếu").large(act("So sánh ảnh trước/sau"), "So sánh\ntrước/sau").large(
+        act("Dò thay đổi giữa hai năm bằng AI..."), "Thay đổi\nhai năm").large(
         act("Diễn biến khu vực qua nhiều năm..."), "Diễn biến\nnhiều năm")
     sat.group("Ảnh nền trực tuyến").large(basemap, "Ảnh nền\n(chỉ xem)")
 

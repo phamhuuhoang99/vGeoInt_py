@@ -53,6 +53,7 @@ MOST = 150  # places
 SAMPLE = 40_000  # cells that tell what the area is like
 ROWS = 100  # at once
 NUMBERS = "numbers.npy"
+NOT_THERE = "Kho dữ liệu AlphaEarth không có khu vực này (chỉ có đất liền và ven bờ)"
 LOST = "Không kết nối được Internet, hoặc kho dữ liệu AlphaEarth không trả lời. Hãy thử lại."
 
 
@@ -92,8 +93,8 @@ def reach():
 
 
 # -------------------------------------------------------------------- numbers
-def files_of(box):
-    """(year, [path]) of the latest year that covers the box (west, south, east, north)."""
+def files_by_year(box):
+    """{year: ([path], share of the box that they cover)}; the box is (west, south, east, north)."""
     def read():
         ds = gdal.OpenEx(STORE + "aef_index.gpkg", gdal.OF_VECTOR, open_options=["IMMUTABLE=YES"])
         layer = ds.GetLayer(0)
@@ -107,10 +108,16 @@ def files_of(box):
         shape = area.Intersection(shape)
         if shape is not None and shape.GetArea() > 0:
             files.setdefault(year, []).append((path, shape))
-    best = max(files, key=lambda y: (round(min(1.0, sum(s.GetArea() for _, s in files[y]) / area.GetArea()), 1), y), default=None)
-    if best is None:
-        raise RuntimeError("Kho dữ liệu AlphaEarth không có khu vực này (chỉ có đất liền và ven bờ)")
-    return best, [p for p, _ in files[best]]
+    if not files:
+        raise RuntimeError(NOT_THERE)
+    return {y: ([p for p, _ in found], min(1.0, sum(s.GetArea() for _, s in found) / area.GetArea())) for y, found in files.items()}
+
+
+def files_of(box):
+    """(year, [path]) of the latest year that covers the box."""
+    files = files_by_year(box)
+    best = max(files, key=lambda y: (round(files[y][1], 1), y))
+    return best, files[best][0]
 
 
 class Grid:
@@ -206,7 +213,7 @@ def likeness(stored, area, good, bad):
     what all of the area has in common does not count. -1 outside, and where a bad example is nearer."""
     known = area & (stored[0] != NONE)
     if not known.any():
-        raise RuntimeError("Kho dữ liệu AlphaEarth không có khu vực này (chỉ có đất liền và ven bờ)")
+        raise RuntimeError(NOT_THERE)
     rows, columns = np.nonzero(known)
     some = slice(None, None, max(1, len(rows) // SAMPLE))
     sample = unit(stored[:, rows[some], columns[some]])

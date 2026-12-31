@@ -108,6 +108,7 @@ ICON_BY_TEXT = {
     "Tra cứu hạ tầng quanh khu vực...": "infrastructure",
     "Tìm cầu, nút giao trọng yếu...": "critical",
     "Tìm nơi tương tự...": "similar",
+    "Dò thay đổi giữa hai năm bằng AI...": "ground_change",
     "Bản đồ ngoại tuyến...": "map",
     "So sánh ảnh trước/sau": "swipe",
     "Diễn biến khu vực qua nhiều năm...": "history",

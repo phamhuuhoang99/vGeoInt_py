@@ -238,6 +238,8 @@ class MenuBar:
         self.satellite_menu.addAction(self.critical_act)
         self.similar_act = _action("mActionIdentify.svg", "Tìm nơi tương tự...", self.satellite_menu)
         self.satellite_menu.addAction(self.similar_act)
+        self.ground_change_act = _action("mActionIdentify.svg", "Dò thay đổi giữa hai năm bằng AI...", self.satellite_menu)
+        self.satellite_menu.addAction(self.ground_change_act)
         self.yearly_images_act = _action("Date.svg", "Diễn biến khu vực qua nhiều năm...", self.satellite_menu)
         self.satellite_menu.addAction(self.yearly_images_act)
         self.compare_act = _action("SplitImage.svg", "So sánh ảnh trước/sau", self.satellite_menu)

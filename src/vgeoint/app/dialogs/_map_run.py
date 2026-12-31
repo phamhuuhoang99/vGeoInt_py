@@ -186,7 +186,7 @@ class MapRunDialog(QDialog):
         if crashed or exit_code != 0 or not self._result.get(self.RESULT):
             text = explain_error(self._errors[-1:] or [self.FAILED], "")
             lost = any(w in text for w in ("Không kết nối được Internet", "không trả lời"))
-            self._say(text + (OFFLINE_HINT if lost and self.SCRIPT not in ("offline.py", "similar.py") else ""), wrong=True)
+            self._say(text + (OFFLINE_HINT if lost and self.SCRIPT not in ("offline.py", "similar.py", "ground_change.py") else ""), wrong=True)
             self._update()
             return
         self.load(self._result[self.RESULT])

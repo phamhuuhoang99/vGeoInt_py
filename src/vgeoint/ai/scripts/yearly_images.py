@@ -69,9 +69,9 @@ def read_clear(items, grid):
     return fire.clear_ground(scl, [scl])
 
 
-def read_colours(items, grid):
+def read_colours(items, grid, metres=10):
     offsets = [pc.s2_offset(i, "sentinel-2-l2a") for i in items]
-    return sea.read_many(items, [(b, 10, "near") for b in ("B04", "B03", "B02")], grid, offsets)
+    return sea.read_many(items, [(b, metres, "near") for b in ("B04", "B03", "B02")], grid, offsets)
 
 
 def fill(bands, clear, other, other_clear):
@@ -84,7 +84,7 @@ def fill(bands, clear, other, other_clear):
     return taken
 
 
-def image_of(year, bbox, grid, months, most, step=lambda share: None):
+def image_of(year, bbox, grid, months, most, step=lambda share: None, metres=10):
     """`step` hears the share of the year that is done: a year takes long enough to look stuck."""
     row = {"year": year, "time": str(year), "sensor": "Sentinel-2", "visible": 0, "filled": [], "reason": "", "picture": ""}
     found = candidates(bbox, year, months)
@@ -110,7 +110,7 @@ def image_of(year, bbox, grid, months, most, step=lambda share: None):
         if share < MIN_CLEAR:
             return {**row, "reason": "nhiều mây"}, None
         try:
-            bands = read_colours(items, grid)
+            bands = read_colours(items, grid, metres)
         except Exception as e:
             log("WARN", f"Sentinel-2 {when:%d/%m/%Y}: {e}")
             failed += 1
@@ -125,7 +125,7 @@ def image_of(year, bbox, grid, months, most, step=lambda share: None):
         if (~clear & other_clear).mean() < MIN_FILL:
             continue
         try:
-            more = read_colours(items, grid)
+            more = read_colours(items, grid, metres)
         except Exception as e:  # the holes stay
             log("WARN", f"Sentinel-2 {other:%d/%m/%Y}: {e}")
             continue
@@ -136,6 +136,11 @@ def image_of(year, bbox, grid, months, most, step=lambda share: None):
         row["filled"].append({"date": f"{other.astimezone(fire.VN):%d/%m/%Y}", "percent": round(100 * float(taken.mean()), 1)})
     row["visible"] = min(100, round(100 * float(clear.mean())))
     return row, bands
+
+
+def write_image(path, bands, grid):
+    """With the colour scale of Giám sát công trình mới, the same for every year."""
+    sea.write_picture(path, [np.where(b > 0, np.clip(b / 2600, 0, 1) ** 0.8 * 254 + 1, 0).astype(np.uint8) for b in bands], grid)
 
 
 def run(args):
@@ -167,9 +172,7 @@ def run(args):
             log("WARN", f"Năm {year}: {row['reason']}")
             continue
         path = os.path.join(args.output, f"{year}_Sentinel-2.tif")
-        # The colour scale of Giám sát công trình mới, the same for every year
-        sea.write_picture(path, [np.where(b > 0, np.clip(b / 2600, 0, 1) ** 0.8 * 254 + 1, 0).astype(np.uint8) for b in bands],
-                          grid)
+        write_image(path, bands, grid)
         row["picture"] = os.path.abspath(path)
         log("OK", f"Năm {year}: ảnh {row['time']}, quan sát được {row['visible']} %"
                   + "".join(f", lấp mây {f['percent']:g} % bằng ảnh {f['date']}" for f in row["filled"]))

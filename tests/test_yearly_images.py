@@ -69,7 +69,7 @@ def sky(monkeypatch):
         return clear
 
     monkeypatch.setattr(yearly, "read_clear", read_clear)
-    monkeypatch.setattr(yearly, "read_colours", lambda items, grid: [
+    monkeypatch.setattr(yearly, "read_colours", lambda items, grid, metres=10: [
         np.full((grid.height, grid.width), v, np.float32) for v in (900, 800, 700)])
 
 

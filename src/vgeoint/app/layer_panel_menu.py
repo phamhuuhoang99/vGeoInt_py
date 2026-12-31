@@ -45,6 +45,7 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
         if QgsLayerTree.isGroup(node):
             zoom_to_group = actions.actionZoomToGroup(self.map_canvas, menu)
             zoom_to_group.setText("Đi tới nhóm này")
+            zoom_to_group.setIcon(get_icon("mActionZoomToLayer.svg"))
             menu.addAction(zoom_to_group)
 
             add_group = actions.actionAddGroup(menu)
@@ -54,7 +55,7 @@ class LayerPanelMenu(QgsLayerTreeViewMenuProvider):
             # PyQGIS already returns the node as QgsLayerTreeLayer (no QgsLayerTree.toLayer binding).
             layer = node.layer()
 
-            zoom_to_layer = QAction("Đi tới layer này", menu)
+            zoom_to_layer = QAction(get_icon("mActionZoomToLayer.svg"), "Đi tới layer này", menu)
             zoom_to_layer.triggered.connect(lambda *_: self.zoom_to_layer(layer))
             menu.addAction(zoom_to_layer)
 
