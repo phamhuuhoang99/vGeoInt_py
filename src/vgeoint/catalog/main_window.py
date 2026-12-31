@@ -1,8 +1,10 @@
 """Port of vGeoCatalog MainWindow.cpp."""
 
+from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
 
 from vgeoint.common.defines import CATALOG_NAME
+from vgeoint.common.paths import RESOURCES_DIR
 from vgeoint.common.ui import load_ui_class
 from vgeoint.common.utils import app_settings
 
@@ -14,6 +16,7 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
+        self.setWindowIcon(QIcon(str(RESOURCES_DIR / "vGeoCatalog.ico")))
         self.restore_settings()
         self.create_connections()
 

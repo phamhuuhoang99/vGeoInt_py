@@ -43,3 +43,26 @@ def test_keyboard_interrupt_in_a_slot_is_not_an_error(qgis_app, qtbot, monkeypat
         assert not window.isVisible() and boxes == []
     finally:
         sys.excepthook = previous
+
+
+def test_catalog_has_its_own_icon(qgis_app, qtbot, monkeypatch, tmp_path):
+    from vgeoint.catalog import context
+    from vgeoint.catalog.main_window import MainWindow
+    from vgeoint.common.defines import CATALOG_APP_ID
+    from vgeoint.common.paths import RESOURCES_DIR
+
+    monkeypatch.setenv("VGEOINT_DB_PATH", str(tmp_path / "kho.sqlite"))
+    context.reset()
+    window = MainWindow()
+    try:
+        assert window.windowIcon().availableSizes()
+    finally:
+        window.libraryWidget.shutdown()
+        window.mainWidget.shutdown()
+        window.deleteLater()
+        context.reset()
+    script = (RESOURCES_DIR.parent / "packaging" / "vgeoint.iss").read_text(encoding="utf-8-sig")
+    shortcuts = [line for line in script.splitlines() if line.startswith("Name:") and " vgeoint.catalog" in line]
+    assert [line.split('"')[1] for line in shortcuts] == [r"{group}\vGeoCatalog", r"{autodesktop}\vGeoCatalog"]
+    for line in shortcuts:
+        assert "vGeoCatalog.ico" in line and f'AppUserModelID: "{CATALOG_APP_ID}"' in line
