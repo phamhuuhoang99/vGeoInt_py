@@ -107,6 +107,7 @@ ICON_BY_TEXT = {
     "Tìm sân bay, doanh trại...": "bases",
     "Tra cứu hạ tầng quanh khu vực...": "infrastructure",
     "Tìm cầu, nút giao trọng yếu...": "critical",
+    "Tìm nơi tương tự...": "similar",
     "Bản đồ ngoại tuyến...": "map",
     "So sánh ảnh trước/sau": "swipe",
     "Diễn biến khu vực qua nhiều năm...": "history",

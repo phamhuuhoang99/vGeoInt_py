@@ -40,6 +40,7 @@ SIGNS = {  # corners, as QGIS draws the signs of these names
     "diamond": [(0, -16), (16, 0), (0, 16), (-16, 0)],
     "pentagon": [(0, -15), (15, -4), (9, 13), (-9, 13), (-15, -4)],
     "hexagon": [(0, -15), (13, -7), (13, 7), (0, 15), (-13, 7), (-13, -7)],
+    "star": [(0, -17), (4, -6), (16, -5), (7, 2), (10, 14), (0, 7), (-10, 14), (-7, 2), (-16, -5), (-4, -6)],
     "cross_fill": [(-5, -15), (5, -15), (5, -5), (15, -5), (15, 5), (5, 5), (5, 15), (-5, 15), (-5, 5), (-15, 5), (-15, -5), (-5, -5)],
 }
 
@@ -63,7 +64,8 @@ def attach(layer, section: dict):
 def of_a_tool(layer) -> bool:
     """A result layer of these tools: neither an image nor detected targets."""
     return any(layer.customProperty(f"vgeoint/{name}") for name in ("route", "posts", "terrain", "landing", "accuracy", "targets",
-                                                                "bases", "unit_list", "infrastructure", "impact", "critical"))
+                                                                "bases", "unit_list", "infrastructure", "impact", "critical",
+                                                                "similar"))
 
 
 def on_map() -> list[Section]:

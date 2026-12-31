@@ -329,6 +329,9 @@ class MainController:
     def infrastructure(self):
         self._modeless_dialog("infrastructure", "InfrastructureDialog")
 
+    def similar(self):
+        self._modeless_dialog("similar", "SimilarDialog")
+
     def critical(self):
         self._modeless_dialog("critical", "CriticalDialog")
 

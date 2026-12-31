@@ -213,6 +213,11 @@ INPUT_NOTES: dict[str, list[str]] = {
         "Cần Internet hoặc khu vực đã tải trong Bản đồ ngoại tuyến, không cần tài khoản. Điểm bấm được gửi tới máy chủ OpenStreetMap khi dùng Internet.",
         "Phần mềm thử bỏ từng cầu, nút giao rồi tìm đường lại (khoảng 20 giây đến 2 phút). Đây là tính trên bản đồ, không phải lưu lượng xe thật.",
     ],
+    "SimilarDialog": [
+        "Không cần file đầu vào: bấm vào giữa một nơi đã biết, nên rộng từ khoảng 1 ha. Tìm trong bán kính tối đa 25 km.",
+        "Cần Internet, không cần tài khoản: tải đặc trưng mặt đất AlphaEarth của Google (50 đến 200 MB, khoảng 30 giây đến vài phút). Thêm mẫu ở cùng khu vực thì không phải tải lại.",
+        "Dữ liệu theo từng năm, chi tiết 10 m (bán kính từ 6 km là 20 m, từ 13 km là 40 m): không thấy xe, tàu, nhà nhỏ hay thay đổi vài tuần gần đây.",
+    ],
     "OfflineDialog": [
         "Không cần file đầu vào: phóng bản đồ tới khu vực cần dùng rồi bấm tải. Tải thêm 10 km quanh vùng để các công cụ chạy được cả ở mép.",
         "Lúc tải cần Internet, không cần tài khoản: độ cao Copernicus DEM, lớp phủ ESA WorldCover, đường sá và công trình OpenStreetMap. Vị trí vùng được gửi tới các máy chủ này.",
@@ -312,7 +317,7 @@ ANCHORS: dict[str, str] = {
     "FireMonitorDialog": "area_edit", "FloodMonitorDialog": "area_edit", "TerrainDialog": "source_combo",
     "AlertZonesDialog": "source_combo", "WatchesDialog": "remove_btn",
     "RegionReportDialog": "details_check", "YearlyImagesDialog": "area_edit",
-    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "InfrastructureDialog": "radius_spin", "CriticalDialog": "radius_spin", "OfflineDialog": "name_edit", "ImpactDialog": "details_btn", "UnitListDialog": "details_btn", "PostsDialog": "target_spin",
+    "CoordinatesDialog": "go_btn", "RouteDialog": "slope_spin", "LandingDialog": "size_spin", "AccuracyDialog": "source_combo", "TargetBookDialog": "images_btn", "BasesDialog": "radius_spin", "InfrastructureDialog": "radius_spin", "CriticalDialog": "radius_spin", "SimilarDialog": "radius_spin", "OfflineDialog": "name_edit", "ImpactDialog": "details_btn", "UnitListDialog": "details_btn", "PostsDialog": "target_spin",
 }
 
 

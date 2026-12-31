@@ -236,6 +236,8 @@ class MenuBar:
         self.satellite_menu.addAction(self.infrastructure_act)
         self.critical_act = _action("mIconWarning.svg", "Tìm cầu, nút giao trọng yếu...", self.satellite_menu)
         self.satellite_menu.addAction(self.critical_act)
+        self.similar_act = _action("mActionIdentify.svg", "Tìm nơi tương tự...", self.satellite_menu)
+        self.satellite_menu.addAction(self.similar_act)
         self.yearly_images_act = _action("Date.svg", "Diễn biến khu vực qua nhiều năm...", self.satellite_menu)
         self.satellite_menu.addAction(self.yearly_images_act)
         self.compare_act = _action("SplitImage.svg", "So sánh ảnh trước/sau", self.satellite_menu)

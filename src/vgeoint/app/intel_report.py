@@ -113,6 +113,7 @@ TEMPLATES = {
     "targets": Template("Hồ sơ mục tiêu", "Kết quả theo dõi các mục tiêu trên ảnh qua thời gian", "mục tiêu", "Khu vực"),
     "bases": Template("Sân bay, khu quân sự", "Kết quả tra cứu sân bay, khu quân sự trong khu vực", "mục tiêu", "Khu vực"),
     "infrastructure": Template("Hạ tầng khu vực", "Kết quả tra cứu hạ tầng trong khu vực", "công trình", "Khu vực"),
+    "similar": Template("Nơi tương tự", "Kết quả tìm các nơi có mặt đất tương tự nơi mẫu", "vị trí", "Khu vực"),
     "critical": Template("Cầu, nút giao trọng yếu", "Kết quả xếp hạng cầu, nút giao trọng yếu trong khu vực", "vị trí", "Khu vực"),
     "impact": Template("Ảnh hưởng của ngập, cháy", "Kết quả đánh giá ảnh hưởng của ngập, cháy đến đường sá, công trình", "công trình",
                        "Khu vực"),

@@ -294,6 +294,7 @@ def build(window, ribbon: Ribbon) -> list[QAction]:
     sat.group("Tra cứu").large(act("Tìm sân bay, doanh trại..."), "Sân bay,\ndoanh trại").large(
         act("Tra cứu hạ tầng quanh khu vực..."), "Hạ tầng\nkhu vực").large(
         act("Tìm cầu, nút giao trọng yếu..."), "Cầu\ntrọng yếu").large(
+        act("Tìm nơi tương tự..."), "Nơi\ntương tự").large(
         act("Bản đồ ngoại tuyến..."), "Bản đồ\nngoại tuyến")
     sat.group("Đối chiếu").large(act("So sánh ảnh trước/sau"), "So sánh\ntrước/sau").large(
         act("Diễn biến khu vực qua nhiều năm..."), "Diễn biến\nnhiều năm")
