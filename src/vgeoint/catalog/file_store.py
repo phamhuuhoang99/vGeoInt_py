@@ -15,6 +15,7 @@ from qgis.core import (
     QgsCsException,
     QgsFeature,
     QgsGeometry,
+    QgsRectangle,
     QgsVectorLayer,
 )
 from qgis.PyQt.QtSql import QSqlDatabase, QSqlQuery
@@ -26,6 +27,11 @@ FIELDS = ("field=id:integer&field=ten:string&field=filename:string&field=datetim
 
 
 # ------------------------------------------------------------------- footprints
+def on_earth(box: QgsRectangle) -> bool:
+    """Can these be degrees? (Some data count the longitude to 360.) Metres without a coordinate system cannot."""
+    return -181 <= box.xMinimum() <= box.xMaximum() <= 361 and -91 <= box.yMinimum() <= box.yMaximum() <= 91
+
+
 def to_wgs84(wkt: str, srid: int) -> QgsGeometry:
     """Null when the coordinate system is not known or the place is outside of it."""
     geometry = QgsGeometry.fromWkt(wkt)
@@ -104,6 +110,8 @@ def search(db: QSqlDatabase, place: QgsGeometry | None, inside: bool, id_lib: in
         geometry = QgsGeometry()
         if query.value(6):
             geometry.fromWkb(query.value(6))
+            if not on_earth(geometry.boundingBox()):  # recorded by an earlier version
+                geometry = QgsGeometry()
         if place is not None and (geometry.isNull() or not test(geometry.constGet())):
             continue
         feature = QgsFeature(layer.fields())

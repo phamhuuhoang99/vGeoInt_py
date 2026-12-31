@@ -97,3 +97,122 @@ def test_many_records_are_all_listed_and_do_not_lock(store):
     GeoDataModel(other).add_or_update(image("mới.tif", (1, 1, 2, 2), lib.id))
     other.close()
     assert GeoDataModel(db).get_geo_data_from_lib(lib).rowCount() == 601
+
+
+# ------------------------------------------------------------------- what was not finished
+@pytest.mark.parametrize("app", ["catalog", "engine"])
+def test_a_change_cut_short_is_undone_at_the_next_start(qgis_app, monkeypatch, tmp_path, app):
+    """The power goes off while the program writes: a file with a journal."""
+    import importlib
+    import shutil
+    import subprocess
+    import sys
+
+    from vgeoint.common.storage import GIVEN_DIR
+
+    context = importlib.import_module(f"vgeoint.{app}.context")
+    path = tmp_path / context.STORAGE.file_name
+    shutil.copyfile(GIVEN_DIR / path.name, path)
+    subprocess.run([sys.executable, "-c", (
+        "import os, sqlite3, sys\n"
+        "db = sqlite3.connect(sys.argv[1], isolation_level=None)\n"
+        "db.execute('create table thu(a)')\n"
+        "db.execute('pragma cache_size = 1')\n"
+        "db.execute('begin')\n"
+        "db.executemany('insert into thu values(?)', [('x' * 3000,)] * 200)\n"
+        "os._exit(0)\n"), str(path)], check=True)
+    journal = tmp_path / f"{path.name}-journal"
+    assert journal.exists()
+    monkeypatch.setenv("VGEOINT_DB_PATH", str(path))
+    context.reset()
+    try:
+        db = context.database()
+        assert db.isOpen() and not journal.exists()
+        query = db.exec("select count(*) from thu")
+        assert query.next() and query.value(0) == 0
+        del query, db
+    finally:
+        context.reset()
+
+
+# --------------------------------------------------------------------- where an image is
+def raster(path, transform, crs=None):
+    from osgeo import gdal, osr
+
+    ds = gdal.GetDriverByName("GTiff").Create(str(path), 60, 50, 1)
+    if transform:
+        ds.SetGeoTransform(transform)
+    if crs:
+        srs = osr.SpatialReference()
+        srs.SetFromUserInput(crs)
+        ds.SetProjection(srs.ExportToWkt())
+    del ds
+    return str(path)
+
+
+def read(path):
+    from vgeoint.catalog.geo_info_reader import GeoInfoReader
+
+    reader = GeoInfoReader(str(path))
+    reader.exec()
+    return reader
+
+
+@pytest.mark.parametrize("x, y", [(-60, -10), (-0.03, 0.025), (-120, 37), (105, 21)])
+def test_images_of_every_quarter_of_the_earth(qgis_app, tmp_path, x, y):
+    assert read(raster(tmp_path / "a.tif", (x, 0.001, 0, y, 0, -0.001), "EPSG:4326")).srid == 4326
+
+
+def test_files_without_a_place(qgis_app, tmp_path):
+    assert not read(raster(tmp_path / "a.tif", None)).is_geo_data()
+    assert not read(raster(tmp_path / "b.tif", None, "EPSG:4326")).is_geo_data()
+    empty, point = tmp_path / "c.geojson", tmp_path / "d.geojson"
+    empty.write_text('{"type": "FeatureCollection", "features": []}')
+    point.write_text('{"type": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [105, 21]}}')
+    assert not read(empty).is_geo_data() and read(point).is_geo_data()
+
+
+@pytest.mark.parametrize("srid", [3405, 5897, 9210, 9217, 32648])
+def test_vietnamese_coordinate_systems(qgis_app, tmp_path, srid):
+    from vgeoint.catalog.file_store import to_wgs84
+
+    r = read(raster(tmp_path / "a.tif", (585000, 100, 0, 2326000, 0, -100), f"EPSG:{srid}"))
+    assert r.srid == srid and r.geom_srid is None
+    box = to_wgs84(r.geom_wkt, r.srid).boundingBox()
+    assert 103 < box.xMinimum() < box.xMaximum() < 110 and 20.9 < box.yMinimum() < box.yMaximum() < 21.1
+
+
+def test_metres_are_not_taken_for_degrees(store, tmp_path):
+    from qgis.core import QgsGeometry, QgsRectangle
+
+    from vgeoint.catalog import file_store
+    from vgeoint.catalog.models import GeoData, GeoDataModel
+
+    metres = (585000, 100, 0, 2326000, 0, -100)
+    # a made-up scale: with the usual one QGIS finds EPSG:9210
+    own = "+proj=tmerc +lat_0=0 +lon_0=105.75 +k=0.99987 +x_0=500000 +y_0=0 +ellps=WGS84 +units=m +no_defs"
+    vn2000 = "+proj=tmerc +lat_0=0 +lon_0=105.75 +k=0.9999 +x_0=500000 +y_0=0 +ellps=WGS84 +units=m +no_defs"
+    db = store.database()
+    model, lib = GeoDataModel(db), library(db)
+    for path in (raster(tmp_path / "không hệ.tif", metres), raster(tmp_path / "vn2000.tif", metres, vn2000),
+                 raster(tmp_path / "riêng.tif", metres, own),
+                 raster(tmp_path / "độ.tif", (105.5, 0.001, 0, 21.5, 0, -0.001))):
+        r = read(path)
+        assert r.is_geo_data()
+        model.add_or_update(GeoData(0, path, r.date_time, r.extent_str, r.coordinate_system, r.srid, r.geom_wkt, lib.id,
+                                    r.geom_srid))
+    model.add_or_update(image("bản cũ.tif", (585000, 2321000, 591000, 2326000), lib.id))  # as earlier versions did
+
+    def found(place, name=""):
+        layer = file_store.search(db, place, True, name=name)
+        return {f["ten"]: f.geometry() for f in layer.getFeatures()}
+
+    vietnam = found(QgsGeometry.fromRect(QgsRectangle(100, 5, 112, 24)))
+    assert set(vietnam) == {"vn2000.tif", "riêng.tif", "độ.tif"}
+    for name in ("vn2000.tif", "riêng.tif"):
+        centre = vietnam[name].boundingBox().center()
+        assert abs(centre.x() - 106.6) < 0.05 and abs(centre.y() - 21.0) < 0.05
+    everywhere = found(None)
+    assert len(everywhere) == 5 and everywhere["không hệ.tif"].isNull() and everywhere["bản cũ.tif"].isNull()
+    query = db.exec("select coordinatesystem, srid from geodata where filename like '%không hệ%'")
+    assert query.next() and (query.value(0), query.value(1)) == ("Không rõ hệ tọa độ", 0)

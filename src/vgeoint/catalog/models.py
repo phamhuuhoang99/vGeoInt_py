@@ -53,6 +53,7 @@ class GeoData:
     srid: int = -1
     geom_wkt: str = ""  # POLYGON in the layer CRS
     id_lib: int = 0
+    geom_srid: int | None = None  # of geom_wkt, when it is not srid
 
 
 def _exec(db: QSqlDatabase, sql: str, *values) -> QSqlQuery:
@@ -116,7 +117,7 @@ class GeoDataModel:
                        "coordinatesystem = excluded.coordinatesystem, srid = excluded.srid, geom = excluded.geom, "
                        "xmin = excluded.xmin, ymin = excluded.ymin, xmax = excluded.xmax, ymax = excluded.ymax",
               g.file_name, g.date_time.toString("yyyy-MM-dd hh:mm:ss"), g.extent, g.coordinate_system, g.srid,
-              *footprint_values(to_wgs84(g.geom_wkt, g.srid)), g.id_lib)
+              *footprint_values(to_wgs84(g.geom_wkt, g.srid if g.geom_srid is None else g.geom_srid)), g.id_lib)
 
     def remove(self, file_name: str, id_lib: int):
         _exec(self.db, "delete from geodata where filename = ? and idlib = ?", file_name, id_lib)

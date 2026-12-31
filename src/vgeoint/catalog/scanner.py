@@ -71,6 +71,7 @@ class ScannerThread(QThread):
                             reader.srid,
                             reader.geom_wkt,
                             self.library.id,
+                            reader.geom_srid,
                         )
                     )
                     self.report.emit(file_name, True)

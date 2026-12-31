@@ -71,15 +71,26 @@ class Storage:
             with open(file, "rb") as f:
                 if f.read(16) != b"SQLite format 3\0":
                     return "Tệp này không phải kho dữ liệu SQLite."
-            db = connect(f"{file.resolve().as_uri()}?mode=ro", uri=True)
             try:
-                found = {name for (name,) in db.execute("select name from sqlite_master where type = 'table'")}
-            finally:
-                db.close()
+                found = self._tables_of(file, "ro")
+            except SqliteError:
+                if not Path(f"{path}-journal").exists():
+                    raise
+                # The program or the machine ended in the middle of a change. SQLite undoes it at the next opening, but
+                # not for one that may only read
+                found = self._tables_of(file, "rw")
         except (OSError, SqliteError) as e:
             return f"Không mở được tệp: {e}"
         # Nothing is written into the file of another program
         return "" if self.tables <= found else f"Tệp này là của phần mềm khác, không phải {self.what} {self.app_name}."
+
+    @staticmethod
+    def _tables_of(file: Path, mode: str) -> set[str]:
+        db = connect(f"{file.resolve().as_uri()}?mode={mode}", uri=True)
+        try:
+            return {name for (name,) in db.execute("select name from sqlite_master where type = 'table'")}
+        finally:
+            db.close()
 
     def _make_file(self, path: str) -> bool:
         """The file that came with the program, copied whole or not at all."""
