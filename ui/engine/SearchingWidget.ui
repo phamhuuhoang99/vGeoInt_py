@@ -2,174 +2,201 @@
 <ui version="4.0">
  <class>SearchingWidget</class>
  <widget class="QWidget" name="SearchingWidget">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>428</width>
-    <height>200</height>
-   </rect>
-  </property>
   <property name="windowTitle">
    <string>SearchingWidget</string>
   </property>
-  <layout class="QGridLayout" name="gridLayout_2">
-   <property name="leftMargin">
-    <number>0</number>
-   </property>
-   <property name="topMargin">
-    <number>0</number>
-   </property>
-   <property name="rightMargin">
-    <number>0</number>
-   </property>
-   <property name="bottomMargin">
-    <number>0</number>
-   </property>
-   <item row="0" column="0">
-    <widget class="QGroupBox" name="groupBox">
-     <property name="title">
-      <string>Tìm kiếm đối tượng</string>
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
+   <item>
+    <layout class="QHBoxLayout" name="titleLayout">
+     <item>
+      <widget class="QLabel" name="titleLbl">
+       <property name="sizePolicy">
+        <sizepolicy hsizetype="Expanding" vsizetype="Fixed">
+         <horstretch>0</horstretch>
+         <verstretch>0</verstretch>
+        </sizepolicy>
+       </property>
+       <property name="font">
+        <font>
+         <pointsize>13</pointsize>
+         <bold>true</bold>
+        </font>
+       </property>
+       <property name="text">
+        <string>Nhóm đối tượng</string>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="viewGroupBtn">
+       <property name="toolTip">
+        <string>Xem ảnh, video và tài liệu chung của cả nhóm</string>
+       </property>
+       <property name="text">
+        <string>Tư liệu chung</string>
+       </property>
+       <property name="icon">
+        <iconset resource="../Resources/myicon/myicon.qrc">
+         <normaloff>:/myicon/Folder.svg</normaloff>:/myicon/Folder.svg</iconset>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="searchLayout">
+     <item>
+      <widget class="QLineEdit" name="searchLed">
+       <property name="minimumSize">
+        <size>
+         <width>0</width>
+         <height>30</height>
+        </size>
+       </property>
+       <property name="clearButtonEnabled">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="filterBtn">
+       <property name="minimumSize">
+        <size>
+         <width>96</width>
+         <height>30</height>
+        </size>
+       </property>
+       <property name="toolTip">
+        <string>Lọc theo loại, kích thước, nước sở hữu...</string>
+       </property>
+       <property name="text">
+        <string>Bộ lọc</string>
+       </property>
+       <property name="checkable">
+        <bool>true</bool>
+       </property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QFrame" name="filterPanel">
+     <property name="frameShape">
+      <enum>QFrame::StyledPanel</enum>
      </property>
-     <layout class="QGridLayout" name="gridLayout" columnstretch="0,1,0" columnminimumwidth="112,0,120">
-      <item row="0" column="2">
-       <widget class="QPushButton" name="viewGroupBtn">
-        <property name="text">
-         <string>Xem nhóm này</string>
+     <layout class="QVBoxLayout" name="filterLayout">
+      <property name="leftMargin"><number>8</number></property>
+      <property name="topMargin"><number>8</number></property>
+      <property name="rightMargin"><number>8</number></property>
+      <property name="bottomMargin"><number>8</number></property>
+      <item>
+       <widget class="QScrollArea" name="filterScroll">
+        <property name="frameShape">
+         <enum>QFrame::NoFrame</enum>
         </property>
-        <property name="icon">
-         <iconset resource="../Resources/myicon/myicon.qrc">
-          <normaloff>:/myicon/TextAnnotation/Show.svg</normaloff>:/myicon/TextAnnotation/Show.svg</iconset>
+        <property name="horizontalScrollBarPolicy">
+         <enum>Qt::ScrollBarAlwaysOff</enum>
         </property>
+        <property name="widgetResizable">
+         <bool>true</bool>
+        </property>
+        <widget class="QWidget" name="filterContents">
+         <layout class="QVBoxLayout" name="contentsLayout">
+          <property name="leftMargin"><number>0</number></property>
+          <property name="topMargin"><number>0</number></property>
+          <property name="rightMargin"><number>4</number></property>
+          <property name="bottomMargin"><number>0</number></property>
+          <item>
+           <widget class="QWidget" name="classPanel" native="true">
+            <layout class="QGridLayout" name="classLayout" columnstretch="0,1,0" columnminimumwidth="124,0,0">
+             <property name="leftMargin"><number>0</number></property>
+             <property name="topMargin"><number>0</number></property>
+             <property name="rightMargin"><number>0</number></property>
+             <property name="bottomMargin"><number>0</number></property>
+             <item row="0" column="0">
+              <widget class="QLabel" name="classLbl">
+               <property name="text"><string>Loại:</string></property>
+              </widget>
+             </item>
+             <item row="0" column="1">
+              <widget class="QComboBox" name="classCbx">
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
+                 <horstretch>0</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+              </widget>
+             </item>
+             <item row="0" column="2">
+              <widget class="QToolButton" name="viewClassBtn">
+               <property name="toolTip"><string>Xem tư liệu chung của loại này</string></property>
+               <property name="icon">
+                <iconset resource="../Resources/myicon/myicon.qrc">
+                 <normaloff>:/myicon/Folder.svg</normaloff>:/myicon/Folder.svg</iconset>
+               </property>
+              </widget>
+             </item>
+             <item row="1" column="0">
+              <widget class="QLabel" name="typeLbl">
+               <property name="text"><string>Kiểu:</string></property>
+              </widget>
+             </item>
+             <item row="1" column="1">
+              <widget class="QComboBox" name="typeCbx">
+               <property name="sizePolicy">
+                <sizepolicy hsizetype="Ignored" vsizetype="Fixed">
+                 <horstretch>0</horstretch>
+                 <verstretch>0</verstretch>
+                </sizepolicy>
+               </property>
+              </widget>
+             </item>
+             <item row="1" column="2">
+              <widget class="QToolButton" name="viewTypeBtn">
+               <property name="toolTip"><string>Xem tư liệu chung của kiểu này</string></property>
+               <property name="icon">
+                <iconset resource="../Resources/myicon/myicon.qrc">
+                 <normaloff>:/myicon/Folder.svg</normaloff>:/myicon/Folder.svg</iconset>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </widget>
+          </item>
+          <item><widget class="AircraftSearchingWidget" name="aircraftSearchingPage" native="true"/></item>
+          <item><widget class="TankSearchingWidget" name="tankSearchingPage" native="true"/></item>
+          <item><widget class="RocketSearchingWidget" name="rocketSearchingPage" native="true"/></item>
+          <item><widget class="ShipSearchingWidget" name="shipSearchingPage" native="true"/></item>
+         </layout>
+        </widget>
        </widget>
       </item>
-      <item row="1" column="0">
-       <widget class="QCheckBox" name="classChb">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string>Loại đối tượng</string>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="1">
-       <widget class="QComboBox" name="classCbx">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-       </widget>
-      </item>
-      <item row="1" column="2">
-       <widget class="QPushButton" name="viewClassBtn">
-        <property name="text">
-         <string>Xem loại này</string>
-        </property>
-        <property name="icon">
-         <iconset resource="../Resources/myicon/myicon.qrc">
-          <normaloff>:/myicon/TextAnnotation/Show.svg</normaloff>:/myicon/TextAnnotation/Show.svg</iconset>
-        </property>
-       </widget>
-      </item>
-      <item row="2" column="0">
-       <widget class="QCheckBox" name="typeChb">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string>Kiểu đối tượng</string>
-        </property>
-       </widget>
-      </item>
-      <item row="2" column="1">
-       <widget class="QComboBox" name="typeCbx">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-       </widget>
-      </item>
-      <item row="2" column="2">
-       <widget class="QPushButton" name="viewTypeBtn">
-        <property name="text">
-         <string>Xem kiểu này</string>
-        </property>
-        <property name="icon">
-         <iconset resource="../Resources/myicon/myicon.qrc">
-          <normaloff>:/myicon/TextAnnotation/Show.svg</normaloff>:/myicon/TextAnnotation/Show.svg</iconset>
-        </property>
-       </widget>
-      </item>
-      <item row="3" column="0" colspan="3">
-       <widget class="QStackedWidget" name="stackedWidget">
-        <widget class="AircraftSearchingWidget" name="aircraftSearchingPage"/>
-        <widget class="TankSearchingWidget" name="tankSearchingPage"/>
-        <widget class="RocketSearchingWidget" name="rocketSearchingPage"/>
-        <widget class="ShipSearchingWidget" name="shipSearchingPage"/>
-       </widget>
-      </item>
-      <item row="4" column="0" colspan="2">
-       <spacer name="horizontalSpacer">
-        <property name="orientation">
-         <enum>Qt::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>275</width>
-          <height>26</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-      <item row="4" column="2">
-       <widget class="QPushButton" name="searchBtn">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Minimum" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="text">
-         <string>Tìm</string>
-        </property>
-        <property name="icon">
-         <iconset resource="../Resources/myicon/myicon.qrc">
-          <normaloff>:/myicon/Search.svg</normaloff>:/myicon/Search.svg</iconset>
-        </property>
-       </widget>
-      </item>
-      <item row="0" column="0" colspan="2">
-       <widget class="QLabel" name="titleLbl">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="font">
-         <font>
-          <pointsize>10</pointsize>
-          <bold>true</bold>
-         </font>
-        </property>
-        <property name="text">
-         <string>Nhóm đối tượng</string>
-        </property>
-        <property name="alignment">
-         <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
-        </property>
-       </widget>
+      <item>
+       <layout class="QHBoxLayout" name="clearLayout">
+        <item>
+         <widget class="QLabel" name="noticeLbl">
+          <property name="sizePolicy">
+           <sizepolicy hsizetype="Expanding" vsizetype="Preferred">
+            <horstretch>0</horstretch>
+            <verstretch>0</verstretch>
+           </sizepolicy>
+          </property>
+          <property name="styleSheet"><string notr="true">color: #c42b1c;</string></property>
+          <property name="text"><string/></property>
+          <property name="wordWrap"><bool>true</bool></property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="clearBtn">
+          <property name="text"><string>Xóa bộ lọc</string></property>
+         </widget>
+        </item>
+       </layout>
       </item>
      </layout>
     </widget>
@@ -178,30 +205,10 @@
  </widget>
  <layoutdefault spacing="6" margin="11"/>
  <customwidgets>
-  <customwidget>
-   <class>AircraftSearchingWidget</class>
-   <extends>QWidget</extends>
-   <header location="global">AircraftSearchingWidget.h</header>
-   <container>1</container>
-  </customwidget>
-  <customwidget>
-   <class>TankSearchingWidget</class>
-   <extends>QWidget</extends>
-   <header location="global">TankSearchingWidget.h</header>
-   <container>1</container>
-  </customwidget>
-  <customwidget>
-   <class>RocketSearchingWidget</class>
-   <extends>QWidget</extends>
-   <header location="global">RocketSearchingWidget.h</header>
-   <container>1</container>
-  </customwidget>
-  <customwidget>
-   <class>ShipSearchingWidget</class>
-   <extends>QWidget</extends>
-   <header location="global">ShipSearchingWidget.h</header>
-   <container>1</container>
-  </customwidget>
+  <customwidget><class>AircraftSearchingWidget</class><extends>QWidget</extends><header location="global">AircraftSearchingWidget.h</header><container>1</container></customwidget>
+  <customwidget><class>TankSearchingWidget</class><extends>QWidget</extends><header location="global">TankSearchingWidget.h</header><container>1</container></customwidget>
+  <customwidget><class>RocketSearchingWidget</class><extends>QWidget</extends><header location="global">RocketSearchingWidget.h</header><container>1</container></customwidget>
+  <customwidget><class>ShipSearchingWidget</class><extends>QWidget</extends><header location="global">ShipSearchingWidget.h</header><container>1</container></customwidget>
  </customwidgets>
  <resources>
   <include location="../Resources/myicon/myicon.qrc"/>

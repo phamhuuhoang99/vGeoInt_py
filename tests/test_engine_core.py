@@ -231,16 +231,16 @@ def test_object_table_widget(engine, qtbot):
     assert query.exec("select 5, 'Su-30', 'Su', 'Tiêm kích' union all select 7, 'MiG', null, 'X' order by 1")
     w.set_query_result(query)
     assert w.table.rowCount() == 2
-    assert [w.table.item(0, c).text() for c in range(3)] == ["Su-30", "Su", "Tiêm kích"]
-    assert w.table.item(1, 1).text() == ""
+    assert [w.table.item(1, c).text() for c in range(3)] == ["Su-30", "Su", "Tiêm kích"]  # by name
+    assert w.table.item(0, 1).text() == "" and w.noticeLbl.text() == "2 đối tượng"
 
-    w.table.setCurrentCell(1, 0)
-    with qtbot.waitSignal(w.show_detail_object_id) as blocker:
-        w.viewBtn.click()
+    names = [w.table.item(r, 0).text() for r in range(2)]
+    with qtbot.waitSignal(w.show_detail_object_id) as blocker:  # selected: shown
+        w.table.setCurrentCell(names.index("MiG"), 0)
     assert blocker.args == ["MBA00007"]
-    with qtbot.waitSignal(w.show_detail_object_id) as blocker:
-        w.table.cellDoubleClicked.emit(0, 1)
-    assert blocker.args == ["MBA00005"]
+    with qtbot.waitSignal(w.show_detail_object_id) as blocker:  # the selected one again
+        w.table.cellClicked.emit(names.index("MiG"), 1)
+    assert blocker.args == ["MBA00007"]
 
     w.set_code("XET")
     query = QSqlQuery(engine)
@@ -424,13 +424,12 @@ def test_main_window_settings(main_window, qtbot):
 
     w = main_window
     w.resize(900, 650)
-    w.mainSplitter.setSizes([100, 300])
+    w.mainSplitter.setSizes([450, 400])
     w.close()
     s = app_settings(ENGINE_NAME)
-    for key in ("MainWindow/Geometry", "MainWindow/WindowState", "MediaSplitter/Geometry", "MediaSplitter/State",
-                "SearchingSplitter/Geometry", "SearchingSplitter/State", "MainSplitter/Geometry", "MainSplitter/State"):
+    for key in ("MainWindow/Geometry", "MainWindow/WindowState", "ListSplitter/State", "DetailSplitter/State"):
         assert s.value(key) is not None, key
     assert s.value("MainWindow/Geometry") == w.saveGeometry()
     w2 = MainWindow()
     qtbot.addWidget(w2)
-    assert w2.mainSplitter.saveState() == s.value("MainSplitter/State") == w.mainSplitter.saveState()
+    assert w2.mainSplitter.saveState() == s.value("ListSplitter/State") == w.mainSplitter.saveState()

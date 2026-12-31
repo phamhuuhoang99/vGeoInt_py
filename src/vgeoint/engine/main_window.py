@@ -4,7 +4,7 @@ import logging
 from sqlite3 import Error as SqliteError
 
 from qgis.PyQt.QtCore import QRect, Qt, QTimer
-from qgis.PyQt.QtGui import QIcon, QPainter, QPixmap
+from qgis.PyQt.QtGui import QIcon, QKeySequence, QPainter, QPixmap, QShortcut
 from qgis.PyQt.QtWidgets import QMainWindow, QMessageBox
 
 from vgeoint.common.defines import ENGINE_NAME
@@ -13,7 +13,6 @@ from vgeoint.common.ui import icon, load_ui_class
 from vgeoint.common.utils import app_settings
 from vgeoint.engine import backup, context
 from vgeoint.engine.backup_dialog import BackupDialog
-from vgeoint.engine.defines import USER
 from vgeoint.engine.setting_dialog import SettingDialog
 
 log = logging.getLogger(__name__)
@@ -38,8 +37,9 @@ def square_icon(source: QIcon) -> QIcon:
 
 
 class MainWindow(QMainWindow, Ui_MainWindowClass):
-    # (attribute, settings key) of the splitters whose geometry/state are saved
-    _SPLITTERS = (("mediaSplitter", "MediaSplitter"), ("searchingSplitter", "SearchingSplitter"), ("mainSplitter", "MainSplitter"))
+    # (attribute, settings key) of the splitters whose state is saved. Not "MainSplitter" and "MediaSplitter": those
+    # that earlier versions saved, the other way round, would come back
+    _SPLITTERS = (("mainSplitter", "ListSplitter"), ("mediaSplitter", "DetailSplitter"))
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -50,9 +50,12 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.backupBtn.setIcon(icon(":/myicon/Engine/Backup.svg"))
         self.backup_dlg = add_minimize_button(BackupDialog(self))
         self.setting_dlg = add_minimize_button(SettingDialog(self))
-        self.mediaDetail.set_mode(USER)
-        self.mediaDetail.set_view_btn_visible(True)
-        self.mediaDetail.set_enabled_controls(False)
+        self.mediaDetail.set_browsing()
+        self.mainSplitter.setSizes([400, 700])
+        self.mediaSplitter.setSizes([400, 300])
+        for i in range(2):
+            self.mainSplitter.setStretchFactor(i, i)  # a wider window gives the image more room, not the list
+            self.mediaSplitter.setStretchFactor(i, 1 - i)
         self.restore_settings()
         self.create_connections()
         self.open_aircraft_searching_page()
@@ -73,10 +76,11 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
     def reload(self):
         """The data in the file have changed: nothing of the old ones stays on the screen."""
         self.databaseWidget.load()
-        self.objectTable.table.setRowCount(0)
-        code = self.objectTable.code()
-        self.mediaDetail.show_blank(code)
+        self.objectTable.clear_selection()
+        self._show_nothing()
         self.searchingWidget.set_group_name(self.searchingWidget.titleLbl.text())
+        self.searchingWidget.search()
+        self.objectTable.select_first()
 
     def open_db_connection(self):
         db = context.database(self)
@@ -97,11 +101,41 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.stackedWidget.setCurrentWidget(self.databasePage)
 
     def _open_searching_page(self, group_name: str, code: str):
+        """All the objects of the group, and the first one shown; or the same one, when the page was open before."""
+        from_database = self.stackedWidget.currentWidget() is self.databasePage
         self.stackedWidget.setCurrentWidget(self.searchingPage)
+        changed = code != self.objectTable.code()
+        if changed:
+            self.objectTable.set_code(code)
+            self._show_nothing()
         self.searchingWidget.set_group_name(group_name)
-        if code != self.objectTable.code():  # the object shown is of another kind
-            self.mediaDetail.show_blank(code)
-        self.objectTable.set_code(code)
+        self.searchingWidget.search()
+        if changed:
+            self.objectTable.select_first()
+        elif from_database and (ido := self.mediaDetail.m_ido):  # it may have been changed there, or removed
+            if ido[:3] != code or self.objectTable.current_ido() == ido:
+                self.mediaDetail.view_media(ido)
+            else:
+                self._show_nothing()
+        self.searchingWidget.searchLed.setFocus()
+
+    def _show_nothing(self):
+        self.mediaDetail.show_blank(self.objectTable.code())
+        self.mediaViewer.show_message("Chọn một đối tượng trong danh sách để xem.")
+
+    def _view_shared(self, ido: str):
+        """What a group, a class or a type has of its own: no object is selected any more."""
+        self.objectTable.clear_selection()
+        self.mediaDetail.view_media(ido)
+
+    def _go_to_list(self):
+        if self.searchingWidget.searchLed.text().strip() or not self.objectTable.current_ido():
+            self.objectTable.select_first()
+        self.objectTable.table.setFocus()
+
+    def _find(self):
+        self.searchingWidget.searchLed.setFocus()
+        self.searchingWidget.searchLed.selectAll()
 
     def open_aircraft_searching_page(self, *_):
         self._open_searching_page("Máy bay", "MBA")
@@ -127,10 +161,9 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
                 restore(value)
         for attr, key in self._SPLITTERS:
             splitter = getattr(self, attr)
-            for suffix, restore in (("Geometry", splitter.restoreGeometry), ("State", splitter.restoreState)):
-                value = s.value(f"{key}/{suffix}")
-                if value is not None:
-                    restore(value)
+            value = s.value(f"{key}/State")
+            if value is not None:
+                splitter.restoreState(value)
 
     def save_settings(self):
         s = app_settings(ENGINE_NAME)
@@ -138,7 +171,6 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         s.setValue("MainWindow/WindowState", self.saveState())
         for attr, key in self._SPLITTERS:
             splitter = getattr(self, attr)
-            s.setValue(f"{key}/Geometry", splitter.saveGeometry())
             s.setValue(f"{key}/State", splitter.saveState())
 
     def create_connections(self):
@@ -152,8 +184,14 @@ class MainWindow(QMainWindow, Ui_MainWindowClass):
         self.backup_dlg.data_changed.connect(self.reload)
         self.settingBtn.clicked.connect(self.setting_dlg.show)
         self.searchingWidget.searching_complete.connect(self.objectTable.set_query_result)
-        self.searchingWidget.view_ido.connect(self.mediaDetail.view_media)
+        self.searchingWidget.text_changed.connect(self.objectTable.set_filter_text)
+        self.searchingWidget.go_to_list.connect(self._go_to_list)
+        self.searchingWidget.view_ido.connect(self._view_shared)
+        QShortcut(QKeySequence(QKeySequence.StandardKey.Find), self.searchingPage, self._find)
         self.objectTable.show_detail_object_id.connect(self.mediaDetail.view_media)
         self.mediaDetail.view_image.connect(self.mediaViewer.view_image)
+        self.mediaDetail.image_position.connect(self.mediaViewer.set_position)
+        self.mediaDetail.no_image.connect(self.mediaViewer.show_message)
+        self.mediaViewer.step.connect(self.mediaDetail.step_image)
         self.mediaDetail.view_video.connect(self.mediaViewer.view_video)
         self.mediaDetail.view_document.connect(self.mediaViewer.view_document)

@@ -1,7 +1,7 @@
 """The layout of the vGeoEngine window: what is side by side is level, and nothing is squeezed in a small window."""
 
 import pytest
-from qgis.PyQt.QtCore import QPoint
+from qgis.PyQt.QtCore import QPoint, Qt
 
 
 @pytest.fixture
@@ -31,12 +31,16 @@ def test_button_of_the_open_page_is_marked(shown):
 
 def test_search_fields_are_not_squeezed_and_line_up(shown, qtbot):
     search = shown.searchingWidget
+    assert search.filterPanel.isHidden()
+    search.filterBtn.click()
     for button in (shown.aircraftBtn, shown.tankBtn, shown.rocketBtn, shown.shipBtn):
         button.click()
-        page = search.stackedWidget.currentWidget()
-        qtbot.waitUntil(lambda p=page: p.tenLed.isVisible() and p.tenLed.height() >= p.tenLed.minimumSizeHint().height())
+        page = search.page()
+        edits = [getattr(page, f"{field[0]}Led") for field in page.FIELDS]
+        qtbot.waitUntil(lambda e=edits: all(w.isVisible() and w.height() >= w.minimumSizeHint().height() for w in e))
+        assert shown.objectTable.table.height() >= 140
         if button in (shown.aircraftBtn, shown.shipBtn):
-            left = [w.mapTo(shown, QPoint(0, 0)).x() for w in (search.classCbx, page.tenLed)]
+            left = [w.mapTo(shown, QPoint(0, 0)).x() for w in (search.classCbx, edits[0])]
             assert abs(left[0] - left[1]) <= 2
 
 
@@ -48,7 +52,7 @@ def test_both_sides_of_the_database_page_are_level(shown, qtbot):
     assert abs(_top(shown, page.gViewBtn) - _top(shown, page.mediaInput.gotoBtn)) <= 2
 
 
-def test_ship_results_show_their_class(shown, engine):
+def test_ship_results_show_their_class(shown, engine, qtbot):
     from vgeoint.engine.entities import BClass, BObjectAbstract, BType, Ship, exec_query
 
     q = exec_query(engine, "func_layid_nhomdoituong", "Tàu thuyền")
@@ -67,22 +71,28 @@ def test_ship_results_show_their_class(shown, engine):
     ship.auto_insert(engine)
 
     shown.shipBtn.click()
-    shown.searchingWidget.shipSearchingPage.tenLed.setText("Tàu thử")
-    shown.searchingWidget.search()
-    table = shown.objectTable.table
-    assert [table.item(0, c).text() for c in range(3)] == ["Tàu thử 01", "Kiểu thử", "Lớp thử"]
-
-    detail = shown.mediaDetail
-    table.setCurrentCell(0, 0)
-    shown.objectTable.viewBtn.click()
-    assert detail.titleLbl.text() == "Tàu thử 01" and detail.tauWidget.tenLed.text() == "Tàu thử 01"
+    shown.searchingWidget.searchLed.setText("lop tau thu")  # without accents, in more than one column
+    table, detail = shown.objectTable.table, shown.mediaDetail
+    rows = [r for r in range(table.rowCount()) if not table.isRowHidden(r)]
+    assert [[table.item(r, c).text() for c in range(3)] for r in rows] == [["Tàu thử 01", "Kiểu thử", "Lớp thử"]]
+    qtbot.keyClick(shown.searchingWidget.searchLed, Qt.Key.Key_Return)
+    qtbot.waitUntil(lambda: detail.titleLbl.text() == "Tàu thử 01")
+    assert detail.tauWidget.tenLed.text() == "Tàu thử 01"
     shown.shipBtn.click()  # the same page: the object stays
     assert detail.titleLbl.text() == "Tàu thử 01"
     shown.databaseBtn.click()
     shown.shipBtn.click()
     assert detail.titleLbl.text() == "Tàu thử 01"
     shown.aircraftBtn.click()
-    shown.shipBtn.click()  # other objects were looked for since
+    assert detail.titleLbl.text() != "Tàu thử 01"  # nothing of another kind stays on the screen
+    shown.shipBtn.click()  # a new visit: the first of all the ships
+    assert shown.searchingWidget.searchLed.text() == "" and table.currentRow() == 0
+    qtbot.waitUntil(lambda: detail.titleLbl.text() == table.item(0, 0).text())
+    shown.databaseBtn.click()
+    from vgeoint.engine.defines import ido2id
+
+    BObjectAbstract.remove(engine, ido2id(detail.m_ido))
+    shown.shipBtn.click()  # it is gone
     assert detail.titleLbl.text() == "Chi tiết đối tượng" and detail.tauWidget.tenLed.text() == ""
 
 

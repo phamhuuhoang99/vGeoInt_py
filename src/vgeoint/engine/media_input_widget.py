@@ -4,8 +4,10 @@ from qgis.PyQt import sip
 from qgis.PyQt.QtCore import QDir, QSize, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QCursor, QIcon, QImage, QPixmap
 from qgis.PyQt.QtWidgets import (
+    QAbstractSpinBox,
     QApplication,
     QFileDialog,
+    QLineEdit,
     QListView,
     QListWidgetItem,
     QMenu,
@@ -46,12 +48,16 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
     view_image = pyqtSignal(str)
     view_video = pyqtSignal(str)
     view_document = pyqtSignal(str)
+    # Only when browsing
+    image_position = pyqtSignal(int, int)  # of the image shown, and how many there are
+    no_image = pyqtSignal(str)  # why
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
         for w in (self.attribScroll.viewport(), self.attribScrollContents):
             w.setAutoFillBackground(False)  # the colour of the tab, as before it could scroll
+        self.m_browsing = False
         self.m_detail = True
         self.m_changed = False
         self.m_ido = ""
@@ -103,6 +109,69 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
         for lwg, signal in ((self.imageLwg, self.view_image), (self.videoLwg, self.view_video), (self.docLwg, self.view_document)):
             lwg.itemDoubleClicked.connect(lambda item, s=signal: item and s.emit(item.toolTip()))
 
+    def set_browsing(self):
+        """For the page where objects are looked for: nothing can be changed, and what is selected is shown at once."""
+        self.m_browsing = True
+        self.set_mode(USER)
+        font = self.titleLbl.font()
+        font.setPointSize(13)
+        self.titleLbl.setFont(font)
+        self.titleLbl.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.notePte.setReadOnly(True)
+        # Read only, not disabled: grey values are hard to read, and cannot be copied
+        for widget in (self.mbaWidget, self.xetWidget, self.ttlWidget, self.tauWidget):
+            for w in widget.findChildren(QLineEdit) + widget.findChildren(QAbstractSpinBox):
+                w.setReadOnly(True)
+                w.setEnabled(True)
+                w.setFrame(False)
+                if isinstance(w, QAbstractSpinBox):
+                    w.setMinimum(0)
+                    w.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
+                    w.setSpecialValueText("—")  # 0: not filled in
+                else:
+                    w.setPlaceholderText("—")
+        for lwg in (self.videoLwg, self.docLwg):
+            lwg.setGridSize(QSize())
+            lwg.setSpacing(2)
+        self.viewBtn.setText("Mở")
+        self.gotoBtn.setText("Mở thư mục")
+        self.gotoBtn.setToolTip("Mở thư mục chứa tệp đang chọn")
+        self.imageLwg.currentItemChanged.connect(lambda *_: self._image_selected())
+        self.imageLwg.itemClicked.connect(lambda *_: self._image_selected())
+        self.tabWidget.currentChanged.connect(self._update_buttons)
+        for lwg in (self.imageLwg, self.videoLwg, self.docLwg):
+            lwg.currentItemChanged.connect(self._update_buttons)
+        self._update_buttons()
+
+    def _update_buttons(self, *_):
+        """Only the buttons that do something for the open tab."""
+        lwg = self._current_list()
+        selected = lwg is not None and lwg.currentItem() is not None
+        self.gotoBtn.setVisible(lwg is not None)
+        self.gotoBtn.setEnabled(selected)
+        self.viewBtn.setVisible(lwg in (self.videoLwg, self.docLwg))  # an image is shown already
+        self.viewBtn.setEnabled(selected)
+
+    def _image_selected(self):
+        item = self.imageLwg.currentItem()
+        if item is not None:
+            self.view_image.emit(item.toolTip())
+            self.image_position.emit(self.imageLwg.row(item), self.imageLwg.count())
+
+    def step_image(self, step: int):
+        row = self.imageLwg.currentRow() + step
+        if 0 <= row < self.imageLwg.count():
+            self.imageLwg.setCurrentRow(row)
+
+    def _show_first_image(self):
+        if self.imageLwg.count():
+            self.imageLwg.setCurrentRow(0)
+        else:
+            self.no_image.emit(f"“{self.m_name}” chưa có ảnh.")
+        for lwg in (self.videoLwg, self.docLwg):
+            lwg.setCurrentRow(0)
+        self._update_buttons()
+
     def set_detail(self, detail: bool):
         self.m_detail = detail
         if self.m_detail:
@@ -115,14 +184,21 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
             self.imageLwg.setGridSize(QSize(100, 100))
 
     def _update_tab_star(self, tab, filled: bool, text: str):
+        if self.m_browsing:
+            lwg = {self.imageTab: self.imageLwg, self.videoTab: self.videoLwg, self.docTab: self.docLwg}.get(tab)
+            count = f" ({lwg.count()})" if lwg is not None else " •" if filled else ""
+            self.tabWidget.setTabText(self.tabWidget.indexOf(tab), text + count)
+            return
         self.tabWidget.setTabText(self.tabWidget.indexOf(tab), ("*" if filled else "") + text)
 
     def _set_media(self, lwg, medias, icon_for):
+        if self.m_browsing:  # nothing is selected in between
+            lwg.setCurrentItem(None)
         lwg.clear()
         label = DriveSearching.drive_label()
         for m in medias:
             path = label + m.path_without_label()
-            item = QListWidgetItem(icon_for(m), path, lwg)
+            item = QListWidgetItem(icon_for(m), path.replace("\\", "/").rsplit("/", 1)[-1] if self.m_browsing else path, lwg)
             item.setData(USER_ROLE, m.ido())
             item.setToolTip(path)
 
@@ -393,6 +469,8 @@ class MediaInputWidget(QWidget, Ui_MediaInputWidget):
         self.set_images(self.m_images)
         self.set_videos(self.m_videos)
         self.set_documents(self.m_documents)
+        if self.m_browsing:
+            self._show_first_image()
 
     def view_object(self, ido: str):
         o = BObjectAbstract()

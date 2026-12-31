@@ -110,13 +110,21 @@ def test_media_viewer(qgis_app, qtbot, tmp_path, monkeypatch, no_modal):
     warnings = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warnings.append(a[1:]))
     w.view_image(str(tmp_path / "missing.png"))
-    assert warnings == [("Lỗi xem ảnh", "Ảnh không tồn tại hoặc bị lỗi.")]
+    assert warnings == [] and w.stackedWidget.currentWidget() is w.messagePage and "Không tìm thấy" in w.messageLbl.text()
+    (tmp_path / "bad.png").write_bytes(b"x")
+    w.view_image(str(tmp_path / "bad.png"))
+    assert "Ảnh bị lỗi" in w.messageLbl.text()
 
     opened = []
     monkeypatch.setattr(QDesktopServices, "openUrl", lambda url: opened.append(url.toLocalFile()))
+    files = [(tmp_path / name).as_posix() for name in ("v.mp4", "d.pdf")]
+    for file in files:
+        Path(file).write_bytes(b"x")
+    w.view_video(files[0])
+    w.view_document(files[1])
+    assert opened == files and not warnings
     w.view_video("C:/x/v.mp4")
-    w.view_document("C:/x/d.pdf")
-    assert opened == ["C:/x/v.mp4", "C:/x/d.pdf"]
+    assert opened == files and "C:/x/v.mp4" in warnings[0][1]
 
 
 def test_widgets_registry_resolves_my_classes(qgis_app):
@@ -212,63 +220,50 @@ def test_object_searching_where_str(qgis_app, qtbot):
 
     a = AircraftSearchingWidget()
     qtbot.addWidget(a)
-    assert a.tenChb.isChecked()  # mặc định trong .ui
-    assert a.get_where_str() == (False, "(tbl_doituong.ten regexp '(?is)')")
-    a.tenChb.setChecked(False)
-    assert a.get_where_str() == (True, "")
-    a.tenChb.setChecked(True)
-    a.tenLed.setText(" Su'30 ")
-    a.vmaxChb.setChecked(True)
+    assert a.get_where_str() == ([], "") and a.count() == 0  # nothing filled in: every object
+    a.dongCoLed.setText(" Su'30 ")
     a.vmaxLed.setText("2000")
-    a.vmaxDspb.setValue(100.5)
-    a.nuocSanXuatChb.setChecked(True)
-    a.nuocSxLed.setText("Nga")
-    ok, where = a.get_where_str()
-    assert ok
-    assert where == (
-        "(tbl_doituong.ten regexp '(?is)Su''30')"
+    a.vmaxSpb.setValue(100.5)
+    a.nuocSanXuatLed.setText("Nga")
+    assert a.count() == 3 and a.get_where_str() == ([], (
+        "(tbl_maybay.dongco regexp '(?is)Su''30')"
         " and (1899.5 <= tbl_maybay.vmax and tbl_maybay.vmax <= 2100.5)"
         " and (tbl_maybay.nuoc_sanxuat regexp '(?is)Nga')"
-    )
+    ))
     for text in ("2000.5", "2000,5"):
         a.vmaxLed.setText(text)
-        assert a.get_where_str()[0] and "(1900 <= tbl_maybay.vmax and tbl_maybay.vmax <= 2101)" in a.get_where_str()[1]
+        bad, where = a.get_where_str()
+        assert not bad and "(1900 <= tbl_maybay.vmax and tbl_maybay.vmax <= 2101)" in where
     for text in ("2.000", "2,000", "1.2.3", "1e5", ","):  # two thousand, or two?
         a.vmaxLed.setText(text)
-        assert a.get_where_str()[0] is False
-    a.vmaxLed.setText("2000")
-    a.tenLed.setText("  ")
-    assert a.get_where_str()[0] is False
+        assert a.get_where_str()[0] == ["Vận tốc tối đa"] and a.vmaxLed.styleSheet()
+    a.vmaxLed.setText("  ")
+    assert a.get_where_str()[0] == [] and not a.vmaxLed.styleSheet()
+    with qtbot.waitSignal(a.changed):
+        a.clear()
+    assert a.count() == 0 and a.vmaxSpb.value() == 0
 
     s = ShipSearchingWidget()
     qtbot.addWidget(s)
-    s.tenChb.setChecked(False)
-    s.chanVitChb.setChecked(True)
     s.chanVitLed.setText("2")
     s.chanVitSpb.setValue(1)
-    s.nuocSoHuuChb.setChecked(True)
     s.nuocSoHuuLed.setText("VN")
     assert s.get_where_str() == (
-        True,
+        [],
         "(1 <= tbl_tauthuyen.chanvit and tbl_tauthuyen.chanvit <= 3) and (tbl_tauthuyen.nuocsohuu regexp '(?is)VN')",
     )
 
     t = TankSearchingWidget()
     qtbot.addWidget(t)
-    t.tenChb.setChecked(False)
-    t.taiTrongChb.setChecked(True)
     t.taiTrongLed.setText("abc")
-    ok, where = t.get_where_str()
-    assert not ok and where == "(0 <= tbl_xetang.taitrong and tbl_xetang.taitrong <= 0)"
+    assert t.get_where_str() == (["Tải trọng"], "")
 
     r = RocketSearchingWidget()
     qtbot.addWidget(r)
-    r.tenChb.setChecked(False)
-    r.soBeChb.setChecked(True)
     r.soBeLed.setText("4")
-    assert r.get_where_str() == (True, "(4 <= tbl_trandiatenlua.so_be and tbl_trandiatenlua.so_be <= 4)")
+    assert r.get_where_str() == ([], "(4 <= tbl_trandiatenlua.so_be and tbl_trandiatenlua.so_be <= 4)")
     r.soBeLed.setText("4.5")  # a count of things
-    assert r.get_where_str()[0] is False
+    assert r.get_where_str()[0] == ["Số bệ"]
 
 
 def _rows(query, n):
@@ -278,7 +273,7 @@ def _rows(query, n):
     return rows
 
 
-def test_searching_widget_aircraft(engine, qtbot, monkeypatch):
+def test_searching_widget_aircraft(engine, qtbot):
     from vgeoint.engine.entities import Aircraft
     from vgeoint.engine.searching_widget import SearchingWidget
 
@@ -297,34 +292,38 @@ def test_searching_widget_aircraft(engine, qtbot, monkeypatch):
     qtbot.addWidget(w)
     w.set_group_name("Máy bay")
     assert w.titleLbl.text() == "Máy bay"
-    assert w.stackedWidget.currentWidget() is w.aircraftSearchingPage
-    assert not w.classCbx.isHidden() and w.classCbx.count() >= 2
+    assert w.page() is w.aircraftSearchingPage
+    assert not w.classPanel.isHidden() and w.classCbx.count() >= 2
     assert w.m_ido_group.startswith("GRP")
 
     results = []
     w.searching_complete.connect(lambda q: results.append(_rows(q, 4)))
     page = w.aircraftSearchingPage
-    page.tenChb.setChecked(False)
-    page.vmaxChb.setChecked(True)
-    page.vmaxLed.setText("2400")
-    page.vmaxDspb.setValue(200)
-    w.searchBtn.click()
+    w.search()
+    assert {name, other_name} <= {r[1] for r in results[-1]}  # nothing to fill in first
+    with qtbot.waitSignal(w.searching_complete):  # by itself, when a number has been typed
+        page.vmaxLed.setText("2400")
+        page.vmaxSpb.setValue(200)
     names = [r[1] for r in results[-1]]
     assert name in names and other_name not in names
+    assert w.filterBtn.text() == "Bộ lọc (1)"
+
+    # Not a number: told next to the filters, and the list stays
+    n = len(results)
+    page.vmaxLed.setText("nhanh")
+    w.search()
+    assert len(results) == n and w.noticeLbl.text() == "Cần nhập số: Vận tốc tối đa"
+    w.clearBtn.click()
+    assert w.noticeLbl.text() == "" and w.filterBtn.text() == "Bộ lọc" and other_name in [r[1] for r in results[-1]]
 
     # Lọc theo loại/kiểu: chọn loại của đối tượng thứ nhất
-    page.vmaxChb.setChecked(False)
-    page.tenChb.setChecked(True)
-    page.tenLed.setText("Obj_")
     from vgeoint.engine.entities import BType
 
-    idx = next(i for i in range(w.classCbx.count())
+    assert w.classCbx.currentText() == "Tất cả" and not w.typeCbx.isEnabled() and not w.viewClassBtn.isEnabled()
+    idx = next(i for i in range(1, w.classCbx.count())
                if any(t.ido() == ido_type for t in BType.get_all(engine, int(w.classCbx.itemData(i)[3:]))))
     w.classCbx.setCurrentIndex(idx)
-    w.classChb.setChecked(True)
-    w.typeChb.setChecked(True)
     w.typeCbx.setCurrentIndex(w.typeCbx.findData(ido_type))
-    w.search()
     assert [r[1] for r in results[-1]] == [name]
 
     viewed = []
@@ -334,16 +333,11 @@ def test_searching_widget_aircraft(engine, qtbot, monkeypatch):
     w.viewTypeBtn.click()
     assert viewed == [w.m_ido_group, w.classCbx.currentData(), ido_type]
 
-    # Tham số không hợp lệ -> cảnh báo, không tìm
-    from qgis.PyQt.QtWidgets import QMessageBox
-
-    warned = []
-    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[1:]))
-    page.tenLed.setText("")
-    n = len(results)
-    w.search()
-    assert len(results) == n
-    assert warned == [("Tìm kiếm đối tượng", "Chưa nhập hoặc nhập tham số không hợp lệ")]
+    w.set_group_name("Máy bay")  # the page that is open: as it was
+    assert w.typeCbx.currentData() == ido_type
+    w.set_group_name("Tàu thuyền")
+    w.set_group_name("Máy bay")
+    assert w.classCbx.currentText() == "Tất cả" and w.filter_count() == 0
 
 
 def test_searching_widget_tank_and_rocket(engine, qtbot, no_modal):
@@ -367,19 +361,15 @@ def test_searching_widget_tank_and_rocket(engine, qtbot, no_modal):
     w.searching_complete.connect(lambda q: results.append(_rows(q, 3)))
 
     w.set_group_name("Xe tăng")
-    assert w.stackedWidget.currentWidget() is w.tankSearchingPage
-    assert w.classCbx.isHidden() and w.typeChb.isHidden()
-    w.tankSearchingPage.tenChb.setChecked(False)
-    w.tankSearchingPage.nuocSoHuuChb.setChecked(True)
+    assert w.page() is w.tankSearchingPage
+    assert w.classPanel.isHidden()
     w.tankSearchingPage.nuocSoHuuLed.setText("nước'x")
     w.search()
     assert [(r[1], r[2]) for r in results[-1]] == [(tank_name, "Nước'X")]
 
     w.set_group_name("Trận địa tên lửa")
-    assert w.stackedWidget.currentWidget() is w.rocketSearchingPage
+    assert w.page() is w.rocketSearchingPage
     page = w.rocketSearchingPage
-    page.tenChb.setChecked(False)
-    page.soBeChb.setChecked(True)
     page.soBeLed.setText("6")
     w.search()
     assert rocket_name in [r[1] for r in results[-1]]
@@ -659,9 +649,9 @@ def test_objects_without_saved_attributes_are_found(engine, qtbot, no_modal, gro
             found.append((query.value(0), query.value(1)))
 
     w.searching_complete.connect(take)
-    getattr(w, f"{page}SearchingPage").tenLed.setText("Obj_")
+    assert w.page() is getattr(w, f"{page}SearchingPage")
     w.search()
-    assert found == [(int(ido[3:]), name)]
+    assert [f for f in found if f[1].startswith("Obj_")] == [(int(ido[3:]), name)]
 
 
 def test_a_name_that_is_taken_is_refused(engine, window, monkeypatch):
@@ -681,3 +671,69 @@ def test_a_name_that_is_taken_is_refused(engine, window, monkeypatch):
     page.gLwg.item(0).setText(" Tên mới ")
     page.gEditBtn.click()
     assert len(said) == 2 and page.gLwg.item(0).text() == "Tên mới"
+
+
+# ------------------------------------------------------------------------------------- browsing
+def test_images_of_the_selected_object(window, engine, drive, tmp_path, qtbot):
+    from vgeoint.engine.media_input_widget import MediaInputWidget
+
+    ido, name, _ = _seed_object(engine, "Xe tăng", "XET", with_class=False)
+    paths = [_write_image(tmp_path / f"{n}.png", "red") for n in "ab"]
+    editor = MediaInputWidget()
+    qtbot.addWidget(editor)
+    editor.view_media(ido)
+    for path in paths:
+        editor.add_image(path)
+    editor.m_changed = True
+    editor.apply()
+
+    detail, viewer = window.mediaDetail, window.mediaViewer
+    window.tankBtn.click()
+    window.searchingWidget.searchLed.setText(name)
+    window.searchingWidget.go_to_list.emit()
+    qtbot.waitUntil(lambda: detail.titleLbl.text() == name)
+    assert viewer.stackedWidget.currentWidget() is viewer.imageViewer  # without another click
+    assert viewer.positionLbl.text() == "1 / 2" and not viewer.previousBtn.isEnabled()
+    assert detail.tabWidget.tabText(detail.tabWidget.indexOf(detail.imageTab)) == "Hình ảnh (2)"
+    assert detail.imageLwg.item(0).text() == "a.png"
+    viewer.nextBtn.click()
+    assert viewer.positionLbl.text() == "2 / 2" and not viewer.nextBtn.isEnabled() and detail.imageLwg.currentRow() == 1
+
+    Path(paths[0]).unlink()  # the disk is not there: told in the pane, not in a message box
+    viewer.previousBtn.click()
+    assert viewer.stackedWidget.currentWidget() is viewer.messagePage and "Không tìm thấy" in viewer.messageLbl.text()
+
+    # what cannot be done is not offered; the values can be read and copied, not changed
+    detail.tabWidget.setCurrentWidget(detail.attribTab)
+    assert detail.gotoBtn.isHidden() and detail.viewBtn.isHidden()
+    detail.tabWidget.setCurrentWidget(detail.docTab)
+    assert not detail.viewBtn.isHidden() and not detail.viewBtn.isEnabled()
+    assert detail.xetWidget.chieuDaiDspb.isReadOnly() and detail.xetWidget.chieuDaiDspb.text() == "—"
+    assert detail.notePte.isReadOnly()
+
+    window.searchingWidget.viewGroupBtn.click()  # what the group has of its own
+    assert detail.m_ido.startswith("GRP") and window.objectTable.current_ido() == ""
+
+
+def test_large_image_fits_until_it_is_zoomed(qgis_app, qtbot):
+    from qgis.PyQt.QtGui import QImage
+
+    from vgeoint.engine.image_viewer_widget import ImageViewerWidget
+
+    w = ImageViewerWidget()
+    qtbot.addWidget(w)
+    w.resize(400, 300)
+    image = QImage(2000, 1000, QImage.Format.Format_RGB32)
+    image.fill(0)
+    w.show()
+    w.set_image(image)
+    small = w.transform().m11()
+    w.resize(800, 600)
+    qtbot.waitUntil(lambda: w.transform().m11() > small * 1.5)
+    w.zoom(2)
+    zoomed = w.transform().m11()
+    w.resize(400, 300)
+    qtbot.wait(20)
+    assert w.transform().m11() == zoomed
+    w.fit()
+    assert w.transform().m11() < small * 1.1

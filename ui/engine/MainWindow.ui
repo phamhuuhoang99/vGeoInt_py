@@ -6,8 +6,8 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>968</width>
-    <height>750</height>
+    <width>1200</width>
+    <height>800</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -173,6 +173,19 @@
        </widget>
       </item>
       <item>
+       <spacer name="horizontalSpacer">
+        <property name="orientation">
+         <enum>Qt::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>781</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item>
        <widget class="QToolButton" name="databaseBtn">
         <property name="sizePolicy">
          <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
@@ -302,19 +315,6 @@
         </property>
        </widget>
       </item>
-      <item>
-       <spacer name="horizontalSpacer">
-        <property name="orientation">
-         <enum>Qt::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>781</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
      </layout>
     </item>
     <item row="1" column="0">
@@ -339,31 +339,61 @@
         <item row="0" column="0">
          <widget class="QSplitter" name="mainSplitter">
           <property name="orientation">
-           <enum>Qt::Vertical</enum>
+           <enum>Qt::Horizontal</enum>
           </property>
-          <widget class="QSplitter" name="searchingSplitter">
-           <property name="orientation">
-            <enum>Qt::Horizontal</enum>
+          <property name="handleWidth">
+           <number>10</number>
+          </property>
+          <property name="childrenCollapsible">
+           <bool>false</bool>
+          </property>
+          <widget class="QWidget" name="listPanel">
+           <property name="minimumSize">
+            <size>
+             <width>340</width>
+             <height>0</height>
+            </size>
            </property>
-           <widget class="QStackedWidget" name="searchingStackedWidget">
-            <widget class="SearchingWidget" name="searchingWidget">
-            </widget>
-           </widget>
-           <widget class="ObjectTableWidget" name="objectTable" native="true"/>
+           <layout class="QVBoxLayout" name="listLayout" stretch="0,1">
+            <property name="leftMargin">
+             <number>0</number>
+            </property>
+            <property name="topMargin">
+             <number>0</number>
+            </property>
+            <property name="rightMargin">
+             <number>0</number>
+            </property>
+            <property name="bottomMargin">
+             <number>0</number>
+            </property>
+            <item>
+             <widget class="SearchingWidget" name="searchingWidget" native="true"/>
+            </item>
+            <item>
+             <widget class="ObjectTableWidget" name="objectTable" native="true"/>
+            </item>
+           </layout>
           </widget>
           <widget class="QSplitter" name="mediaSplitter">
            <property name="orientation">
-            <enum>Qt::Horizontal</enum>
+            <enum>Qt::Vertical</enum>
            </property>
-           <widget class="MediaInputWidget" name="mediaDetail" native="true">
+           <property name="handleWidth">
+            <number>10</number>
+           </property>
+           <property name="childrenCollapsible">
+            <bool>false</bool>
+           </property>
+           <widget class="MediaViewerWidget" name="mediaViewer" native="true">
             <property name="minimumSize">
              <size>
               <width>200</width>
-              <height>200</height>
+              <height>180</height>
              </size>
             </property>
            </widget>
-           <widget class="MediaViewerWidget" name="mediaViewer" native="true">
+           <widget class="MediaInputWidget" name="mediaDetail" native="true">
             <property name="minimumSize">
              <size>
               <width>200</width>

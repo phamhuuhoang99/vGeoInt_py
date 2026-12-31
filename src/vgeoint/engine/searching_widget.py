@@ -1,16 +1,16 @@
-"""Port of SearchingWidget.cpp."""
+"""The search box and the filters above the list of objects (SearchingWidget.cpp in the C++ app)."""
 
 import logging
 
-from qgis.PyQt.QtCore import pyqtSignal
+from qgis.PyQt.QtCore import QEvent, Qt, QTimer, pyqtSignal
 from qgis.PyQt.QtGui import QIcon
 from qgis.PyQt.QtSql import QSqlQuery
-from qgis.PyQt.QtWidgets import QMessageBox, QWidget
+from qgis.PyQt.QtWidgets import QLineEdit, QWidget
 
-from vgeoint.common.ui import load_ui_class
+from vgeoint.common.ui import icon, load_ui_class
 from vgeoint.engine import context
 from vgeoint.engine.defines import ido2id, make_ido
-from vgeoint.engine.entities import exec_query
+from vgeoint.engine.entities import BClass, BType, exec_query
 
 log = logging.getLogger(__name__)
 Ui_SearchingWidget = load_ui_class("engine", "SearchingWidget")
@@ -33,130 +33,155 @@ _IN_GROUP_SQL = (
 )
 
 
+ALL = "Tất cả"
+
+
 class SearchingWidget(QWidget, Ui_SearchingWidget):
     view_ido = pyqtSignal(str)
     searching_complete = pyqtSignal(object)  # QSqlQuery positioned before the first row
+    text_changed = pyqtSignal(str)  # what is typed in the box: narrows the list down, without a new query
+    go_to_list = pyqtSignal()  # Enter or the down key in the box
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setupUi(self)
         self.m_ido_group = ""
+        # page, SQL, table, has classes and types
+        self._groups = {
+            "Máy bay": (self.aircraftSearchingPage, _WITH_TYPE_SQL, "tbl_maybay", True),
+            "Xe tăng": (self.tankSearchingPage, _IN_GROUP_SQL, "tbl_xetang", False),
+            "Trận địa tên lửa": (self.rocketSearchingPage, _IN_GROUP_SQL, "tbl_trandiatenlua", False),
+            "Tàu thuyền": (self.shipSearchingPage, _WITH_TYPE_SQL, "tbl_tauthuyen", True),
+        }
+        self._group = "Máy bay"
+        self.searchLed.addAction(icon(":/myicon/Search.svg"), QLineEdit.ActionPosition.LeadingPosition)
+        self.filterBtn.setIcon(icon(":/myicon/Filter.svg"))
+        for w in (self.filterScroll.viewport(), self.filterContents):
+            w.setAutoFillBackground(False)
+        self.filterPanel.hide()
+        self._timer = QTimer(self)  # while a number is being typed
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(300)
+        self._timer.timeout.connect(self.search)
         self.create_connections()
 
+    def page(self):
+        return self._groups[self._group][0]
+
     def set_group_name(self, name: str):
+        """The page of this group. Its filters are empty, unless it is the page that is open already."""
+        same = name == self._group and bool(self.m_ido_group)
+        self._group = name
         self.titleLbl.setText(name)
-        simple = name in ("Xe tăng", "Trận địa tên lửa")
-        for w in (self.classChb, self.classCbx, self.viewClassBtn, self.typeChb, self.typeCbx, self.viewTypeBtn):
-            w.setVisible(not simple)
-        if simple:
-            page = self.tankSearchingPage if name == "Xe tăng" else self.rocketSearchingPage
-        else:
-            page = self.aircraftSearchingPage if name == "Máy bay" else self.shipSearchingPage
-        self.stackedWidget.setCurrentWidget(page)
+        with_classes = self._groups[name][3]
+        self.classPanel.setVisible(with_classes)
+        for page, *_ in self._groups.values():
+            page.setVisible(page is self.page())
+        self.searchLed.setPlaceholderText("Gõ tên, kiểu hoặc loại để tìm..." if with_classes else
+                                          "Gõ tên hoặc nước sở hữu để tìm...")
+        if not same:
+            self.searchLed.clear()
+            self.page().clear()
 
-        db = context.database()
-        query = exec_query(db, "func_layid_nhomdoituong", name)
-        if query is None or not query.next():
-            return
-        id_group = int(query.value(0))
-        self.m_ido_group = make_ido("GRP", id_group)
-        if simple:
-            return
+        query = exec_query(context.database(), "func_layid_nhomdoituong", name)
+        if query is not None and query.next():
+            id_group = int(query.value(0))
+            self.m_ido_group = make_ido("GRP", id_group)
+            if with_classes:
+                self._fill(self.classCbx, BClass.get_all(context.database(), id_group), keep=same)
+                self._fill_types(keep=same)
+        self._timer.stop()
+        self.filterContents.layout().activate()
+        self.filterScroll.setMaximumHeight(self.filterContents.sizeHint().height())  # no taller than its fields
 
-        from vgeoint.engine.entities import BClass
+    @staticmethod
+    def _fill(combo, items, keep: bool):
+        selected = combo.currentData() if keep else None
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem(ALL, "")
+        for item in items:
+            combo.addItem(QIcon(":/myicon/Attachment.svg"), item.name(), item.ido())
+        combo.setCurrentIndex(max(0, combo.findData(selected)) if selected else 0)
+        combo.blockSignals(False)
 
-        classes = BClass.get_all(db, id_group)
-        self.class_cbx_connect(False)
-        self.classCbx.clear()
-        for c in classes:
-            self.classCbx.addItem(QIcon(":/myicon/Attachment.svg"), c.name(), c.ido())
-        self.class_cbx_connect(True)
+    def _fill_types(self, keep: bool = False):
+        ido = self.classCbx.currentData() or ""
+        self._fill(self.typeCbx, BType.get_all(context.database(), ido2id(ido)) if ido else [], keep)
+        self.typeCbx.setEnabled(bool(ido))
+        self._update_buttons()
+
+    def _update_buttons(self):
+        self.viewClassBtn.setEnabled(bool(self.classCbx.currentData()))
+        self.viewTypeBtn.setEnabled(bool(self.typeCbx.currentData()))
+
+    def _class_changed(self, *_):
+        self._fill_types()
+        self.search()
+
+    def _type_changed(self, *_):
+        self._update_buttons()
+        self.search()
+
+    def filter_count(self) -> int:
+        count = self.page().count()
+        if self._groups[self._group][3]:
+            count += bool(self.classCbx.currentData()) + bool(self.typeCbx.currentData())
+        return count
+
+    def clear_filters(self, *_):
         if self.classCbx.count():
-            self.class_cbx_changed(0)
-
-    def class_cbx_changed(self, idx: int):
-        if idx < 0:
-            return
-        ido = self.classCbx.itemData(idx) or ""
-        if ido:
-            from vgeoint.engine.entities import BType
-
-            types = BType.get_all(context.database(), ido2id(ido))
-            self.typeCbx.clear()
-            for t in types:
-                self.typeCbx.addItem(QIcon(":/myicon/Attachment.svg"), t.name(), t.ido())
+            self.classCbx.blockSignals(True)
+            self.classCbx.setCurrentIndex(0)
+            self.classCbx.blockSignals(False)
+            self._fill_types()
+        self.page().clear()
+        self.search()
 
     def search(self, *_):
-        widget = self.stackedWidget.currentWidget()
-        if widget is self.aircraftSearchingPage:
-            self.search_aircraft()
-        elif widget is self.tankSearchingPage:
-            self.search_tank()
-        elif widget is self.rocketSearchingPage:
-            self.search_rocket()
-        elif widget is self.shipSearchingPage:
-            self.search_ship()
-
-    def view_group(self, *_):
-        if self.m_ido_group:
-            self.view_ido.emit(self.m_ido_group)
-
-    def view_class(self, *_):
-        ido = self.classCbx.currentData() or ""
-        if ido:
-            self.view_ido.emit(ido)
-
-    def view_type(self, *_):
-        ido = self.typeCbx.currentData() or ""
-        if ido:
-            self.view_ido.emit(ido)
-
-    def search_aircraft(self):
-        self._search(self.aircraftSearchingPage, _WITH_TYPE_SQL, "tbl_maybay", with_class_type=True)
-
-    def search_tank(self):
-        self._search(self.tankSearchingPage, _IN_GROUP_SQL, "tbl_xetang")
-
-    def search_rocket(self):
-        self._search(self.rocketSearchingPage, _IN_GROUP_SQL, "tbl_trandiatenlua")
-
-    def search_ship(self):
-        self._search(self.shipSearchingPage, _WITH_TYPE_SQL, "tbl_tauthuyen", with_class_type=True)
-
-    def _search(self, page, sql: str, table: str, with_class_type: bool = False):
-        result, where_str = page.get_where_str()
-        if not result:
-            QMessageBox.warning(self, "Tìm kiếm đối tượng", "Chưa nhập hoặc nhập tham số không hợp lệ")
-            log.debug(where_str)
-            return
+        """The objects that the filters let through: all of them when none is set."""
+        self._timer.stop()
+        count = self.filter_count()
+        self.filterBtn.setText(f"Bộ lọc ({count})" if count else "Bộ lọc")
+        self.clearBtn.setEnabled(count > 0)
+        page, sql, table, with_classes = self._groups[self._group]
+        bad, where_str = page.get_where_str()
+        self.noticeLbl.setText(f"Cần nhập số: {', '.join(bad)}" if bad else "")
+        if bad:
+            return  # the list stays until it is a number
         cmd = sql.format(table=table, group=ido2id(self.m_ido_group))
         if where_str:
             cmd += " and " + where_str
-        if with_class_type:
-            id_type = ido2id(self.typeCbx.currentData() or "")
-            if self.typeChb.isChecked() and id_type > 0:
-                cmd += f" and tbl_kieudoituong.id = {id_type}"
-            id_class = ido2id(self.classCbx.currentData() or "")
-            if self.classChb.isChecked() and id_class > 0:
-                cmd += f" and tbl_loaidoituong.id = {id_class}"
-
+        if with_classes:
+            for combo, column in ((self.classCbx, "tbl_loaidoituong.id"), (self.typeCbx, "tbl_kieudoituong.id")):
+                if combo.currentData():
+                    cmd += f" and {column} = {ido2id(combo.currentData())}"
         query = QSqlQuery(context.database())
         if query.exec(cmd):
             self.searching_complete.emit(query)
         else:
-            log.debug(query.lastError().text())
+            log.error("%s: %s", query.lastError().text(), cmd)
 
-    def class_cbx_connect(self, value: bool):
-        if value:
-            self.classCbx.currentIndexChanged.connect(self.class_cbx_changed)
-        else:
-            try:
-                self.classCbx.currentIndexChanged.disconnect(self.class_cbx_changed)
-            except TypeError:
-                pass  # chưa kết nối (lần gọi đầu tiên)
+    def _view(self, ido: str):
+        if ido:
+            self.view_ido.emit(ido)
+
+    def eventFilter(self, obj, event):
+        if (obj is self.searchLed and event.type() == QEvent.Type.KeyPress
+                and event.key() in (Qt.Key.Key_Down, Qt.Key.Key_Return, Qt.Key.Key_Enter)):
+            self.go_to_list.emit()
+            return True
+        return super().eventFilter(obj, event)
 
     def create_connections(self):
-        self.searchBtn.clicked.connect(self.search)
-        self.viewGroupBtn.clicked.connect(self.view_group)
-        self.viewClassBtn.clicked.connect(self.view_class)
-        self.viewTypeBtn.clicked.connect(self.view_type)
+        self.searchLed.installEventFilter(self)
+        self.searchLed.textChanged.connect(self.text_changed)
+        self.filterBtn.toggled.connect(self.filterPanel.setVisible)
+        self.clearBtn.clicked.connect(self.clear_filters)
+        self.classCbx.currentIndexChanged.connect(self._class_changed)
+        self.typeCbx.currentIndexChanged.connect(self._type_changed)
+        for page, *_ in self._groups.values():
+            page.changed.connect(self._timer.start)
+        self.viewGroupBtn.clicked.connect(lambda *_: self._view(self.m_ido_group))
+        self.viewClassBtn.clicked.connect(lambda *_: self._view(self.classCbx.currentData() or ""))
+        self.viewTypeBtn.clicked.connect(lambda *_: self._view(self.typeCbx.currentData() or ""))

@@ -2,37 +2,94 @@
 <ui version="4.0">
  <class>MediaViewerWidget</class>
  <widget class="QWidget" name="MediaViewerWidget">
-  <property name="geometry">
-   <rect>
-    <x>0</x>
-    <y>0</y>
-    <width>614</width>
-    <height>460</height>
-   </rect>
-  </property>
   <property name="windowTitle">
    <string>MediaViewWidget</string>
   </property>
-  <layout class="QGridLayout" name="gridLayout">
-   <property name="leftMargin">
-    <number>0</number>
-   </property>
-   <property name="topMargin">
-    <number>0</number>
-   </property>
-   <property name="rightMargin">
-    <number>0</number>
-   </property>
-   <property name="bottomMargin">
-    <number>0</number>
-   </property>
-   <property name="spacing">
-    <number>5</number>
-   </property>
-   <item row="0" column="0">
+  <layout class="QVBoxLayout" name="verticalLayout">
+   <property name="leftMargin"><number>0</number></property>
+   <property name="topMargin"><number>0</number></property>
+   <property name="rightMargin"><number>0</number></property>
+   <property name="bottomMargin"><number>0</number></property>
+   <item>
     <widget class="QStackedWidget" name="stackedWidget">
+     <property name="sizePolicy">
+      <sizepolicy hsizetype="Expanding" vsizetype="Expanding">
+       <horstretch>0</horstretch>
+       <verstretch>1</verstretch>
+      </sizepolicy>
+     </property>
      <widget class="ImageViewerWidget" name="imageViewer"/>
-     <widget class="QWidget" name="page_2"/>
+     <widget class="QFrame" name="messagePage">
+      <property name="frameShape">
+       <enum>QFrame::StyledPanel</enum>
+      </property>
+      <layout class="QVBoxLayout" name="messageLayout">
+       <item>
+        <widget class="QLabel" name="messageLbl">
+         <property name="text"><string/></property>
+         <property name="alignment"><set>Qt::AlignCenter</set></property>
+         <property name="wordWrap"><bool>true</bool></property>
+         <property name="textInteractionFlags"><set>Qt::TextSelectableByMouse</set></property>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <widget class="QWidget" name="imageBar" native="true">
+     <layout class="QHBoxLayout" name="barLayout">
+      <property name="leftMargin"><number>0</number></property>
+      <property name="topMargin"><number>0</number></property>
+      <property name="rightMargin"><number>0</number></property>
+      <property name="bottomMargin"><number>0</number></property>
+      <item>
+       <widget class="QPushButton" name="previousBtn">
+        <property name="text"><string>‹ Ảnh trước</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QLabel" name="positionLbl">
+        <property name="text"><string/></property>
+        <property name="alignment"><set>Qt::AlignCenter</set></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="nextBtn">
+        <property name="text"><string>Ảnh sau ›</string></property>
+       </widget>
+      </item>
+      <item>
+       <spacer name="horizontalSpacer">
+        <property name="orientation"><enum>Qt::Horizontal</enum></property>
+        <property name="sizeHint" stdset="0"><size><width>10</width><height>10</height></size></property>
+       </spacer>
+      </item>
+      <item>
+       <widget class="QToolButton" name="zoomOutBtn">
+        <property name="toolTip"><string>Thu nhỏ (cũng có thể lăn chuột)</string></property>
+        <property name="icon">
+         <iconset resource="../Resources/myicon/myicon.qrc">
+          <normaloff>:/myicon/ZoomOut.svg</normaloff>:/myicon/ZoomOut.svg</iconset>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QToolButton" name="zoomInBtn">
+        <property name="toolTip"><string>Phóng to (cũng có thể lăn chuột)</string></property>
+        <property name="icon">
+         <iconset resource="../Resources/myicon/myicon.qrc">
+          <normaloff>:/myicon/ZoomIn.svg</normaloff>:/myicon/ZoomIn.svg</iconset>
+        </property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="fitBtn">
+        <property name="toolTip"><string>Xem cả ảnh (cũng có thể nhấn đúp vào ảnh)</string></property>
+        <property name="text"><string>Vừa khung</string></property>
+       </widget>
+      </item>
+     </layout>
     </widget>
    </item>
   </layout>
@@ -46,6 +103,8 @@
    <container>1</container>
   </customwidget>
  </customwidgets>
- <resources/>
+ <resources>
+  <include location="../Resources/myicon/myicon.qrc"/>
+ </resources>
  <connections/>
 </ui>
